@@ -1,6 +1,8 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Upper
 
 from catalog.units import QUANTITY_UNITS, plain
 
@@ -211,6 +213,10 @@ class Reassessment(models.Model):
     for use until a later retest date (never after the expiry date), or its use ends. A
     reassessment started in error is withdrawn. One reassessment of a lot is open at a time;
     after a reassessment that ended its use the lot takes no other.
+
+    Additional testing for an event uses the same detached sample, tests and revision lock.
+    It is identified by a nonempty event and can only compare results with the signed release.
+    It neither requires nor sets a retest date and never changes suitability for use.
     """
 
     class State(models.TextChoices):
@@ -222,12 +228,46 @@ class Reassessment(models.Model):
         SUITABLE = "suitable", "Suitable for use until a new retest date"
         NOT_SUITABLE = "not_suitable", "Not suitable: its use ends"
 
+    class Event(models.TextChoices):
+        COMPLAINT = "complaint", "Complaint"
+        RETURN = "return", "Return"
+        OTHER = "other", "Other event"
+
+    class Origin(models.TextChoices):
+        RESERVE = "reserve", "Reserve withdrawal"
+        RETURNED = "returned", "Sample returned by a customer"
+        STORED = "stored", "New sample of the stored lot"
+
+    class Comparison(models.TextChoices):
+        AGREE = "agree", "Results agree"
+        DIFFER = "differ", "Results differ"
+
     lot = models.ForeignKey(Lot, on_delete=models.PROTECT, related_name="reassessments")
+    # Older instances still start ordinary reassessments during a rolling deployment.
+    event = models.CharField(max_length=12, choices=Event, blank=True, default="", db_default="")
+    event_number = models.CharField(max_length=60, blank=True, default="", db_default="")
+    origin = models.CharField(max_length=12, choices=Origin, blank=True, default="", db_default="")
+    withdrawal = models.OneToOneField(
+        "stability.ReserveCustody",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="additional_testing",
+    )
+    storage = models.CharField(max_length=240, blank=True, default="", db_default="")
+    selected_tests = models.JSONField(default=list, db_default=[], blank=True)
+    impact_assessment = models.ForeignKey(
+        "impact.Assessment", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    no_assessment_reason = models.TextField(blank=True, default="", db_default="")
+
     reason = models.TextField(help_text="Why the material is examined again.")
     sample_reference = models.CharField("Sample reference", max_length=80, unique=True)
     sampled_on = models.DateField("Date sampled")
     quantity = models.DecimalField(max_digits=14, decimal_places=4)
-    quantity_unit = models.CharField(max_length=8, choices=QUANTITY_UNITS)
+    # Reserve custody allows a free-text unit. Keep it verbatim on the withdrawal.
+    # Every other sample uses the usual controlled vocabulary (see clean).
+    quantity_unit = models.CharField(max_length=20)
     containers = models.CharField(
         "Containers sampled",
         max_length=200,
@@ -241,7 +281,9 @@ class Reassessment(models.Model):
     )
     started_at = models.DateTimeField(auto_now_add=True)
     state = models.CharField(max_length=12, choices=State, default=State.OPEN)
-    outcome = models.CharField(max_length=14, choices=Outcome, blank=True, default="")
+    outcome = models.CharField(
+        max_length=14, choices=Outcome.choices + Comparison.choices, blank=True, default=""
+    )
     retest_on = models.DateField("New retest date", null=True, blank=True)
     # Frozen with the conclusion: the results it rests on, as ``analytical.outcomes`` read them.
     result_evidence = models.JSONField(default=dict, blank=True)
@@ -253,7 +295,7 @@ class Reassessment(models.Model):
         ordering = ["-started_at", "-id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["lot"], condition=Q(state="open"), name="reassessment_one_open"
+                fields=["lot"], condition=Q(state="open", event=""), name="reassessment_one_open"
             ),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="reassessment_quantity"),
             models.CheckConstraint(
@@ -261,6 +303,42 @@ class Reassessment(models.Model):
                 & ~Q(sample_reference__regex=r"^\s*$")
                 & ~Q(containers__regex=r"^\s*$"),
                 name="reassessment_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    event="",
+                    event_number="",
+                    origin="",
+                    storage="",
+                    selected_tests=[],
+                    withdrawal__isnull=True,
+                )
+                | (
+                    Q(event__in=["complaint", "return", "other"])
+                    & ~Q(event_number__regex=r"^\s*$")
+                    & ~Q(storage__regex=r"^\s*$")
+                    & ~Q(selected_tests=[])
+                    & (
+                        Q(origin="reserve", withdrawal__isnull=False)
+                        | Q(origin__in=["returned", "stored"], withdrawal__isnull=True)
+                    )
+                ),
+                name="additional_testing_sample",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~Q(outcome="differ")
+                    & Q(impact_assessment__isnull=True, no_assessment_reason="")
+                )
+                | (
+                    Q(outcome="differ")
+                    & (
+                        Q(impact_assessment__isnull=False, no_assessment_reason="")
+                        | Q(impact_assessment__isnull=True)
+                        & ~Q(no_assessment_reason__regex=r"^\s*$")
+                    )
+                ),
+                name="additional_testing_follow_up",
             ),
             # Each state carries exactly the marks of the step that reached it.
             models.CheckConstraint(
@@ -277,13 +355,15 @@ class Reassessment(models.Model):
                     & ~Q(result_evidence={})
                     & ~Q(decision_reason__regex=r"^\s*$")
                     & (
-                        Q(outcome="suitable", retest_on__isnull=False)
-                        | Q(outcome="not_suitable", retest_on__isnull=True)
+                        Q(event="", outcome="suitable", retest_on__isnull=False)
+                        | Q(event="", outcome="not_suitable", retest_on__isnull=True)
+                        | ~Q(event="") & Q(outcome__in=["agree", "differ"], retest_on__isnull=True)
                     )
                 )
                 | (
                     Q(
                         state="withdrawn",
+                        event="",
                         outcome="",
                         retest_on__isnull=True,
                         result_evidence={},
@@ -295,12 +375,25 @@ class Reassessment(models.Model):
             ),
         ]
 
+    def clean(self):
+        super().clean()
+        if self.origin != self.Origin.RESERVE and self.quantity_unit not in dict(QUANTITY_UNITS):
+            raise ValidationError({"quantity_unit": "Choose a quantity unit."})
+
     def __str__(self):
         return f"{self.label} of {self.lot}"
 
     @property
     def label(self):
-        return f"RA-{self.pk}"
+        return f"AT-{self.pk}" if self.event else f"RA-{self.pk}"
+
+    @property
+    def subject_name(self):
+        return "Additional testing" if self.event else "Reassessment"
+
+    @property
+    def detail_name(self):
+        return "quality:additional_testing_detail" if self.event else "quality:reassessment_detail"
 
     @property
     def quantity_text(self):
@@ -564,3 +657,166 @@ class Result(models.Model):
     @property
     def conforms(self):
         return self.lower_limit <= self.value <= self.upper_limit
+
+
+class QualityEventKind(models.TextChoices):
+    DEVIATION = "deviation", "Deviation"
+    CORRECTIVE = "corrective", "Corrective action"
+    PREVENTIVE = "preventive", "Preventive action"
+    CHANGE = "change", "Change"
+    COMPLAINT = "complaint", "Complaint"
+
+
+class QualityEventLink(models.Model):
+    """An external reference beside a lot or a result. Never part of a signed decision.
+
+    The original fixes the subject and, for a result, the submission it refers to. Corrections
+    and withdrawals keep that identity even if the test has since been returned and repeated.
+    """
+
+    lot = models.ForeignKey(Lot, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    test = models.ForeignKey(
+        "analytical.AnalyticalTest",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    subject_revision = models.PositiveIntegerField()
+    evaluated_at = models.DateTimeField(null=True, blank=True)
+    result = models.TextField(blank=True)
+    kind = models.CharField(max_length=12, choices=QualityEventKind)
+    system = models.CharField(max_length=80)
+    number = models.CharField(max_length=60)
+    external_revision = models.CharField(max_length=60, blank=True)
+    link = models.URLField(max_length=500, blank=True)
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+    withdrawn = models.BooleanField(default=False)
+    reason = models.CharField(max_length=2000)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        indexes = [
+            models.Index(Upper("system"), Upper("number"), name="quality_event_identity_idx")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    lot__isnull=False, test__isnull=True, evaluated_at__isnull=True, result=""
+                )
+                | (
+                    Q(lot__isnull=True, test__isnull=False, evaluated_at__isnull=False)
+                    & ~Q(result="")
+                ),
+                name="quality_event_subject",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=QualityEventKind.values, subject_revision__gt=0)
+                & ~Q(system__regex=r"^\s*$")
+                & ~Q(number__regex=r"^\s*$")
+                & ~Q(reason__regex=r"^\s*$"),
+                name="quality_event_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(link="") | Q(link__iregex=r"^https?://"),
+                name="quality_event_web_link",
+            ),
+            models.CheckConstraint(
+                condition=Q(withdrawn=False) | Q(replaces__isnull=False),
+                name="quality_event_withdrawal",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.system} · {self.number}"
+
+    @property
+    def subject(self):
+        return self.test or self.lot
+
+    @property
+    def reference(self):
+        revision = f" · revision {self.external_revision}" if self.external_revision else ""
+        return f"{self.get_kind_display()} · {self}{revision}"
+
+    @property
+    def history_title(self):
+        if self.withdrawn:
+            return "Quality event link withdrawn"
+        return "Quality event link corrected" if self.replaces_id else "Quality event linked"
+
+    @property
+    def history_detail(self):
+        subject = f"{self.test} · {self.result}" if self.test_id else f"Lot {self.lot}"
+        address = f" · {self.link}" if self.link else ""
+        prior = f" · replaces link {self.replaces_id}" if self.replaces_id else ""
+        return (
+            f"Link {self.pk}{prior} · {subject} · revision {self.subject_revision} · "
+            f"{self.reference}{address}"
+        )
+
+
+DEADLINE_KINDS = (QualityEventKind.DEVIATION, QualityEventKind.CORRECTIVE)
+
+
+class QualityEventDeadline(models.Model):
+    """A dated reminder or explicit clearance shared by the links it applied to."""
+
+    kind = models.CharField(max_length=12, choices=QualityEventKind)
+    system = models.CharField(max_length=80)
+    number = models.CharField(max_length=60)
+    due_on = models.DateField(blank=True, null=True)
+    external_revision = models.CharField(max_length=60, blank=True)
+    replaces = models.OneToOneField(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="replaced_by"
+    )
+    reason = models.CharField(max_length=2000)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    # Each association is permanent. Later links can share an existing deadline while the
+    # event is still linked. Once the last link ends, a new reference starts undated.
+    links = models.ManyToManyField(QualityEventLink, related_name="deadlines", editable=False)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=DEADLINE_KINDS)
+                & ~Q(system__regex=r"^\s*$")
+                & ~Q(number__regex=r"^\s*$")
+                & ~Q(reason__regex=r"^\s*$"),
+                name="quality_deadline_stated",
+            ),
+            models.CheckConstraint(
+                condition=Q(due_on__isnull=False) | Q(replaces__isnull=False),
+                name="quality_deadline_clearance",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.system} · {self.number}"
+
+    @property
+    def history_title(self):
+        if not self.due_on:
+            return "Quality event due date cleared"
+        return (
+            "Quality event due date updated"
+            if self.replaces_id
+            else "Quality event due date recorded"
+        )
+
+    @property
+    def history_detail(self):
+        revision = f" · revision {self.external_revision}" if self.external_revision else ""
+        date = f" · due {self.due_on}" if self.due_on else ""
+        prior = f" · replaces entry {self.replaces_id}" if self.replaces_id else ""
+        return f"Entry {self.pk}{prior} · {self.get_kind_display()} · {self}{revision}{date}"

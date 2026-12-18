@@ -3,8 +3,8 @@ title: Supplier certificate record
 urls: quality:certificate_detail
 views: quality.certificate_views.certificate_detail
 templates: quality/certificate_detail.html
-models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier
-reviewed: 2026-11-17
+models: quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Lot, quality.LotReceipt, suppliers.Supplier, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: One supplier certificate of a lot: what it states, each result compared with the lot's requirement, and its history. Analysts can correct it, withdraw it or propose a result in place of a test.
 ---
 
@@ -47,6 +47,7 @@ Shows one supplier certificate of a lot: the current record of what the certific
 - **Results stated by the supplier** card, with the number of results: any notes (see Rules), then a table with Test, Result stated, Method stated, Limits stated, Specification and Comparison. Results are in specification order. Under a result, a line starting "In place of a test:" shows the proposal or acceptance that stands for the lot's requirement of that test, or whether the result can be proposed (see Rules); a result with nothing to show has no such line.
 - **History** card: every record of this certificate, oldest first, then the withdrawal when there is one.
 - **Foot line**: the certificate number, then "Viewed" with the time and your name.
+- Recording, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -67,7 +68,7 @@ Shows one supplier certificate of a lot: the current record of what the certific
 |---|---|---|---|---|
 | Certificate number | `SupplierCertificate.number` | Text | — | As printed on the certificate; also in the page title. |
 | Issued by | `SupplierCertificate.issued_by` | Text | — | The company the certificate names as its issuer. |
-| Date of the certificate | `SupplierCertificate.issued_on` | Date | — | Date printed on the certificate. |
+| Date of the certificate | `SupplierCertificate.issued_on` | Date | — | Date printed on the certificate, shown in the laboratory’s date format here and on the lot. Correction history and signed acceptances keep YYYY-MM-DD. |
 | Lot number on the certificate | `SupplierCertificate.stated_lot` | Text and label | — | "As on the receipt" when it equals the supplier lot number or the manufacturer lot number of the lot's current receipt details, ignoring case and surrounding spaces. "Differs from the receipt" when it equals neither. No label when the receipt details state neither number. |
 | Receipt | `LotReceipt.supplier`, `supplier_lot`, `manufacturer_lot` | Link and text | — | Shown when the current receipt details name a supplier: its code (link) and name, "supplier lot" with the number or "not known", and "manufacturer lot" with the number when recorded. |
 | Where the certificate is kept | `SupplierCertificate.document_ref` | Text | — | Document number or location in your controlled records. |
@@ -83,6 +84,9 @@ Shows one supplier certificate of a lot: the current record of what the certific
 | History entry | `SupplierCertificate.recorded_at`, `recorded_by`, `reason`, `corrects`; `SupplierCertificateWithdrawal.withdrawn_at`, `withdrawn_by`, `reason` | Date and time, user, text | — | One entry per record and one for the withdrawal. |
 
 ## Rules and hidden logic
+
+- A due supplier comparison blocks both new proposals and acceptance for the covered tests from the due lot onward in receipt order. It applies across every qualification of the same supplier and material. Check **Supplier comparisons** on the lot. An earlier signed acceptance stays on file.
+- A supplier result can be transcribed and compared with a marked test. It cannot be proposed or accepted in place of that test even when the supplier is qualified and all rule sets permit reliance. A change to the mark before acceptance requires review of the current assignment. A refused proposal for a marked test records `supplier_result.refused` on the lot.
 
 - **Current record**: the page shows the record that no correction has replaced. Opening the address of a replaced record redirects to the current record of the same certificate. The buttons therefore always act on the current record.
 - **Comparison stands as recorded**: each result was compared with the lot's requirement when it was recorded, and that requirement is stored with it. The comparison is never recalculated.

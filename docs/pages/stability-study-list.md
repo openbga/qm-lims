@@ -4,8 +4,8 @@ urls: stability:study_list
 views: stability.views.study_list
 templates: ops/list.html
 models: stability.Study
-reviewed: 2026-12-04
-summary: Every stability study, one per approved protocol, lot and container closure. Find a study, open its pull schedule, or start a new study.
+reviewed: 2026-12-16
+summary: Find a study by its identifier, lot or product. Check its primary packaging, open the pull schedule or start another study.
 ---
 
 ## Common tasks
@@ -21,12 +21,12 @@ summary: Every stability study, one per approved protocol, lot and container clo
 ## Good to know
 - The latest time zero comes first, not the study recorded most recently.
 - Search covers study IDs, lot numbers and the protocol's product. It does not search the container closure.
-- A second study with the same protocol, lot and container closure is refused.
+- A yearly programme allows repeat studies of the same lot and closure. Other protocols allow only one study for that combination.
 - Completed and Terminated studies are closed. Their pulls take no more testing.
 
 ## Purpose
 
-One study per approved protocol, lot and container closure; the entry point to each study's pulls.
+Lists every study and links to its pulls. For a yearly programme, the primary packaging and any reason for an additional study appear under the closure. Open the protocol to see which lots count for the year.
 
 ## Who can use it
 
@@ -36,10 +36,10 @@ One study per approved protocol, lot and container closure; the entry point to e
 
 ## Layout
 
-- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
+- **Section tabs**: Overview, Protocols, Studies, Pulls, Reserves, Storage, Excursions, Holds, Shelf life, Reports. These links stay in one row above the header. Scroll sideways when space is limited; the current page is highlighted and brought into view. Anyone who can read Stability and retention can use every section link.
 - **Header**: title and a **New study** button for Analyst, Quality. The introduction is below the title and action row.
 - **Toolbar**: **Search** (study ID, lot number or product) and **Status** (All, Active, Completed, Terminated). **Apply** runs the filter; **Clear all** appears when any filter is set. Filters and sort live in the address.
-- **Table**: Study (links to the record, with the protocol identifier under it), Lot (links to the lot, with the protocol's product under it), Container closure, Time zero, State. Sort by Time zero (newest first by default), Study (identifier) or Lot (lot number). Sortable headers toggle ascending/descending.
+- The table shows Study (linked to the record, with the protocol identifier below it), Lot (linked to the lot with the product below), Container closure, Time zero and State. A yearly study shows its primary packaging and any additional study reason under the closure. Sort by Time zero (newest first by default), Study (identifier) or Lot (lot number). Sortable headers toggle ascending/descending.
 - **Footer**: "Showing x–y of N", **Rows per page** (25, 50, 100) and a pager.
 - **Empty states**: "No records yet" ("Start a study on an approved protocol to schedule its pulls."); "Nothing matches these filters" with **Clear filters**; "These filters cannot be applied" for an invalid filter value.
 
@@ -58,11 +58,13 @@ One study per approved protocol, lot and container closure; the entry point to e
 | Study | `Study.identifier` | Text, link | — | Opens the study record |
 | Lot / Protocol | `Study.lot`, `Study.protocol` | Lot number, protocol identifier | — | What is under study |
 | Container closure / Time zero | `Study.container_closure`, `Study.start_date` | Text, date | — | Study design |
+| Primary packaging / Additional study | `Study.packaging`, `Study.additional_reason` | Text | When applicable | The type and any additional study reason recorded at the start |
 | State | `Study.state` | Active / Completed / Terminated | — | Closed studies are immutable |
 | Search | — | Text | No | Matches study ID, lot number or the protocol's product |
 
 ## Rules and hidden logic
 
+- Time zero follows the laboratory’s date format and refers to the study’s start day.
 - Starting a study creates every pull implied by the protocol.
 - Status filters on the stored state. Every study is listed regardless of lot or protocol state. Page sizes 25, 50, 100.
 

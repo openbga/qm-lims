@@ -8,7 +8,7 @@ import time
 
 import pytest
 from django.contrib.auth.models import Group
-from helpers import db_call
+from helpers import db_call, home_url
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import UserPreference
@@ -50,7 +50,7 @@ def test_page_documentation_panel(live_server, django_user_model, artifacts):
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
             page.goto(live_server.url + "/lots/")  # the lot list's documentation
             toggle = page.get_by_role("button", name="Page documentation", exact=True)
             panel = page.get_by_role("complementary", name="Page documentation", exact=True)

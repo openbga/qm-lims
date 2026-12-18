@@ -19,7 +19,7 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
-from analytical.contracts import Material, RequirementHold, parse_requirement
+from analytical.contracts import INDIVIDUAL_ONLY, Material, RequirementHold, parse_requirement
 from catalog.services import Applicable, test_requirement
 
 from .models import Pull, Study
@@ -123,9 +123,18 @@ def _line(read, revision, specification, code):
     (None, why there is none)."""
     line = read.line(code, specification.scope)
     if line is not None:
+        if line.get("per_container"):
+            return None, f"{code}: {INDIVIDUAL_ONLY}"
         return line, None
     stated = {item["code"]: item for item in revision.approved_content["tests"]}
     if code in stated:
+        from catalog.attribute_plans import is_scheme
+
+        if is_scheme(stated[code].get("stages")):
+            return (
+                None,
+                f"{code} uses a lot-size inspection scheme that cannot judge a stability pull.",
+            )
         return None, (
             f"Method {stated[code]['method']} of {code} has no approved version effective now."
         )

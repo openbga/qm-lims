@@ -6,6 +6,7 @@ import secrets
 import pytest
 from django.contrib.auth.models import Group
 from django.utils import timezone
+from helpers import home_url
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import RuleSet
@@ -17,7 +18,7 @@ def sign_in(page, live_server, user, password):
     page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
     page.get_by_label(re.compile(r"^Password\b")).fill(password)
     page.get_by_role("button", name="Sign in", exact=True).click()
-    expect(page).to_have_url(f"{live_server.url}/")
+    expect(page).to_have_url(home_url(live_server.url))
 
 
 def assert_no_overflow(page):
@@ -51,7 +52,14 @@ def test_section_navigation_stays_put(live_server, django_user_model, artifacts)
             for width in (1440, 768, 390, 320):
                 page.set_viewport_size({"width": width, "height": 900})
                 tab_top = None
-                for root in ("/stability/", "/laboratory/", "/testing/", "/catalog/", "/sampling/"):
+                for root in (
+                    "/stability/",
+                    "/laboratory/",
+                    "/testing/",
+                    "/worksheets/",
+                    "/catalog/",
+                    "/sampling/",
+                ):
                     page.goto(f"{live_server.url}{root}")
                     nav = page.get_by_role("navigation", name="Section navigation", exact=True)
                     links = nav.locator("a").evaluate_all("links => links.map(a => a.pathname)")

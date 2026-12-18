@@ -16,7 +16,7 @@ import json
 from datetime import UTC, datetime
 from itertools import groupby
 
-from . import conformity
+from . import conformity, container_results
 
 SCHEMA = "oq.certificate-data/1"
 FILENAME = "certificate-data.json"
@@ -119,6 +119,19 @@ def _laboratory_result(result, statement=None):
         },
         "review": _review(result.get("review")),
     }
+    # A single-scope certificate carries only the plan of that scope.
+    if plan := (statement if statement is not None else result).get("unit_plan"):
+        item["unit_plan"] = dict(plan)
+    if result.get("container_summary"):
+        item["container_summary"] = dict(result["container_summary"])
+        item["reviews"] = [
+            {"container": review["container"], **_review(review)} for review in result["reviews"]
+        ]
+        if result["contract_reports"]:
+            item["contract_reports"] = [
+                _pick(report, "name", "location", "report_number", "report_date")
+                for report in result["contract_reports"]
+            ]
     # Only a result of a line that states its measurement uncertainty carries its decision rule.
     if statement is None and result.get("decision_rule"):
         rule = result["decision_rule"]
@@ -339,7 +352,7 @@ def _signatures(snapshot, analytical, view):
         if r.get("review") and (not view or r.get("test") in view["reviewed_tests"]):
             rows.append(
                 {
-                    "meaning": f"Test {r.get('sample')} {r.get('test_code')} reviewed",
+                    "meaning": container_results.review_meaning(r),
                     **_signed(_review(r["review"])),
                     "bound_to": f"Test record revision {r['review'].get('revision')}",
                 }
@@ -387,6 +400,7 @@ def build(snapshot, *, synthetic=False):
     """The certificate data of one issued version, from its frozen snapshot only."""
     report = snapshot.get("report") or {}
     view = conformity.scope_view(snapshot, report.get("scope") or "")
+    shown = container_results.rows(snapshot, view)
     native = snapshot.get("native") or {}
     analytical = native.get("analytical") or {}
     lot = snapshot.get("lot") or {}
@@ -463,9 +477,16 @@ def build(snapshot, *, synthetic=False):
         "specifications": _specifications(snapshot, native, view),
         "methods": _methods(view["methods"] if view else _distinct(snapshot.get("methods") or [])),
     }
+    if inspections := (view or native).get("inspections"):
+        keys = ["code", "scope", "population", "minimum", "maximum", "level", "severity"]
+        if not view:
+            keys.append("applied")
+        data["inspections"] = [_pick(item, *keys) for item in inspections]
     if view:
         data["requirement_decisions"] = []
-        data["results"] = [_laboratory_result(r["result"], r["statement"]) for r in view["results"]]
+        data["results"] = [
+            _laboratory_result(r["result"], r["statement"]) for r in shown["results"]
+        ]
         data["supplier_results"] = [
             _supplier_result(r["result"], r["statement"]) for r in view["supplier_results"]
         ]
@@ -474,11 +495,11 @@ def build(snapshot, *, synthetic=False):
             for row in view["untested"]
         ]
         data["conformity"] = []
-        data["decision_rule"] = conformity.DECISION_RULE
+        data["decision_rule"] = conformity.decision_text(shown["results"])
         investigations = view["investigations"]
     else:
         data["requirement_decisions"] = [_decision(item) for item in native.get("decisions") or []]
-        data["results"] = [_laboratory_result(r) for r in analytical.get("results") or []]
+        data["results"] = [_laboratory_result(row["result"]) for row in shown["results"]]
         data["supplier_results"] = [
             _supplier_result(s) for s in analytical.get("supplier_results") or []
         ]
@@ -490,12 +511,12 @@ def build(snapshot, *, synthetic=False):
                 "origin": row.get("origin"),
                 "statements": [_statement(st) for st in row.get("statements") or []],
             }
-            for row in native.get("conformity") or []
+            for row in shown["conformity"]
         ]
         states_rule = native.get("conformity") or any(
             r.get("decision_rule") for r in analytical.get("results") or []
         )
-        data["decision_rule"] = conformity.DECISION_RULE if states_rule else None
+        data["decision_rule"] = conformity.decision_text(shown["results"]) if states_rule else None
         investigations = analytical.get("investigations") or []
     if not native:
         data["sample_results"] = _sample_results(snapshot)
@@ -520,6 +541,19 @@ def build(snapshot, *, synthetic=False):
         "assignment_sha256": native.get("assignment_hash") or None,
         "requirement_sources": [] if view else _requirement_sources(analytical),
     }
+    if laboratory := snapshot.get("issuing_laboratory"):
+        data["issuing_laboratory"] = _pick(laboratory, "name", "address", "telephone")
+    if provenance := snapshot.get("provenance"):
+        data["lot"].update(
+            _pick(
+                provenance,
+                "manufacturer",
+                "manufacturer_location",
+                "manufacturer_batch",
+                "supplier",
+                "manufactured_on",
+            )
+        )
     return data
 
 

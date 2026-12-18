@@ -4,15 +4,15 @@ urls: planning:targets_change
 views: planning.views.targets_change
 templates: planning/targets_change.html
 models: planning.Target
-reviewed: 2026-11-19
-summary: Set the turnaround target of lot, stability and reassessment testing in calendar days, with a reason. Quality only; tests already assigned keep their due dates.
+reviewed: 2026-12-16
+summary: Set the turnaround target of lot, stability, reassessment and cleaning verification testing in calendar days, with a reason. Quality only; tests already assigned keep their due dates.
 ---
 
 ## Common tasks
 
 ### Set or change a target
 
-1. Enter the days for [[Lot testing]], [[Stability testing]] or [[Reassessment testing]].
+1. Enter the days for [[Lot testing]], [[Stability testing]], [[Reassessment testing]] or [[Cleaning verification testing]].
 2. Enter the [[Reason]] and select [[Change targets]].
 
 ### Remove a target
@@ -35,21 +35,21 @@ Changes the turnaround targets that give new tests their due dates.
 
 ## Layout
 
-- Breadcrumbs: Planning / Turnaround targets / Change targets. Title and introduction.
-- The form: Lot testing, Stability testing and Reassessment testing (each in days, filled with the target in force), Reason, then **Cancel** and **Change targets**.
+- Breadcrumbs: Planning / Targets and thresholds / Change targets. Title and introduction.
+- The form: Lot testing, Stability testing, Reassessment testing and Cleaning verification testing (each in days, filled with the target in force), Reason, then **Cancel** and **Change targets**.
 
 ## Actions
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Change targets** | Always | Quality | Records each changed target and returns to Turnaround targets with "The turnaround targets are changed." |
-| **Cancel** | Always | Quality | Returns to Turnaround targets without changes |
+| **Change targets** | Always | Quality | Records each changed target and returns to Targets and thresholds with "The turnaround targets are changed." |
+| **Cancel** | Always | Quality | Returns to Targets and thresholds without changes |
 
 ## Fields
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
-| Lot testing / Stability testing / Reassessment testing | `Target.days` | Whole days, 1 to 365 | No | Days after assignment by which a test of that kind is due. Blank: no target |
+| Lot testing / Stability testing / Reassessment testing / Cleaning verification testing | `Target.days` | Whole days, 1 to 365 | No | Days after assignment by which a test of that kind is due. Blank: no target |
 | Reason | `Target.reason` | Text, up to 2000 characters | Yes | Why the targets change, for example the procedure that sets them |
 | (hidden) expected | — | — | — | The targets the page showed, to refuse a change made meanwhile |
 
@@ -61,5 +61,5 @@ Changes the turnaround targets that give new tests their due dates.
 
 ## Related pages
 
-- [Turnaround targets](/planning/targets/)
+- [Targets and thresholds](/planning/targets/)
 - [Work list](/planning/)

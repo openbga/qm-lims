@@ -3,6 +3,8 @@ from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxLengthValidator
 from django.db import models
 
+LAB_OPS_DELIVERY = "system.lab_ops_delivery"
+
 
 class User(AbstractUser):
     """One named identity per member of the laboratory staff."""
@@ -13,6 +15,16 @@ class User(AbstractUser):
     # A shared demonstration account whose password and PIN are published in the sign-in
     # announcement. Its owner cannot change them; only seed_demo --publish-accounts sets this.
     credentials_locked = models.BooleanField(default=False, db_default=False)
+
+    @property
+    def lab_ops_delivery(self):
+        # A pre-existing staff account with this name must remain manageable. The delivery
+        # worker refuses such an account, even if the person has since been deactivated.
+        return (
+            self.username == LAB_OPS_DELIVERY
+            and not self.is_active
+            and not self.has_usable_password()
+        )
 
 
 class LoginThrottle(models.Model):
@@ -138,3 +150,19 @@ class SingleSignOnLink(models.Model):
 
     def __str__(self):
         return self.label or self.subject
+
+
+class InactivityThreshold(models.Model):
+    """The laboratory's optional inactivity threshold, changed with a signed reason."""
+
+    days = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="single_inactivity_threshold"),
+            models.CheckConstraint(
+                condition=models.Q(days__isnull=True) | models.Q(days__gte=1),
+                name="positive_inactivity_threshold",
+            ),
+        ]

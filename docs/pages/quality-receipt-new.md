@@ -3,8 +3,8 @@ title: Record receipt details
 urls: quality:receipt_new
 views: quality.views.receipt_new
 templates: catalog/form.html
-models: quality.LotReceipt, quality.Lot, suppliers.Supplier
-reviewed: 2026-11-17
+models: quality.LotReceipt, quality.Lot, suppliers.Supplier, suppliers.Reconfirmation
+reviewed: 2026-12-14
 summary: Add receipt details to a quarantined lot that was received before they were kept, from its delivery documents. Analysts only.
 ---
 
@@ -55,7 +55,7 @@ Adds receipt details to a quarantined lot that has none: a lot received before r
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
 | Source | `LotReceipt.source` | Received from a supplier, Made on site | Yes | Where the lot came from. The menu opens on "—"; choose one. |
-| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | Conditional | Required for a lot received from a supplier; blank for one made on site. Help: "Required for a lot received from a supplier. A quality user adds suppliers to the register." |
+| Supplier | `LotReceipt.supplier` | Choice of every supplier in the register, shown as "code · name" | When Source is Received from a supplier | An asterisk appears for that source. Leave blank for a lot made on site. Help: "Required for a lot received from a supplier. A quality user adds suppliers to the register." |
 | Supplier lot number | `LotReceipt.supplier_lot` | Text, max 80 | No | Help: "As printed on the supplier's label or documents. Leave blank if not known." Blank for material made on site. |
 | Manufacturer | `LotReceipt.manufacturer` | Text, max 160 | Conditional | Help: "The manufacturer, when it is not the supplier and is known." Required when a manufacturer location or lot number is given. Blank for material made on site. |
 | Manufacturer location | `LotReceipt.manufacturer_location` | Text, max 160 | No | Blank for material made on site. |
@@ -67,10 +67,12 @@ Adds receipt details to a quarantined lot that has none: a lot received before r
 | Number of containers | `LotReceipt.containers` | Integer, at least 1 | Yes | How many containers arrived. |
 | Containers | `LotReceipt.container_description` | Text, max 160 | Yes | Help: "Type and size, e.g. 25 kg fibre drums." |
 | Examination on receipt | `LotReceipt.condition` | No discrepancy found, Discrepancy found | Yes | Help: "Labels, seals, container condition and delivery documents, as your receiving procedure requires." The menu opens on "—"; state the outcome. |
-| Examination notes | `LotReceipt.condition_notes` | Text, max 2000 | Conditional | Help: "Required when a discrepancy was found: what was wrong and with which containers." |
+| Examination notes | `LotReceipt.condition_notes` | Text, max 2000 | When Examination on receipt is Discrepancy found | An asterisk appears for that choice. Describe what was wrong and with which containers. |
 | Reason | `LotReceipt.reason` | Text, max 2000 | Yes | Why the details are recorded now; stored on the receipt record and in the audit event. |
 
 ## Rules and hidden logic
+
+- **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 
 - **Supplier source**: "Select the supplier the lot was received from." when Source is "Received from a supplier" and no supplier is chosen.
 - **Made on site**: "Material made on site has no supplier, supplier lot or outside manufacturer." when Source is "Made on site" and Supplier, Supplier lot number, Manufacturer, Manufacturer location or Manufacturer lot number is filled in.

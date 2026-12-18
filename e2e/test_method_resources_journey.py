@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import expect_form, pick
+from helpers import expect_form, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -81,7 +81,7 @@ def test_suitable_resources_listed_approved_and_offered_at_the_bench(live_server
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

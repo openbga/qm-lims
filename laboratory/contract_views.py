@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
 
+from core.display import display_number
 from core.services import require_role
 
 from . import contract
@@ -19,6 +20,7 @@ from .models import ContractApproval, ContractLaboratory, ContractUse
 from .ui import (
     access,
     action,
+    calendar_day,
     cell,
     day,
     external_link,
@@ -37,6 +39,7 @@ from .ui import (
     work_cell,
     work_labels,
 )
+from .views import may_sign
 
 HOME = "Laboratory"
 SECTION = "Contract laboratories"
@@ -83,18 +86,22 @@ def _uses_section(uses, total, *, with_approval):
                 detail.get("state", ""),
                 detail.get("result", ""),
                 use.report_number,
-                day(use.report_date),
-                *([cell(use.approval.label, _approval_url(use.approval))] if with_approval else []),
+                calendar_day(use.report_date),
+                *(
+                    [cell(use.approval.label, _approval_url(use.approval), identifier=True)]
+                    if with_approval
+                    else []
+                ),
                 person(use.used_by),
             ]
         )
     note = (
         "Each row is one report accepted into a test record, with the test as it stands now. "
-        "A correction that names another laboratory or another report is a new acceptance "
-        "and adds a row."
+        "A correction adds a row if it adds units or changes the laboratory, report or reviewed "
+        "assay."
     )
     if total > len(uses):
-        note += f" Showing the latest {len(uses)} of {total}."
+        note += f" Showing the latest {len(uses)} of {display_number(total)}."
     return section(
         "Results that relied on this laboratory"
         if with_approval
@@ -119,10 +126,31 @@ def _uses_section(uses, total, *, with_approval):
 
 LABORATORY_STATUS = [
     ("waiting", "Approval awaiting signature"),
+    ("mine", "Awaiting my approval"),
     ("expiring", "Approval expiring within 30 days"),
     ("current", "Approved for a method today"),
     ("none", "No approval in force today"),
 ]
+
+
+def laboratories_to_approve(user, queryset=None):
+    """The contract laboratories of ``queryset`` (all by default) with at least one approval
+    awaiting signature that ``user`` may approve, annotated with ``waiting_since`` (a datetime:
+    the earliest ``ContractApproval.recorded_at`` among those approvals).
+
+    The person rule of ``contract.approve_contract_approval`` and ``contract.approval_denial``
+    (permission ``quality``): the approval is recorded and not signed, and "You cannot approve
+    contract laboratory evidence you recorded" (``recorded_by``). Holding several roles never
+    lifts it. None for an inactive account or one without the quality role."""
+    queryset = ContractLaboratory.objects.all() if queryset is None else queryset
+    if not may_sign(user, KEEPER):
+        return queryset.none()
+    mine = ContractApproval.objects.filter(
+        laboratory=OuterRef("pk"), state=ContractApproval.State.RECORDED
+    ).exclude(recorded_by=user.pk)
+    return queryset.filter(Exists(mine)).annotate(
+        waiting_since=Subquery(mine.order_by("recorded_at").values("recorded_at")[:1])
+    )
 
 
 # A laboratory's approvals ranked for its list row: in force first (the soonest to expire, so
@@ -183,6 +211,8 @@ def contract_laboratory_list(request):
     match data.get("status"):
         case "waiting":
             queryset = queryset.filter(Exists(waiting))
+        case "mine":
+            queryset = laboratories_to_approve(request.user, queryset)
         case "expiring":
             queryset = queryset.filter(Exists(in_force.filter(valid_until__lte=soon)))
         case "current":
@@ -198,11 +228,11 @@ def contract_laboratory_list(request):
         by_laboratory.setdefault(approval.laboratory_id, []).append(approval)
     rows = [
         [
-            cell(item.code, _laboratory_url(item), sub=item.name),
+            cell(item.code, _laboratory_url(item), sub=item.name, identifier=True),
             item.location,
             _approval_state(by_laboratory.get(item.pk, []), today),
-            cell(str(item.current_count), numeric=True),
-            cell(str(item.waiting_count), numeric=True),
+            cell(display_number(item.current_count), numeric=True),
+            cell(display_number(item.waiting_count), numeric=True),
         ]
         for item in page
     ]
@@ -268,10 +298,10 @@ def contract_laboratory_detail(request, pk):
         label, tone = contract.approval_status(approval, today)
         approval_rows.append(
             [
-                cell(approval.label, _approval_url(approval)),
+                cell(approval.label, _approval_url(approval), identifier=True),
                 approval.method_code,
-                day(approval.valid_from),
-                day(approval.valid_until),
+                calendar_day(approval.valid_from),
+                calendar_day(approval.valid_until),
                 approval.evidence_ref,
                 status(label, tone),
             ]
@@ -397,9 +427,10 @@ def contract_approval_detail(request, pk):
         notice = {
             "tone": "warning",
             "label": "Assess the results",
-            "text": f"{total} accepted report{'s' if total != 1 else ''} relied on this approval "
-            "before it was revoked. Each result stands as recorded. Assess them under your "
-            "procedure: the software records no assessment and holds no lot by itself.",
+            "text": f"{display_number(total)} accepted report{'s' if total != 1 else ''} "
+            "relied on this approval before it was revoked. Each result stands as recorded. "
+            "Assess them under your procedure: the software records no assessment and holds "
+            "no lot by itself.",
         }
     return record_page(
         request,
@@ -413,8 +444,8 @@ def contract_approval_detail(request, pk):
         facts=[
             ("Laboratory", cell(str(approval.laboratory), _laboratory_url(approval.laboratory))),
             ("Method", approval.method_code),
-            ("Valid from", day(approval.valid_from)),
-            ("Valid until (inclusive)", day(approval.valid_until)),
+            ("Valid from", calendar_day(approval.valid_from)),
+            ("Valid until (inclusive)", calendar_day(approval.valid_until)),
             ("Evidence reference", approval.evidence_ref),
             ("Evidence link", external_link(approval.evidence_url)),
             ("Scope", approval.scope_note),

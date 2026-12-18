@@ -5,7 +5,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import expect_form, pick
+from helpers import expect_form, home_url, pick
 from playwright.sync_api import expect, sync_playwright
 
 from analytical.models import AnalyticalTest, Investigation
@@ -34,7 +34,7 @@ def open_session(playwright, base, width=1440, height=1000):
         page.get_by_label(re.compile(r"^Username\b")).fill(username)
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
 
     def field(label):
         return page.get_by_label(re.compile(r"^" + re.escape(label) + r"(?!\s+link)"))
@@ -124,7 +124,7 @@ def test_quality_signs_that_a_test_cannot_be_completed_and_repeats_it(
         page.screenshot(path=f"{SHOTS}/test-notice-phone.png", full_page=True)
         page.set_viewport_size({"width": 1440, "height": 1000})
 
-        notice.locator("a.vr-id").click()
+        notice.locator("a").click()
         expect(page).not_to_have_url(test_url)
         expect(page).to_have_url(re.compile(r"/testing/tests/\d+/$"))
         repeat_url = page.url

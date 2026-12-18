@@ -4,7 +4,7 @@ urls: monitoring:route_detail
 views: monitoring.plan_views.route_detail
 templates: ops/record.html
 models: monitoring.Route, monitoring.Stop, monitoring.Point, monitoring.Schedule, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: One sampling route: its points in the order sampled, what is due at each and when each was last sampled. Analysts log the route's samples in one go; quality adds, removes and reorders points and retires the route.
 ---
 
@@ -52,6 +52,7 @@ Shows one sampling route with its points in sampling order, and leads to its act
 - **Details**: Name, Description, Points (the number), Created by, Created.
 - **Points, in the order sampled**: Order, Point (code link with the name beneath), Area, Schedules, Last sample, and for quality on a route in use a **Remove** link. Empty: "No point yet."
 - **Signatures** and **History**: the audit events of the route.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -79,6 +80,7 @@ The header shows one primary action: **Log samples** for an analyst, otherwise *
 
 ## Rules and hidden logic
 
+- Upcoming and due dates beside a point use the laboratory’s date format. The entry form keeps YYYY-MM-DD.
 - **State shown**: Retired once retired; otherwise In use.
 - **Due**: a point counts as due when a schedule in use at it has a period under way with no sample yet.
 - **Retired route**: no point can be added, removed or reordered, and no sample is logged through it. The database refuses these changes.

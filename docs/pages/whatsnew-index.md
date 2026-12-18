@@ -4,7 +4,7 @@ urls: whatsnew:index
 views: whatsnew.views.index
 templates: whatsnew/index.html, whatsnew/button.html
 models: core.UserPreference
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: See what changed in OpenBGA QM LIMS, newest first: by month, then by impact, with what each change means for your work and where to find it.
 ---
 
@@ -41,7 +41,7 @@ Lists every change to the application that users, deployers or integrators can o
 - Title "What's new" and one sentence; when changes arrived since your last visit it adds "N changes are new since you last opened this page."
 - A warning notice "Some changes could not be read and are not listed." with one line per unreadable entry file, when there is one.
 - With four or more months, a **Months** list of links to each month.
-- One panel per calendar month, newest first. The panel title is the month ("November 2026") and beside it the dates its changes cover ("2026-11-03 to 2026-11-17", or one date).
+- One panel per calendar month, newest first. The panel title is the month ("November 2026") and beside it the dates its changes cover. A single date means all the changes that month share a date.
 - Inside each month, up to three sections in this order: **High impact**, **Medium impact**, **Low impact**. Empty sections are left out.
 - Each change: its title, then its type as a status label with an icon (Added, Changed, Fixed, Removed, Deprecated or Security; Security in red, Deprecated in amber), **New** when it is new to you, the date, the area of the application when given, and **Pull request #N** when given; then its summary, the page link when there is one and you may open it, and **Technical notes** (closed) when it has any.
 - Empty state "No changes are recorded yet" when there are no changes.
@@ -51,7 +51,7 @@ Lists every change to the application that users, deployers or integrators can o
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **What's new** (top bar) | Signed in | Everyone | Opens this page |
-| Page link under a change | The change names a page and your roles show that page in the sidebar | Everyone allowed | Opens that page |
+| Page link under a change | The change names a page and your roles allow its link | Everyone allowed | Opens that page |
 | **Technical notes** | The change has technical notes | Everyone | Opens or closes them; nothing is saved |
 | **Pull request #N** | The change names a pull request | Everyone | Opens the pull request in the public source repository |
 
@@ -62,7 +62,7 @@ Lists every change to the application that users, deployers or integrators can o
 | Title | — (entry file) | Text | Yes | What changed, in plain words |
 | Type | — (entry file) | Added, Changed, Fixed, Removed, Deprecated, Security | Yes | The kind of change |
 | Impact | — (entry file) | High, Medium, Low | Yes | Groups the change inside its month |
-| Date | — (entry file) | Date (YYYY-MM-DD) | Yes | The day the change was merged |
+| Date | — (entry file) | Calendar date | Yes | The day the change was merged |
 | Area | — (entry file) | Text | No | The part of the application, as named in the sidebar |
 | Summary | — (entry file) | Text | Yes | What you can do now or what behaves differently |
 | Technical notes | — (entry file) | Text | No | Settings, migrations, schema identifiers, dependencies, upgrade steps |
@@ -70,12 +70,13 @@ Lists every change to the application that users, deployers or integrators can o
 
 ## Rules and hidden logic
 
+- The laboratory’s date format applies to entry dates and the range beside each month. Monthly and unread totals use its number format, including the full count in the top bar’s tooltip. The badge still stops at 99+.
 - **Source**: each change is one file in `changelog.d/` that ships with the application. The page and the repository's CHANGELOG.md are built from the same files in the same order. No network request is made.
 - **Order**: months newest first; inside a month High, Medium, then Low impact; inside an impact, newest first, then by title.
 - **Unread count**: changes whose identifier (date, then name) is later than the last one you were shown. The first page you open after your account is created records the newest change as seen, so a new account shows no count and no **New** labels; the list still shows every change.
 - **Clearing**: opening this page records the newest change as seen for your account (a presentation preference, stored on the server so it follows you between workstations). No audit event is written; the browser cannot set this value.
 - **Unreadable entries**: an entry file that breaks the format is left out and named in the warning notice; the rest are listed.
-- **Links**: a page link is shown only when the sidebar would show that page's section to you; the page itself still checks your access.
+- **Links**: Page links follow sidebar visibility and the role rules for dashboards and Lots and investigations. Every linked page checks access when you open it.
 
 ## Related pages
 

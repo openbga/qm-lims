@@ -1,6 +1,7 @@
 """Trend charts, limits and out-of-trend evaluations through their services, on PostgreSQL:
 roles, independence, stale revisions, PINs, the audit trail and the database guards."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,7 +14,7 @@ from planning.reminders import reminders
 from quality.services import disposition_notices
 from trending import services
 from trending.models import Chart, Evaluation, EvaluationAlert, Limits
-from trending.series import series_of
+from trending.series import all_series, series_of
 
 from .conftest import BASELINE, PIN, reviewed_lot
 
@@ -118,6 +119,49 @@ def test_points_are_the_reviewed_results_of_the_material_and_stage_in_review_ord
     assert [p.test.pk for p in series.points] == [first.pk, second.pk]
     assert [p.value for p in series.points] == [D("100.40"), D("99.60")]
     assert series.versions == [] and series.alerts == []
+
+
+def test_a_chart_follows_each_lot_s_current_assignment_by_time_then_entry(trend):
+    """The latest assignment of a lot decides its chart: by when it was assigned, then, at the
+    same moment, the one entered last (as ``sampling.services.current_assignment``)."""
+    from planning.tests.signal_history import copy_of, guards_off
+    from sampling.models import LotAssignment
+    from sampling.services import current_assignment
+
+    first = reviewed_lot(trend, "100.4")
+    second = reviewed_lot(trend, "99.6")
+    chart = chart_of(trend)
+    original = current_assignment(first.lot)
+    later = timezone.now() + timedelta(minutes=1)
+
+    def assign(*stages, minutes):
+        """Assignments of the first lot at the same moment, entered in the order of ``stages``."""
+        with guards_off("sampling_lotassignment"):
+            for stage in stages:
+                row = copy_of(original, stage=stage)
+                row.save()
+                LotAssignment.objects.filter(pk=row.pk).update(
+                    assigned_at=later + timedelta(minutes=minutes)
+                )
+        assert current_assignment(first.lot).stage == stages[-1]
+
+    def plotted():
+        full = series_of(chart).points
+        [light] = all_series([chart], light=True)
+        assert [(p.test.pk, p.value, p.reviewed_at, p.rules) for p in light.points] == [
+            (p.test.pk, p.value, p.reviewed_at, p.rules) for p in full
+        ]
+        return [p.test.pk for p in full]
+
+    assert plotted() == [first.pk, second.pk]
+    assign("finished", minutes=1)  # assigned to another stage: its result leaves the chart
+    assert plotted() == [second.pk]
+    assign("incoming", minutes=2)  # and back
+    assert plotted() == [first.pk, second.pk]
+    assign("finished", "incoming", minutes=3)  # at the same moment, the last entered counts
+    assert plotted() == [first.pk, second.pk]
+    assign("incoming", "finished", minutes=4)
+    assert plotted() == [second.pk]
 
 
 def test_no_limits_are_drafted_from_too_few_results_and_one_draft_at_a_time(trend):

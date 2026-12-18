@@ -4,7 +4,7 @@ urls: planning:plan
 views: planning.views.plan
 templates: planning/plan.html
 models: planning.Plan, analytical.AnalyticalTest, laboratory.Equipment
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: Set the due date, the analyst or the planned instrument of the tests ticked on the work list, all at once. Reviewers and quality only.
 ---
 
@@ -41,7 +41,7 @@ Plans the tests selected on the work list: the day each is due, the analyst it i
 ## Layout
 
 - Breadcrumbs: Planning / Plan selected tests. Title and introduction.
-- **Selected tests**: Test (with its code), Due, Lot (with the sample, pull or reassessment under it), Analyst, Instrument, as planned now.
+- **Selected tests**: Test (with its code), Due, Lot (with the sample, pull or reassessment under it), Analyst, Instrument, as planned now. On phones the status sits below the due date.
 - The form in four groups: **Due date** (Due date, Use the turnaround target instead), **Analyst** (Analyst, Remove the analyst), **Instrument** (Instrument, Remove the instrument) and **Change** (Reason), then **Cancel** and **Save plan**.
 - When nothing can be planned (no test selected, a test that no longer exists or no longer takes work, more than 100 tests): a notice with the reason and **Back to the work list**, and no form.
 
@@ -68,6 +68,7 @@ Plans the tests selected on the work list: the day each is due, the analyst it i
 
 ## Rules and hidden logic
 
+- The selected tests show existing due dates in the laboratory's display format. Enter a new **Due date** as YYYY-MM-DD.
 - At least one change is required: "Choose what to change: a due date, an analyst or an instrument." A value and its removal together are refused: "Choose … not both."
 - Every selected test must still be open or awaiting review, and its plan must be the one the page showed; otherwise nothing is saved ("The plan of T-… changed after this page was opened. Open the work list again to see the current plan."). The change is all or nothing.
 - The analyst must be an active account with the analyst role; the instrument must be in service. Planning does not check the analyst's qualification for the method or the instrument's calibration; recording a result does.
@@ -79,4 +80,4 @@ Plans the tests selected on the work list: the day each is due, the analyst it i
 
 - [Work list](/planning/): where tests are selected.
 - [Workload](/planning/workload/): what each analyst and instrument has planned.
-- [Turnaround targets](/planning/targets/): the due date a test returns to without a planner's date.
+- [Targets and thresholds](/planning/targets/): the due date a test returns to without a planner's date.

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% comment %}Sign a statement about a withdrawn certificate's recipients: that a listed recipient cannot be notified (meaning recipient_unreachable, target a ListedRecipient), or why no recipient needs a notice (meaning no_recipient, target the RecipientList). static/js/signature-dialog.js opens the panel marked data-signature-dialog as a modal dialog. Opening it never signs. Context: page_title, report, target, meaning, form, cancel_url, denial (the refusal, shown instead of the form).{% endcomment %}
+{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url record=report.number record_url=cancel_url current="Sign statement" %}{% endblock %}
+{% block content %}{% if not denial %}{% firstof "signature-dialog" as dialog_hook %}{% endif %}
+{% signature_card title=page_title hook=dialog_hook %}
+  {% fill summary %}{% if meaning == "recipient_unreachable" %}<p>You sign that <strong>{{ target.name }}</strong> cannot be told that certificate <strong>{{ report.number }}</strong> is withdrawn. The recipient then no longer keeps the certificate awaiting notification. The statement cannot be changed or removed.</p>{% else %}<p>You sign that no one outside the laboratory needs a notice that certificate <strong>{{ report.number }}</strong> is withdrawn. It lists no recipient. If a recipient is found later, add it: the certificate then awaits its notification. The statement cannot be changed or removed.</p>{% endif %}
+  <dl class="vr-facts mb-3">
+    {% fact label="Certificate" value=report.number class="vr-id" %}
+    {% fact label="Lot" %}{{ report.lot.number }} · {{ report.lot.material }}{% endfact %}
+    {% fact label="Issued to" value=report.recipient|default:"General certificate (no named recipient)" %}
+    {% fact label="Withdrawn" value=report.withdrawn_at|when %}
+    {% if meaning == "recipient_unreachable" %}{% fact label="Recipient" value=target.name %}{% endif %}
+  </dl>
+  {% if not denial %}<p>Signer: <strong>{{ request.user|person }}</strong>. Your signature records <strong>{{ meaning|meaning }}</strong>; the server records the execution time.</p>
+  <p><a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>{% endif %}{% endfill %}
+  {% if denial %}
+  {% notice tone="danger" label="Not permitted" blocking=True %}{{ denial }}{% endnotice %}
+  <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Back to record</a>
+  {% else %}
+  {% form_page form=form cancel_url=cancel_url cancel_hook="signature-cancel" submit_label="Sign statement" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
+  {% endif %}
+{% endsignature_card %}
+{% endblock %}
+{% block extra_js %}{% if not denial %}<script src="{% static 'js/signature-dialog.js' %}" defer></script>{% endif %}{% endblock %}

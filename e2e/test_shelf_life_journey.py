@@ -8,7 +8,7 @@ import re
 import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
-from helpers import ACTION_TIMEOUT_MS, pick
+from helpers import ACTION_TIMEOUT_MS, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -53,7 +53,7 @@ def test_a_shelf_life_is_evaluated_and_independently_concluded(live_server, peop
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def sign_out():
             page.get_by_role("button", name="Sign out", exact=True).click()

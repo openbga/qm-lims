@@ -53,7 +53,7 @@ class Kind:
         return apps.get_model(self.model).objects.select_related(*self.related)
 
     def record_url(self, obj):
-        return reverse(self.url, args=[obj.pk])
+        return reverse(getattr(obj, "detail_name", self.url), args=[obj.pk])
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,16 @@ def sample_label(sample):
         ("Status", status),
     ]
     counted = f"{record.containers_sampled} of {record.containers_total}, listed in the record"
-    title = "Resample" if record.purpose == SamplingPurpose.RESAMPLE else "Sample"
+    title = {
+        SamplingPurpose.RESAMPLE: "Resample",
+        SamplingPurpose.LOT: "Lot sample",
+    }.get(record.purpose, "Sample")
+    if record.linked_samples:
+        source = record.sources.get(sample=sample)
+        if source.identifier:
+            lines.append(("Container", source.identifier))
+        title = source.get_kind_display()
+        return _label(title, sample.reference, [*lines, *after])
     return _label(
         title,
         sample.reference,
@@ -177,6 +186,23 @@ def reserve_label(reserve):
 # Reagent statuses (laboratory.eligibility.reagent_status) in which a lot is not to be used:
 # printed on its label, as the record page shows them.
 REAGENT_UNUSABLE = ("Awaiting release", "Rejected", "Used up", "Failed in use", "Expired")
+
+
+def cleaning_sample_label(sample):
+    """A swab or rinse sample taken after cleaning: the production equipment, the location and
+    technique, the cleaning record, when and by whom."""
+    verification = sample.verification
+    return _label(
+        "Cleaning sample",
+        sample.reference,
+        [
+            ("Equipment", verification.version.plan.equipment),
+            ("Location", f"{sample.location.code} · {sample.location.get_technique_display()}"),
+            ("Cleaning", verification.cleaning_reference),
+            ("Taken", _moment(sample.taken_at)),
+            ("By", person(sample.taken_by)),
+        ],
+    )
 
 
 def reagent_label(lot):
@@ -291,12 +317,22 @@ KINDS = (
     ),
     Kind(
         "reassessment",
-        "Reassessment sample",
+        "Reassessment or additional testing sample",
         "quality.Reassessment",
         "sample_reference",
         "quality:reassessment_detail",
         lambda item: f"Lot {item.lot.number} · {item.get_state_display()}",
         related=("lot",),
+    ),
+    Kind(
+        "cleaning_sample",
+        "Cleaning sample",
+        "cleaning.Sample",
+        "reference",
+        "cleaning:sample_detail",
+        lambda sample: f"{sample.verification.version.plan.equipment} · {sample.location.name}",
+        related=("verification__version__plan", "location", "taken_by"),
+        label=cleaning_sample_label,
     ),
     Kind(
         "reserve",

@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -42,6 +42,11 @@ class Protocol(models.Model):
     version = models.PositiveIntegerField(default=1)
     title = models.CharField(max_length=160)
     product = models.CharField(max_length=160, help_text="Product or material under study.")
+    material = models.ForeignKey(
+        "catalog.Material", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Part of the immutable header. Each line states a packaging type and a distinct lot count.
+    annual_batches = models.JSONField(default=list, db_default=[], blank=True)
     document_ref = models.CharField(
         max_length=200, help_text="Approved protocol document and revision in the QMS."
     )
@@ -75,7 +80,19 @@ class Protocol(models.Model):
 
     class Meta:
         ordering = ["code", "-version"]
-        constraints = [models.UniqueConstraint(fields=["code", "version"], name="protocol_version")]
+        constraints = [
+            models.UniqueConstraint(fields=["code", "version"], name="protocol_version"),
+            models.CheckConstraint(
+                condition=models.Q(material__isnull=True, annual_batches=[])
+                | (models.Q(material__isnull=False) & ~models.Q(annual_batches=[])),
+                name="stability_annual_material",
+            ),
+        ]
+
+    def clean(self):
+        from .enrolment import validate_rule
+
+        validate_rule(self)
 
     @property
     def identifier(self):
@@ -143,6 +160,13 @@ class ProtocolTimepoint(models.Model):
 
 
 class Study(models.Model):
+    class Additional(models.TextChoices):
+        CHANGE = "change", "Significant change"
+        DEVIATION = "deviation", "Significant deviation"
+        REWORKING = "reworking", "Reworking"
+        REPROCESSING = "reprocessing", "Reprocessing"
+        RECOVERY = "recovery", "Recovery"
+
     class State(models.TextChoices):
         ACTIVE = "active", "Active"
         COMPLETED = "completed", "Completed"
@@ -151,6 +175,10 @@ class Study(models.Model):
     identifier = models.CharField(max_length=60, unique=True)
     protocol = models.ForeignKey(Protocol, on_delete=models.PROTECT, related_name="studies")
     lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
+    packaging = models.CharField(max_length=120, blank=True, default="", db_default="")
+    additional_reason = models.CharField(
+        max_length=16, choices=Additional, blank=True, default="", db_default=""
+    )
     container_closure = models.CharField(
         max_length=200, help_text="Marketed or proposed container/closure system."
     )
@@ -171,12 +199,110 @@ class Study(models.Model):
         verbose_name_plural = "studies"
         constraints = [
             models.UniqueConstraint(
-                fields=["protocol", "lot", "container_closure"], name="study_unique_scope"
-            )
+                fields=["protocol", "lot", "container_closure"],
+                condition=models.Q(packaging=""),
+                name="study_unique_scope",
+                # The conditional index no longer supplies Django's legacy message by default.
+                violation_error_code="unique_together",
+                violation_error_message=(
+                    "Study with this Protocol, Lot and Container closure already exists."
+                ),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(additional_reason="")
+                | (
+                    ~models.Q(packaging="")
+                    & models.Q(
+                        additional_reason__in=[
+                            "change",
+                            "deviation",
+                            "reworking",
+                            "reprocessing",
+                            "recovery",
+                        ]
+                    )
+                ),
+                name="stability_additional_reason",
+            ),
         ]
 
     def __str__(self):
         return self.identifier
+
+
+class ProductionFacts(models.Model):
+    """One append-only chain for a lot, shared by all programmes for its material."""
+
+    lot = models.ForeignKey("quality.Lot", on_delete=models.PROTECT, related_name="+")
+    material = models.ForeignKey("catalog.Material", on_delete=models.PROTECT, related_name="+")
+    year = models.PositiveSmallIntegerField()
+    manufactured_on = models.DateField(null=True, blank=True)
+    packaging = models.JSONField()
+    basis = models.CharField(max_length=500)
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="correction"
+    )
+
+    class Meta:
+        ordering = ["-pk"]
+        verbose_name_plural = "production facts"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["lot"],
+                condition=models.Q(corrects__isnull=True),
+                name="stability_production_original",
+            ),
+            models.CheckConstraint(
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
+                & (
+                    models.Q(manufactured_on__isnull=True)
+                    | models.Q(manufactured_on__year=models.F("year"))
+                )
+                & ~models.Q(packaging=[])
+                & ~models.Q(basis__regex=r"^\s*$")
+                & ~models.Q(reason__regex=r"^\s*$"),
+                name="stability_production_stated",
+            ),
+        ]
+
+    @property
+    def manufactured(self):
+        """Keep the precision recorded on the lot. A year has no day to format."""
+        return self.manufactured_on or str(self.year)
+
+
+class NoProduction(models.Model):
+    """A quality statement for one protocol code, material, year and packaging type."""
+
+    protocol = models.ForeignKey(Protocol, on_delete=models.PROTECT, related_name="+")
+    year = models.PositiveSmallIntegerField()
+    packaging = models.CharField(max_length=120)
+    # A later manufacturing record retires the statement even if that record is later
+    # corrected. The material lock serializes records even when timestamps coincide.
+    observed_through = models.PositiveBigIntegerField()
+    reason = models.TextField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.CheckConstraint(
+                # Separate bounds keep pg_get_constraintdef stable after pg_restore.
+                condition=models.Q(year__gte=1, year__lte=9999)
+                & ~models.Q(reason__regex=r"^\s*$")
+                & ~models.Q(packaging__regex=r"^\s*$"),
+                name="stability_no_production_stated",
+            ),
+        ]
 
 
 class Pull(models.Model):
@@ -847,6 +973,158 @@ class ShelfLifeStudy(models.Model):
 
     def __str__(self):
         return f"{self.study} in {self.evaluation.identifier}"
+
+
+class StabilityReport(models.Model):
+    """A report of the results of one stability study (interim or final), or a summary of the
+    results of every study of a protocol, with a conclusion (EU GMP Part I 6.29 and 6.36).
+
+    A quality person writes it: what the record holds at that moment (the protocol version, the
+    lots and container closures, every reviewed result by condition and time point with its
+    criterion, the time points not yet tested or reviewed, missed pulls, investigations,
+    out-of-trend alerts and the shelf-life evaluations that use the studies) is frozen with the
+    conclusion and never worked out again, so results reviewed later appear only in a later
+    report. A second quality person who did not write it signs it, or it is withdrawn. A final
+    report is of a closed study. Each report names the previous signed report of its study or
+    protocol. Nothing is deleted, and a signed or withdrawn report never changes (migration
+    0013). A report holds no lot and no study: closing a study does not need one.
+    """
+
+    class Kind(models.TextChoices):
+        INTERIM = "interim", "Interim report"
+        FINAL = "final", "Final report"
+        SUMMARY = "summary", "Protocol summary"
+
+    class State(models.TextChoices):
+        AWAITING = "awaiting", "Awaiting signature"
+        SIGNED = "signed", "Signed"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    protocol = models.ForeignKey(Protocol, on_delete=models.PROTECT, related_name="+")
+    protocol_code = models.CharField("Protocol", max_length=60)
+    study = models.ForeignKey(
+        Study, null=True, blank=True, on_delete=models.PROTECT, related_name="reports"
+    )
+    previous = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    conclusion = models.TextField(
+        help_text="Whether the product remains within its criteria under the stored conditions "
+        "and whether the results still support the shelf life or retest period."
+    )
+    content = models.JSONField()
+    content_hash = models.CharField(max_length=64)
+    written_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    written_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.AWAITING)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "stability report"
+        ordering = ["-written_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=["interim", "final"], study__isnull=False)
+                | models.Q(kind="summary", study__isnull=True),
+                name="stability_report_scope",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    state="awaiting", signed_at__isnull=True, withdrawn_at__isnull=True
+                )
+                | models.Q(state="signed", signed_at__isnull=False, withdrawn_at__isnull=True)
+                | models.Q(state="withdrawn", signed_at__isnull=True, withdrawn_at__isnull=False),
+                name="stability_report_states",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(conclusion__regex=r"^\s*$") & ~models.Q(content_hash=""),
+                name="stability_report_conclusion",
+            ),
+            models.UniqueConstraint(
+                fields=["study"],
+                condition=models.Q(state="awaiting", study__isnull=False),
+                name="stability_report_one_awaiting_per_study",
+            ),
+            models.UniqueConstraint(
+                fields=["protocol_code"],
+                condition=models.Q(state="awaiting", kind="summary"),
+                name="stability_report_one_awaiting_summary",
+            ),
+        ]
+
+    @property
+    def identifier(self):
+        return f"SR-{self.pk}"
+
+    @property
+    def subject(self):
+        if self.study_id:
+            return self.study.identifier
+        return f"Every study of {self.protocol_code}"
+
+    def __str__(self):
+        return f"{self.identifier} {self.get_kind_display()}"
+
+
+class StabilityReportStudy(models.Model):
+    """A study whose results a report holds, written with the report and never changed: the lot
+    export and the study's page find their reports through it."""
+
+    report = models.ForeignKey(
+        StabilityReport, on_delete=models.PROTECT, related_name="study_links"
+    )
+    study = models.ForeignKey(Study, on_delete=models.PROTECT, related_name="report_links")
+
+    class Meta:
+        verbose_name = "study of a stability report"
+        ordering = ["study_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report", "study"], name="stability_report_study_unique"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.study} in {self.report.identifier}"
+
+
+class SummarySchedule(models.Model):
+    """How often quality reviews the summary of a protocol's studies: each setting is a new row,
+    and the latest for the protocol code is in force. No summary is due until one is set; an
+    empty interval stops the reviews. Never changed or deleted (migration 0013)."""
+
+    protocol_code = models.CharField("Protocol", max_length=60)
+    interval_months = models.PositiveSmallIntegerField(
+        "Review every (months)",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(120)],
+    )
+    reason = models.TextField()
+    set_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    set_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "summary review interval"
+        ordering = ["-set_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(interval_months__isnull=True)
+                | models.Q(interval_months__gte=1, interval_months__lte=120),
+                name="stability_summary_interval_range",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(reason__regex=r"^\s*$"), name="stability_summary_reason"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.protocol_code} every {self.interval_months} months"
 
 
 class StorageExcursion(models.Model):

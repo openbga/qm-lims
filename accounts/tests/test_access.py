@@ -76,7 +76,7 @@ def test_bootstrap_requires_explicit_audited_role_assignment(client, django_user
     assert client.get("/").url == reverse("accounts:access")
     assign_roles(actor=user, user=user, roles=["admin"], reason="Bootstrap account administration")
     client.force_login(user)  # Explicit role changes revoke earlier sessions.
-    assert client.get("/").status_code == 200
+    assert client.get("/", follow=True).status_code == 200
     assert client.get(reverse("accounts:access")).status_code == 200
     assert AuditEvent.objects.get(action="account.roles_changed").after["roles"] == ["admin"]
     # Explicit account administration still grants no analyst or scientific review authority.

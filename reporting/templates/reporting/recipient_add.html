@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}List a recipient of a withdrawn certificate found after the withdrawal, with a reason; no signature. Context: page_title, report, listed (the recipients already listed), form, cancel_url.{% endcomment %}
+{% block breadcrumbs %}{% url 'reporting:list' as list_url %}{% breadcrumbs section="Certificates" section_url=list_url record=report.number record_url=cancel_url current=page_title %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Add a recipient the certificate was also sent to. The certificate awaits notification again until this recipient has a notice or a signed statement that it cannot be notified. A listed recipient cannot be changed or removed.</p>{% endblock %}
+{% block content %}
+{% panel title="Certificate" heading_id="facts-heading" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Certificate" value=report.number class="vr-id" %}
+    {% fact label="Status" %}{% status label=report.status_label tone=report.tone %}{% endfact %}
+    {% fact label="Issued to" value=report.recipient|default:"General certificate (no named recipient)" %}
+    {% fact label="Already listed" %}{% for r in listed %}{{ r.name }}{% if not forloop.last %}; {% endif %}{% empty %}No one{% endfor %}{% endfact %}
+  </dl>
+{% endpanel %}
+{% form_page form=form cancel_url=cancel_url submit_label="Add recipient" note="The recipient is recorded in the certificate's audit trail with your name." %}{% endform_page %}
+{% endblock %}

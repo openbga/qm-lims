@@ -4,7 +4,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import submit_for_review
+from helpers import home_url, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from tests.test_integrated_journey import PASSWORD, PIN
@@ -35,7 +35,7 @@ def test_qualitative_and_less_than_count_through_the_forms(live_server, world, a
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def submit(test):
             submit_for_review(page, "Synthetic original records complete")

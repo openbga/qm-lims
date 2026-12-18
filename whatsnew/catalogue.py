@@ -14,6 +14,7 @@ from django.conf import settings
 from django.urls import NoReverseMatch, reverse
 
 from core import preferences
+from core.display import display_period
 from core.navigation import SECTIONS
 from pagedocs.docs import doc_for
 from pagedocs.markdown import render
@@ -66,8 +67,17 @@ def link_label(url_name):
 
 def reachable(url_name, flags):
     """Whether the sidebar would show the page's navigation home to someone with these flags
-    (accounts.context_processors.account_navigation). Pages without one are not limited here;
-    the page's own view still decides."""
+    (accounts.context_processors.account_navigation), including role limits on dashboards and
+    Lots and investigations. The page's own view still authorizes the request."""
+    from planning.services import FIGURE_READERS
+    from quality.role_dashboards import DASHBOARDS
+
+    roles = flags.get("account_roles", ())
+    if url_name == "planning:quality_figures":
+        return bool(set(FIGURE_READERS).intersection(roles))
+    for dashboard in DASHBOARDS.values():
+        if url_name == dashboard.url_name and dashboard.role not in roles:
+            return False
     namespace = url_name.split(":", 1)[0]
     for section in SECTIONS:
         for item in section.items:
@@ -128,5 +138,7 @@ def shown_groups(entries, flags, before):
                     }
                 )
             sections.append({"impact": section.impact, "label": section.label, "items": items})
-        groups.append({"group": group, "sections": sections})
+        groups.append(
+            {"group": group, "range": display_period(group.start, group.end), "sections": sections}
+        )
     return groups

@@ -6,18 +6,19 @@
 {% block content %}
 {% panel title="Sampling record being assessed" heading_id="record-heading" class="mb-3" %}<dl class="vr-facts mb-0">
     {% fact label="Lot" %}{{ record.lot.number }}{% endfact %}
-    {% fact label="Sampled" %}<time datetime="{{ record.sampled_at|date:'c' }}">{{ record.sampled_at|date:"Y-m-d H:i T" }}</time> · {{ record.sampled_by|person }} · {{ record.location }}{% endfact %}
+    {% fact label="Sampled" %}{{ record.sampled_at|when:"record" }} · {{ record.sampled_by|person }} · {{ record.location }}{% endfact %}
     {% fact label="Plan" %}{{ record.plan_revision }} · {{ record.plan_revision.get_basis_display }} · at least {{ record.plan_revision.minimum_quantity.normalize }} {{ record.plan_revision.quantity_unit }}{% endfact %}
     {% fact label="Containers (sampled / required / total)" %}{{ record.containers_sampled }} / {{ record.containers_required }} / {{ record.containers_total }} · {{ record.container_ids }}{% endfact %}
     {% fact label="Amount" %}{{ record.quantity.normalize }} {{ record.quantity_unit }}{% endfact %}
     {% fact label="Deviation" %}{{ record.deviation|linebreaksbr }}{% endfact %}
   </dl>{% endpanel %}
+{% if source_rows %}{% include "sampling/includes/sources.html" with source_rows=source_rows only %}{% endif %}
 {% signature_card title="Sign deviation assessment" %}
     {% if blocked %}
     {% notice tone="warning" label="Not permitted" blocking=True %}{{ blocked }} Independent assessment cannot be bypassed by any role.{% endnotice %}
     <p><a class="btn btn-outline-secondary" href="{{ cancel_url }}">Back to {{ record.lot.number }}</a></p>
     {% else %}
-    <p>Your signature records whether this sample remains acceptable evidence despite the deviation. Accepting clears the sampling block for this sample; rejecting keeps the lot blocked until the record is corrected or the material is resampled. The server records the time and binds the signature to the resulting assessment revision {{ review.revision|add:"1" }}.</p>
+    {% if source_rows %}<p>Assess all samples on this record. Accepting the deviation leaves the required container count unchanged. Every sampled container still needs its own reviewed result.</p>{% else %}<p>Your signature records whether this sample remains acceptable evidence despite the deviation. Accepting clears the sampling block for this sample; rejecting keeps the lot blocked until the record is corrected or the material is resampled. The server records the time and binds the signature to the resulting assessment revision {{ review.revision|add:"1" }}.</p>{% endif %}
     <p>Signer: <strong>{{ request.user|person }}</strong> ({{ request.user.username }}). <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a>.</p>
     {% form_page form=form cancel_url=cancel_url submit_label="Sign assessment" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
     {% endif %}

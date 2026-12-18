@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Methods. Context: page_title, tabs, page_obj (each method with pt_outcome, pt_outcome_label, pt_tone and pt_reviewed of its last reviewed participation, pt_next_due of its next planned one, pt_overdue and pt_follow_up), query, sort, filtered, can_edit.{% endcomment %}
+{% comment %}Methods. Context: page_title, tabs, page_obj (each method with pt_outcome, pt_outcome_label, pt_tone and pt_reviewed of its last reviewed participation, pt_next_due of its next planned one, pt_overdue and pt_follow_up), query, filters (RevisionFilterForm), sort, filtered, can_edit.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Methods link each test to a controlled procedure and evidence that it is suitable for its intended use.</p>{% endblock %}
 {% block page_actions %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'catalog:method_new' %}">{% icon name="plus-lg" %}New method</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Methods" heading_id="list-heading" table=True hidden_title=True %}
-  {% grid_toolbar label="Filter methods" q=query placeholder="Code or title" sort=sort active=filtered %}
+  {% grid_toolbar label="Filter methods" q=query placeholder="Code or title" inline=filters sort=sort active=filtered %}
   {% if can_edit %}{% url 'catalog:method_new' as create_url %}{% endif %}
   {% list_results items=page_obj grid="catalog.methods" noun="methods" filtered=filtered sizes=True clear_url=request.path empty_title="No methods yet" empty_body="Add the first method and link its controlled procedure and suitability evidence." action_url=create_url action_label="New method" no_results_body="Change or clear the filters." %}
   {% grid_table grid="catalog.methods" columns=columns sort=sort label="list-heading" %}
@@ -15,7 +15,7 @@
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'catalog:method' method.pk %}">{{ method.code }}</a><span class="vr-sub">{{ method.title }}</span></th>
           <td class="text-end vr-data">{{ method.versions }}</td>
           <td>{% if method.approved %}{% status label="Has approved version" tone="success" plain=True %}{% else %}{% status label="No approved version" tone="warning" plain=True %}{% endif %}{% if method.drafts %}<br>{% status label="Draft pending" tone="progress" plain=True %}{% endif %}</td>
-          <td>{% if method.pt_outcome %}{% status label=method.pt_outcome_label tone=method.pt_tone plain=True %}<span class="vr-sub">Reviewed {{ method.pt_reviewed|when:"date" }}</span>{% endif %}{% if method.pt_follow_up %}{% status label="Follow-up open" tone="warning" plain=True %}{% endif %}{% if method.pt_next_due %}{% if method.pt_overdue %}{% status label="Results overdue" tone="danger" plain=True %}<span class="vr-sub">Due {{ method.pt_next_due|when:"date" }}</span>{% else %}<span class="vr-sub">Next due {{ method.pt_next_due|when:"date" }}</span>{% endif %}{% endif %}{% if not method.pt_outcome and not method.pt_next_due and not method.pt_follow_up %}<span class="vr-muted">None recorded</span>{% endif %}</td>
+          <td>{% if method.pt_outcome %}{% status label=method.pt_outcome_label tone=method.pt_tone plain=True %}<span class="vr-sub d-flex flex-wrap column-gap-1">Reviewed {{ method.pt_reviewed|local_calendar_day }}</span>{% endif %}{% if method.pt_follow_up %}{% status label="Follow-up open" tone="warning" plain=True %}{% endif %}{% if method.pt_next_due %}{% if method.pt_overdue %}{% status label="Results overdue" tone="danger" plain=True %}<span class="vr-sub d-flex flex-wrap column-gap-1">Due {{ method.pt_next_due|calendar_day }}</span>{% else %}<span class="vr-sub d-flex flex-wrap column-gap-1">Next due {{ method.pt_next_due|calendar_day }}</span>{% endif %}{% endif %}{% if not method.pt_outcome and not method.pt_next_due and not method.pt_follow_up %}<span class="vr-muted">None recorded</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

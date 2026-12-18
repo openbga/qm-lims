@@ -21,7 +21,7 @@ from reporting.models import ReportVersion
 from tests.test_integrated_journey import PASSWORD, PIN, assign_and_sample, dispose, integrated
 from tests.test_integrated_journey import observed_test as observe
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 __all__ = ["integrated"]  # re-exported pytest fixture
 
 

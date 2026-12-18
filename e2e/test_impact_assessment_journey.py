@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import PASSWORD, expect_form, field, fill_signature, pick, submit_signed
+from helpers import PASSWORD, expect_form, field, fill_signature, home_url, pick, submit_signed
 from playwright.sync_api import expect, sync_playwright
 
 from impact.models import Assessment, Item
@@ -33,7 +33,7 @@ def open_session(playwright, base, width=1440, height=1000):
         page.get_by_label(re.compile(r"^Username\b")).fill(username)
         page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(home_url(base))
 
     return browser, page, login
 
@@ -49,6 +49,7 @@ def decide(page, base, item, decision, rationale, follow_up=""):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("approved_issuer")
 def test_a_failure_after_release_is_assessed_and_its_certificate_withdrawn(
     live_server, django_user_model, artifacts
 ):
@@ -184,3 +185,51 @@ def test_the_impact_pages_fit_a_phone(live_server, django_user_model, artifacts)
                 page.evaluate(WIDER_THAN_THE_PAGE)
             )
         browser.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_quality_cancels_a_pending_lab_ops_request_before_withdrawing(
+    live_server, django_user_model, settings, monkeypatch
+):
+    from nonconformances import handoff
+    from tests.lab_ops import connect
+    from tests.test_impact_assessment import begin
+
+    lab = connect(settings, monkeypatch)
+    assessment = begin(reviewed_world(django_user_model))
+    base = live_server.url
+    detail = base + reverse("impact:detail", args=[assessment.pk])
+    withdraw = reverse("impact:withdraw", args=[assessment.pk])
+    errors = []
+    with sync_playwright() as playwright:
+        browser, page, login = open_session(playwright, base, width=390, height=844)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.emulate_media(color_scheme="dark")
+        login("rt_author")
+        page.goto(detail)
+        page.get_by_role("link", name="Record nonconformance", exact=True).click()
+        page.get_by_role("link", name=handoff.REQUEST, exact=True).click()
+        pick(field(page, "Proposed severity for Lab Ops"), "minor")
+        page.get_by_role("button", name=handoff.REQUEST, exact=True).click()
+        expect(page).to_have_url(detail)
+        expect(page.locator("main")).to_contain_text("Waiting for Lab Ops")
+        expect(page.locator(f'a[href="{withdraw}"]')).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="More", exact=True).click()
+        page.get_by_role("link", name=handoff.CANCEL, exact=True).click()
+        field(page, "Reason for cancellation").fill("Synthetic duplicate assessment")
+        page.get_by_role("button", name=handoff.CANCEL, exact=True).click()
+        expect(page).to_have_url(detail)
+        expect(page.locator("main")).to_contain_text("Synthetic duplicate assessment")
+        page.get_by_role("button", name="More", exact=True).click()
+        page.get_by_role("link", name="Withdraw", exact=True).click()
+        fill_signature(page, "rt_author", reason="Synthetic duplicate")
+        assert submit_signed(page, "Sign and withdraw") in (200, 302)
+        expect(page).to_have_url(detail)
+        expect(page.locator(".vr-page-meta").get_by_text("Withdrawn", exact=True)).to_be_visible()
+        browser.close()
+    assert not errors
+    assessment.refresh_from_db()
+    assert assessment.state == Assessment.State.WITHDRAWN
+    assert handoff.current(assessment).cancellation_reason == "Synthetic duplicate assessment"
+    assert handoff.deliver_waiting() == 0 and not lab.posts

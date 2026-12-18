@@ -1,6 +1,6 @@
 ---
 name: project-code-review
-description: The pre-PR quality gate for OpenBGA QM LIMS. It reviews the current diff against AGENTS.md (server-side authorization, signature + audit + state committed together, no self-review across roles, PIN secrecy, immutable revisions and issued certificate bytes, exact Decimal values), the frontend rules and ui-standards, migrations, tests, the traceability map and validation pack, page documentation, the roadmap and product status, and the wording rules; fixes what it finds in place; runs the CI checks plus the affected pytest and browser journeys; captures before/after screenshots for UI changes; and ends with a summary table. Use it whenever you finish a change and before you commit, push or open a pull request, and whenever someone asks to review, check or verify the work on a branch.
+description: The pre-PR quality gate for OpenBGA QM LIMS. It reviews the current diff against AGENTS.md (server-side authorization, signature + audit + state committed together, no self-review across roles, PIN secrecy, immutable revisions and issued certificate bytes, exact Decimal values), the frontend rules and ui-standards, migrations, tests, the traceability map and validation pack, page documentation, the roadmap and product status, and the wording rules; fixes what it finds in place; runs affected tests and browser journeys locally; captures before/after screenshots for UI changes; and ends with a summary table. Use it whenever you finish a change and before you commit, push or open a pull request, and whenever someone asks to review, check or verify the work on a branch.
 ---
 
 # Pre-PR review and gate
@@ -97,9 +97,12 @@ Code that reimplements one of them is a finding. Fix in place:
 - Third-party files carry a licence file and a `THIRD_PARTY_NOTICES.md` row; the `LICENSE`, the
   `NOTICE` and the footer **Source code** link stay as they are.
 
-## 5. Run the gate
+## 5. Run affected checks locally
 
-The same commands as `.github/workflows/checks.yml`, with your own test database:
+For workflow-only changes, run `actionlint` and check which events start each job.
+Skip the application and browser commands below for those changes.
+
+For application changes, use your own test database.
 
 ```sh
 set -a; . ./.env; set +a
@@ -111,13 +114,20 @@ uv run python manage.py collectstatic --noinput
 TEST_DATABASE_NAME=test_open_qual_<you> uv run pytest <affected paths> -q
 ```
 
-Affected paths: the changed apps' `tests/`, `pagedocs`, and the `tests/test_*.py` covering the
-change (`test_ui_standards`, `test_css_tokens`, `test_include_isolation`, `test_controls`,
-`test_icons`, `test_form_dialog`, `test_lookups`, `test_preferences` for template or front-end
-changes; `test_validation_pack` when tests or the map changed). Run the full
-`uv run pytest -n auto` when shared code (`core/`, `accounts/`, `templates/includes/`,
-`templates/layouts/`, `static/css/app.css`, settings) or a migration changed. Rerun a failing test
-once by itself before calling it flaky.
+For focused changes targeting `develop`, including those in `core/` or `accounts/`, run
+regression tests for the changed behavior and affected callers. Cover failure cases
+and permission boundaries.
+
+Include `pagedocs`. For template or front-end changes, run `test_ui_standards`,
+`test_css_tokens`, `test_include_isolation`, `test_controls`, `test_icons`,
+`test_form_dialog`, `test_lookups` and `test_preferences`. Run `test_validation_pack`
+when tests or the traceability map change.
+
+Run the full local suite (`uv run pytest -n auto`) for migrations,
+changes to shared infrastructure or shared contracts, sensitive changes, and
+changes with broad or uncertain impact. Fix failures and rerun affected checks.
+Reuse passing results for unchanged inputs. Rerun each failing test in isolation
+before calling it flaky.
 
 When templates, `static/js` or `static/css` changed, run the browser journeys that open those
 pages plus the layout checks, headless only:

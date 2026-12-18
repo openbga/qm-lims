@@ -9,7 +9,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import db_call, expect_form, field, pick, submit_for_review
+from helpers import db_call, expect_form, field, home_url, pick, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 from test_decision_rule_journey import fill_line, lot_under_test, world  # noqa: F401 (fixture)
 
@@ -48,7 +48,7 @@ def test_a_result_closer_than_w_to_a_limit_is_a_conditional_pass(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
             return page
 
         try:

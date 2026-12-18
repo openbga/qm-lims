@@ -75,14 +75,33 @@ DECISION_RULE = (
 )
 
 
+def result_heading(rows):
+    """Label the print column for the observations actually shown."""
+    count = sum(bool(row["result"].get("unit_plan")) for row in rows)
+    if not count:
+        return "Replicates"
+    return "Sample units" if count == len(rows) else "Replicates or sample units"
+
+
+def decision_text(rows):
+    if not any(row["result"].get("unit_plan") for row in rows):
+        return DECISION_RULE
+    return (
+        "Each sample unit is judged against the plan without averaging. "
+        "Satisfactory and Acceptable meet the criterion. Unsatisfactory fails it. "
+        "For other results, the following rules apply. " + DECISION_RULE
+    )
+
+
 def _label(spec):
     return f"{spec['code']} version {spec['version']}"
 
 
-def _approved_lines(specifications):
+def _approved_lines(specifications, inspections=()):
     """{revision id: {test code: approved line}} for each specification version frozen in the
     payload, or None for a version whose approved content does not digest to the hash frozen
     with it (then nothing is judged against it)."""
+    from catalog import attribute_plans
     from catalog.services import digest
 
     revision = apps.get_model("catalog", "SpecificationRevision")
@@ -103,7 +122,29 @@ def _approved_lines(specifications):
         ):
             lines[spec["revision_id"]] = None
             continue
-        lines[spec["revision_id"]] = {line["code"]: line for line in content["tests"]}
+        # Recreate each statement from its own approved scheme and the decisions frozen
+        # with the lot, including the alternatives a conflict decision did not select.
+        stated = {}
+        for line in content["tests"]:
+            if attribute_plans.is_scheme(line.get("stages")):
+                selected = [
+                    item
+                    for item in inspections
+                    if item["revision"] == spec["revision_id"]
+                    and item["scope"] == spec["scope"]
+                    and item["code"] == line["code"]
+                ]
+                if len(selected) != 1 or selected[0]["scheme_hash"] != digest(line["stages"]):
+                    stated = None
+                    break
+                item = selected[0]
+                try:
+                    line = attribute_plans.select(line, item["population"], item["severity"])
+                except ValidationError:
+                    stated = None
+                    break
+            stated[line["code"]] = line
+        lines[spec["revision_id"]] = stated
     return lines
 
 
@@ -169,6 +210,11 @@ def _kind_mismatch(line, frozen):
 def _stage_mismatch(line, frozen):
     """Why a statement cannot be compared with a result over how they are judged in stages, or
     "": units tested by one acceptance table are judged only against that same table."""
+    plan, actual = line.get("unit_plan"), frozen.get("unit_plan")
+    if bool(plan) != bool(actual):
+        return "a sample-unit result can only be compared with a sample-unit requirement"
+    if plan and plan["n"] != actual["n"]:
+        return f"it states {plan['n']} sample units and the result covers {actual['n']}"
     stated, recorded = line.get("stages") or None, frozen.get("stages") or None
     if stated == recorded:
         return ""
@@ -211,6 +257,7 @@ def _statement(spec, line, applied):
         "applied": applied,
         "required": bool(line.get("required", True)),
         "requirement": text,
+        **({"unit_plan": line["unit_plan"]} if line.get("unit_plan") else {}),
     }
 
 
@@ -221,13 +268,15 @@ def _with_unit(text, unit):
 def _judge_test(test, readings, frozen, statement, line, spec, applied):
     """A laboratory result (its current ``readings``) judged against one statement."""
     if not statement["required"]:
-        result = _with_unit(test.reportable_display, frozen["unit"])
+        result = _with_unit(
+            test.reportable_display, "" if frozen.get("unit_plan") else frozen["unit"]
+        )
         return {**statement, "result": result, "outcome": INFORMATION, "reason": ""}
     if applied:
         requirement, reason = test.spec, ""
     else:
         requirement, reason = None, _kind_mismatch(line, frozen)
-        stated = line.get("replicates", 1)
+        stated = (line.get("unit_plan") or {}).get("n", line.get("replicates", 1))
         # Units judged in stages are as many as the stage reached asks for; the table, equal
         # to the result's own (``_kind_mismatch``), says how many.
         if not reason and not line.get("stages") and stated != len(readings):
@@ -250,7 +299,7 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
         else:
             return {
                 **statement,
-                "result": _with_unit(text, requirement.unit),
+                "result": text if requirement.unit_plan else _with_unit(text, requirement.unit),
                 "outcome": CONFORMS if conforms else FAILS,
                 "reason": "",
                 # Only under a non-binary decision rule: the statement of the result.
@@ -262,7 +311,9 @@ def _judge_test(test, readings, frozen, statement, line, spec, applied):
             }
     return {
         **statement,
-        "result": _with_unit(test.reportable_display, frozen["unit"]),
+        "result": _with_unit(
+            test.reportable_display, "" if frozen.get("unit_plan") else frozen["unit"]
+        ),
         "outcome": NOT_JUDGED,
         "reason": reason,
     }
@@ -275,6 +326,13 @@ def _judge_stated(stated, frozen, statement, line, spec, applied):
     from analytical.contracts import Reading
 
     result = _with_unit(stated.value_text, frozen["unit"])
+    if line.get("unit_plan"):
+        return {
+            **statement,
+            "result": result,
+            "outcome": NOT_JUDGED,
+            "reason": "one supplier result cannot establish a sample-unit outcome",
+        }
     if not statement["required"]:
         return {**statement, "result": result, "outcome": INFORMATION, "reason": ""}
     if applied:
@@ -325,7 +383,7 @@ def judge(payload, analytical):
     accepted supplier result, and one per test a specification requires that the lot has no
     result for, each with a statement for every specification that states the test."""
     specifications = list(payload["specifications"])
-    approved = _approved_lines(specifications)
+    approved = _approved_lines(specifications, payload.get("inspections", []))
     frozen = {line["code"]: line for line in payload["tests"]}
     test_model = apps.get_model("analytical", "AnalyticalTest")
     observation_model = apps.get_model("analytical", "Observation")
@@ -485,6 +543,19 @@ def scope_view(evidence, scope):
     return {
         "scope": scope,
         "specifications": available[scope],
+        # A customer sees only the plan their specification states. As with the
+        # statement itself, omit any sign that another specification governed.
+        **(
+            {
+                "inspections": [
+                    {k: v for k, v in item.items() if k != "applied"}
+                    for item in native["inspections"]
+                    if item["scope"] == scope
+                ]
+            }
+            if native.get("inspections")
+            else {}
+        ),
         "results": lab_rows,
         "supplier_results": supplier_rows,
         "untested": untested,

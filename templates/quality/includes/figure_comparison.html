@@ -1,0 +1,34 @@
+{% load ui %}
+<div class="vr-table-wrap">
+  <table class="table vr-table" aria-labelledby="{{ heading_id }}">
+    <thead><tr>
+      <th scope="col">Figure</th>
+      {% for period in comparison.periods %}
+        <th scope="col" class="text-end ps-0">{{ period.label }}<span class="vr-sub">{{ period.start|display_day }}<br><span class="visually-hidden"> to </span>{{ period.end|display_day }}</span></th>
+      {% endfor %}
+    </tr></thead>
+    <tbody>
+      {% for row in comparison.measures %}
+      <tr>
+        <th scope="row" class="vr-wrap">{% if row.url %}<a class="vr-row-link" href="{{ row.url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</th>
+        {% for cell in row.cells %}
+        <td class="text-end vr-wrap ps-0">
+          {% if cell.url %}
+            {% if cell.value is None %}
+              <a href="{{ cell.url }}" aria-label="{{ row.label }}, {{ cell.period }}, No figure">No figure</a>
+            {% else %}
+              <a href="{{ cell.url }}" aria-label="{{ row.label }}, {{ cell.period }}, {{ cell.value|display_number }}{{ row.unit }}">{{ cell.value|display_number }}{{ row.unit }}</a>
+            {% endif %}
+          {% elif cell.value is None %}
+            <span class="vr-muted">No figure</span>
+          {% else %}
+            {{ cell.value|display_number }}{{ row.unit }}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if comparison.has_demo %}<p class="vr-muted vr-dashboard-note">This comparison includes synthetic scenario days. Signatures keep their actual signing times.</p>{% endif %}

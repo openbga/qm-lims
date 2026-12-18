@@ -31,7 +31,7 @@ from tests.receipts import on_site_receipt
 from tests.test_integrated_journey import PIN, approve, dispose
 from tests.test_result_types_journey import build_world, record, review, submit
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 STATE = AnalyticalTest.State
 REASON = "A result within 99 to 101 % also meets the general limits; agreement QA-SYN-7"

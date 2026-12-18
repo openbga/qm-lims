@@ -528,7 +528,9 @@ def test_missing_font_fails_the_render(monkeypatch, tmp_path):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_issued_bytes_are_served_unchanged_after_restyle(people, lot, client, monkeypatch):
+def test_issued_bytes_are_served_unchanged_after_restyle(
+    people, lot, client, monkeypatch, approved_issuer
+):
     """An issued certificate is its stored bytes. One issued before a restyle (here: bytes the
     old renderer would have produced) downloads byte for byte, and nothing renders it again."""
     legacy = b"%PDF-1.7\n% synthetic certificate rendered before the Line restyle\n%%EOF\n"
@@ -564,3 +566,22 @@ def test_write_certificate_review_pdfs():
         pytest.skip("OQ_PDF_OUT not set")
     for name, payload in (("native-full", native_full), ("foundation-full", foundation_full)):
         pathlib.Path(out, f"{name}.pdf").write_bytes(certificate(payload()))
+
+
+def test_long_issuer_and_batch_details_fit_the_printed_page():
+    from reporting.render import render_document
+
+    payload = foundation_full()
+    payload["issuing_laboratory"] = {
+        "name": "N" * 160,
+        "address": "X" * 400,
+        "telephone": "T" * 60,
+    }
+    payload["provenance"] = {"manufacturer": "M" * 160, "manufacturer_batch": "Q" * 80}
+    document = render_document(
+        render_to_string("reporting/pdf/certificate.html", {"snapshot": payload})
+    )
+    for page in document.pages:
+        for box in page._page_box.descendants():
+            if getattr(box, "text", "").strip():
+                assert box.position_x + box.width <= page.width + 1, box.text

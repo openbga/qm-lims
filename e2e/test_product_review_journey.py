@@ -9,7 +9,7 @@ import zipfile
 
 import pytest
 from django.urls import reverse
-from helpers import ACTION_TIMEOUT_MS, db_call, expect_form, pick
+from helpers import ACTION_TIMEOUT_MS, db_call, expect_form, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -42,7 +42,7 @@ def test_quality_reads_and_exports_the_data_of_a_product_review(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         def shots(name):
             page.screenshot(path=str(artifacts / f"{name}-desktop.png"), full_page=True)

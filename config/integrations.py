@@ -1,19 +1,37 @@
 """Explicit adapters between approved catalog evidence and laboratory execution contracts."""
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 from analytical.contracts import RequirementHold, parse_method, parse_requirement
 from catalog.services import ApplicabilityHold, batch_method_requirements
-from sampling.services import require_additional_rules, test_requirements
+from sampling.services import (
+    assignment_test_requirements,
+    current_assignment,
+    current_assignments,
+    require_additional_rules,
+)
 
 
 class CatalogRequirementProvider:
     """Validate the public catalog/sampling translation; never supply execution defaults."""
 
     def requirements(self, lot):
+        return self._requirements(current_assignment(lot))
+
+    def requirements_by_lot(self, lots):
+        assignments = current_assignments([lot.pk for lot in lots])
+        requirements = {}
+        for lot in lots:
+            try:
+                requirements[lot.pk] = self._requirements(assignments.get(lot.pk))
+            except RequirementHold:
+                requirements[lot.pk] = {}
+        return requirements
+
+    def _requirements(self, assignment):
         try:
-            payloads = test_requirements(lot)
+            payloads = assignment_test_requirements(assignment)
         except ApplicabilityHold as exc:
             raise RequirementHold(exc.reasons) from exc
         except (KeyError, TypeError) as exc:
@@ -37,6 +55,16 @@ class CatalogRequirementProvider:
         no longer in force (testing checks the lot's own rule set itself)."""
         require_additional_rules(lot)
 
+    def inspection_refusal(self, lot_id):
+        """A changed receipt can leave an existing inspection without an approved basis."""
+        from sampling.inspections import correction
+        from sampling.models import LotAssignment
+
+        assignment = LotAssignment.objects.filter(
+            lot_id=lot_id, superseded_by__isnull=True, payload__has_key="inspections"
+        ).first()
+        return (correction(assignment) or None) if assignment else None
+
     def sample_refusal(self, sample, tested):
         """Why this lot sample takes no tests now, or None: its receipt awaits quality
         assessment or was rejected, or its lot's rule set requires a receipt it does not have
@@ -44,6 +72,31 @@ class CatalogRequirementProvider:
         from sampling.receipts import testing_refusal
 
         return testing_refusal(sample, tested)
+
+    @staticmethod
+    def _individual_assignments():
+        """Only lots whose current assignment calls for individual container evidence."""
+        from sampling.models import LotAssignment
+
+        return LotAssignment.objects.filter(
+            superseded_by__isnull=True,
+            status="ready",
+            payload__tests__contains=[{"per_container": True}],
+        ).only("lot_id", "payload")
+
+    def marked_assignment(self):
+        return Exists(self._individual_assignments().filter(lot_id=OuterRef("pk")))
+
+    def container_records(self, lot_ids):
+        from sampling.containers import by_assignment
+
+        assignments = self._individual_assignments().filter(lot_id__in=lot_ids)
+        return by_assignment({row.lot_id: row for row in assignments})
+
+    def sample_refusals(self, lot, samples, tested):
+        from sampling.receipts import testing_refusals
+
+        return testing_refusals(lot, samples, tested)
 
     def samples_out_of_testing(self, lot):
         """Ids of the lot's samples rejected on receipt: they answer for nothing."""
@@ -389,6 +442,11 @@ class AcceptedSupplierResults:
 
         return standing_by_lot(lot_ids)
 
+    def lot_answers_by_lot(self, lots, current):
+        from quality.reliance import lot_answers_by_lot
+
+        return lot_answers_by_lot(lots, current)
+
 
 class TestingUnderReplacement:
     """What replacing a lot's requirements during testing does to the lot's tests.
@@ -533,6 +591,30 @@ class Reassessments:
         from quality import reassessment as module
 
         return module.material(reassessment)
+
+
+class CleaningSamples:
+    """Samples taken from production equipment after cleaning, as the testing module sees them
+    (settings.ANALYTICAL_CLEANING_SAMPLES). For a cleaning sample's test the verification stands
+    where the lot stands: ``requirements`` are the residues of the sample's location in the
+    approved plan version, ``refusal`` says why it takes no more testing, and ``lock`` locks the
+    verifications of the samples (with ``refuse`` false, marking each ``closed`` instead of
+    refusing it). It describes no material: no quantity used is recorded on a cleaning sample."""
+
+    def requirements(self, sample):
+        from cleaning import testing
+
+        return testing.requirements(sample)
+
+    def refusal(self, sample):
+        from cleaning import testing
+
+        return testing.refusal(sample)
+
+    def lock(self, sample_ids, refuse=True):
+        from cleaning import testing
+
+        return testing.lock(sample_ids, refuse=refuse)
 
 
 class LaboratoryReviewers:

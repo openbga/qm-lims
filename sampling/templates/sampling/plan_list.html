@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Sampling plans. Context: page_title, tabs, page_obj, query, sort, filtered, can_edit.{% endcomment %}
+{% comment %}Sampling plans. Context: page_title, tabs, page_obj, query, filters (catalog RevisionFilterForm: status), sort, filtered, can_edit.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Approved sampling plans state how many containers and how much material to sample for each material and stage.</p>{% endblock %}
 {% block page_actions %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'sampling:plan_new' %}">{% icon name="plus-lg" %}New sampling plan</a>{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Sampling plans" heading_id="list-heading" table=True hidden_title=True %}
-  {% grid_toolbar label="Filter sampling plans" q=query placeholder="Code, title or material" sort=sort active=filtered %}
+  {% grid_toolbar label="Filter sampling plans" q=query placeholder="Code, title or material" inline=filters sort=sort active=filtered %}
   {% if can_edit %}{% url 'sampling:plan_new' as create_url %}{% endif %}
   {% list_results items=page_obj grid="sampling.plans" noun="sampling plans" filtered=filtered sizes=True clear_url=request.path empty_title="No sampling plans yet" empty_body="Create the plan for a material and stage." action_url=create_url action_label="New sampling plan" no_results_body="Change or clear the filters." %}
   {% grid_table grid="sampling.plans" columns=columns sort=sort label="list-heading" %}

@@ -4,7 +4,7 @@ urls: sampling:plan_new
 views: sampling.views.plan_new
 templates: catalog/form.html
 models: sampling.SamplingPlan, sampling.SamplingPlanRevision, catalog.Material
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: Create a sampling plan for one material at one stage, with its draft version 1. Another quality user approves the version before lots can be sampled against it.
 ---
 
@@ -17,10 +17,10 @@ summary: Create a sampling plan for one material at one stage, with its draft ve
 ### Have version 1 approved
 1. Another quality user selects [[Review and approve]] on the plan's page and signs.
 ## Good to know
+- Marked tests require every container unless the plan names a [[Validated procedure reference]]. A composite cannot provide individual results.
 - A second plan for the same material and stage is refused. Create a new version of the existing plan instead.
 - The draft's content is fixed once created. To change it, create a new version.
 - The effective end is exclusive. Approving a later version that overlaps ends this one earlier.
-- Compositing allowed is shown on the plan but is not checked when sampling is recorded.
 
 ## Purpose
 
@@ -35,7 +35,7 @@ Creates a sampling plan for one material at one stage together with its draft ve
 
 - **Breadcrumbs**: Sampling, Sampling plans, New sampling plan.
 - **Intro**: "One plan covers one material at one stage. Another quality approver signs each version before lots can be sampled against it."
-- **Form sections**: Plan, Containers to sample, Amount, Procedure, Effective period, Change control.
+- **Form sections**: Plan, Containers to sample, Composites, Amount, Procedure, Effective period, Change control.
 - **Buttons**: **Cancel** (to Sampling plans) and **Create draft**.
 
 ## Actions
@@ -53,9 +53,11 @@ Creates a sampling plan for one material at one stage together with its draft ve
 | Title | `SamplingPlan.title` | Text, max 200 | Yes | Plan title. |
 | Material | `SamplingPlan.material` | Choice of all materials | Yes | Material covered. |
 | Stage | `SamplingPlan.stage` | Incoming material, In-process, Finished product, Stability | Yes | Stage covered. |
-| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. |
-| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | Help: "Containers for a fixed plan, or percent for a percentage plan; otherwise blank." |
-| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Whether samples may be composited. Shown on the plan; not checked by the sampling record. |
+| Basis | `SamplingPlanRevision.basis` | Fixed number of containers; 1 + √N containers, rounded up; Every container; Percentage of containers, rounded up | Yes | How many containers to sample. Defaults to Fixed number of containers. |
+| Parameter | `SamplingPlanRevision.parameter` | Decimal, up to 8 digits, 3 decimals | Fixed and percentage only | An asterisk appears for those two bases. Enter a positive whole number for a fixed plan, or a percentage above 0 and up to 100. Leave blank for the other bases. |
+| Compositing allowed | `SamplingPlanRevision.composite_allowed` | Checkbox | No | Allow a blend of individual container samples from one record. |
+| Maximum containers per composite | `SamplingPlanRevision.max_composite` | Integer from 2 | When compositing is allowed | Most containers permitted in a blend. Leave blank when composites are prohibited. |
+| Validated procedure reference | `SamplingPlanRevision.validated_procedure` | Text, max 200 | No | Identifies the separately validated procedure supporting a reduced count on marked lines. |
 | Minimum total amount | `SamplingPlanRevision.minimum_quantity` | Decimal, up to 14 digits, 4 decimals, above 0 | Yes | Minimum total amount to collect. |
 | Amount unit | `SamplingPlanRevision.quantity_unit` | mg, g, kg, mL, L, units (items) | Yes | Unit of the amounts. |
 | Instructions | `SamplingPlanRevision.instructions` | Text | Yes | Sampling tools, location, precautions, labelling. |
@@ -74,7 +76,7 @@ Creates a sampling plan for one material at one stage together with its draft ve
 - **Interval**: "The effective end must be after the start." (form) and "The effective end must be after the effective start." (server).
 - **Draft start**: version 1 is a draft, record revision 1, author = you. Its content is fixed at creation; change it with a new version.
 - **Audit**: `sampling_plan.created` and `sampling_plan_revision.created` with your reason. No signature yet.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

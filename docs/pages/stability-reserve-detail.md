@@ -4,7 +4,7 @@ urls: stability:reserve_detail
 views: stability.views.reserve_detail
 templates: ops/record.html
 models: stability.ReserveSample, stability.ReserveCustody, stability.ReserveExamination, stability.RetentionObligation, stability.Hold, stability.StorageExcursion, core.ElectronicSignature
-reviewed: 2026-12-06
+reviewed: 2026-12-14
 summary: One reserve sample: where it is, what is left against the minimum, its custody and yearly examinations, retention obligations and holds, and what prevents its disposal. Quality signs the disposal.
 ---
 
@@ -50,6 +50,7 @@ A reserve sample with its place, quantity left, custody, visual examinations, re
 - **Disposal readiness**: every current blocking reason, or "Nothing currently blocks disposal. A quality person signs the disposal."; "Disposed of." once disposed.
 - **Storage excursions** (only when there is one): Excursion (EXC-n, linking to the record, with what went outside under it), Location, Began, Status. Shows each excursion, not withdrawn, at a place the reserve was kept while it was there.
 - **Signatures** and **History**: signatures and audit events of this reserve, its custody records and its examinations; "No signatures yet." / "No history recorded."
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 
@@ -82,11 +83,14 @@ Other roles do not see these controls; the server refuses them with 403.
 | Retained on / Recorded by | `ReserveSample.retained_on`, `.recorded_by` | Date, user | — | Who and when |
 | Visual examination | `ReserveSample.examination`, `.examination_basis` | Every year / Not examined yearly, with the reason | — | How the reserve is examined |
 | Next examination | computed | Date, with Due or Overdue label | — | Twelve months after the latest examination, or after the day retained; blank when not examined yearly or disposed of |
+| Examined | `ReserveExamination.examined_on` | Date | — | Day shown for each entry in Visual examinations |
+| Anchor date / Retain through | `RetentionObligation.anchor_date`, `.retain_until` | Dates | — | Each obligation has its own starting day and retention deadline. A dash marks an unknown date |
 | Disposed of / How / Reference | `ReserveSample.disposed_at`, `.disposal_method`, `.disposal_reference` | Time, text | — | Shown once disposed |
 | Revision | `ReserveSample.revision` | Integer | — | Rises with every custody record, examination and the disposal |
 
 ## Rules and hidden logic
 
+- Retention, anchor and examination dates use the laboratory’s date format. Custody entries keep their exact times.
 - **Status**: Disposed of once signed; otherwise Meets minimum when what is left is at least the minimum multiple times one test set, else Below minimum. A reserve exactly at the minimum meets it.
 - **Next examination**: Due label from 30 days before the date; Overdue since the date has passed. Only retained, yearly-examined reserves have one.
 - **Retention**: per obligation, the anchor date plus the stated months. Retained while the anchor is unknown or today is on or before the retain-through date; otherwise Cleared.

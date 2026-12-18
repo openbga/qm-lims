@@ -24,10 +24,21 @@ from django.urls import URLResolver, get_resolver
 # administrator's pages list no scientific form). tests/test_form_dialog.py proves each matches.
 EVERYONE = ("admin", "analyst", "auditor", "quality", "reviewer")
 FORM_SURFACES = {
+    # Worksheets
+    "worksheets:new": ("md", ("analyst",)),
+    "worksheets:checklist_new": ("md", ("analyst", "quality")),
+    "worksheets:approve": ("lg", ("quality",)),
+    "worksheets:entry": ("lg", ("analyst",)),
+    "worksheets:correct": ("md", ("analyst",)),
+    "worksheets:submit": ("lg", ("analyst",)),
+    "worksheets:review": ("lg", ("reviewer",)),
+    "worksheets:return": ("lg", ("reviewer",)),
+    "worksheets:cancel": ("lg", ("analyst",)),
     # Account
     "core:pin": ("sm", EVERYONE),
     "accounts:password_change": ("sm", EVERYONE),
     "accounts:announcement_change": ("md", ("admin",)),
+    "accounts:inactivity_threshold_change": ("sm", ("admin",)),
     "accounts:two_factor_setup": ("md", EVERYONE),
     "accounts:security_key_add": ("md", EVERYONE),
     "accounts:user_create": ("md", ("admin",)),
@@ -39,7 +50,15 @@ FORM_SURFACES = {
     "quality:lot_record": ("md", ("admin", "auditor", "quality")),
     "quality:receipt_new": ("md", ("analyst",)),
     "quality:receipt_correct": ("md", ("analyst",)),
+    "quality:lot_event_new": ("md", ("quality",)),
+    "quality:test_event_new": ("md", ("quality",)),
+    "quality:event_correct": ("md", ("quality",)),
+    "quality:event_withdraw": ("sm", ("quality",)),
+    "quality:event_deadline": ("md", ("quality",)),
+    "quality:event_deadline_clear": ("sm", ("quality",)),
     "quality:lot_dates": ("md", ("analyst", "quality")),
+    "quality:additional_testing_new": ("lg", ("quality",)),
+    "quality:additional_testing_conclude": ("lg", ("quality",)),
     "quality:reassessment_new": ("md", ("analyst", "quality")),
     "quality:reassessment_tests": ("lg", ("analyst",)),
     "quality:reassessment_conclude": ("lg", ("quality",)),
@@ -56,6 +75,12 @@ FORM_SURFACES = {
     "quality:disposition": ("md", ("quality",)),
     "quality:lot_reject": ("md", ("quality",)),
     "quality:lot_cancel": ("md", ("quality",)),
+    # Manufacturing batch references
+    "manufacturing:new": ("md", ("quality",)),
+    "manufacturing:material": ("md", ("quality",)),
+    "manufacturing:shipment": ("md", ("quality",)),
+    "manufacturing:correct": ("md", ("quality",)),
+    "manufacturing:withdraw": ("sm", ("quality",)),
     # Testing
     "analytical:observation_new": ("md", ("analyst",)),
     "analytical:observation_correct": ("md", ("analyst",)),
@@ -89,6 +114,7 @@ FORM_SURFACES = {
     # Planning
     "planning:plan": ("lg", ("quality", "reviewer")),
     "planning:targets_change": ("md", ("quality",)),
+    "planning:thresholds_change": ("md", ("quality",)),
     # Stability and retention
     "stability:protocol_new": ("md", ("analyst", "quality")),
     "stability:condition_new": ("md", ("analyst", "quality")),
@@ -96,6 +122,8 @@ FORM_SURFACES = {
     "stability:protocol_approve": ("lg", ("quality",)),
     "stability:protocol_withdraw": ("sm", ("analyst", "quality")),
     "stability:study_new": ("md", ("analyst", "quality")),
+    "stability:production": ("md", ("quality",)),
+    "stability:no_production": ("sm", ("quality",)),
     "stability:study_close": ("md", ("quality",)),
     "stability:pull_record": ("md", ("analyst",)),
     "stability:pull_tests": ("lg", ("analyst",)),
@@ -122,10 +150,15 @@ FORM_SURFACES = {
     "stability:shelf_life_change": ("md", ("quality",)),
     "stability:shelf_life_withdraw": ("sm", ("quality",)),
     "stability:shelf_life_conclude": ("lg", ("quality",)),
+    "stability:report_new": ("md", ("quality",)),
+    "stability:report_sign": ("lg", ("quality",)),
+    "stability:report_withdraw": ("sm", ("quality",)),
+    "stability:summary_interval": ("sm", ("quality",)),
     # Sampling and requirements
     "sampling:assign": ("lg", ("analyst", "quality")),
     "sampling:replace": ("lg", ("quality",)),
     "sampling:decide": ("lg", ("quality",)),
+    "sampling:inspection": ("lg", ("quality",)),
     "sampling:sampling_new": ("md", ("analyst",)),
     "sampling:sampling_correct": ("md", ("analyst",)),
     "sampling:deviation_assess": ("md", ("quality",)),
@@ -139,6 +172,10 @@ FORM_SURFACES = {
     "sampling:aliquot_used_up": ("sm", ("analyst", "quality")),
     "sampling:aliquot_dispose": ("sm", ("analyst", "quality")),
     "sampling:aliquot_withdraw": ("sm", ("analyst", "quality")),
+    "sampling:sample_prepare": ("md", ("analyst",)),
+    "sampling:aliquot_prepare": ("md", ("analyst",)),
+    "sampling:preparation_correct": ("md", ("analyst",)),
+    "sampling:preparation_withdraw": ("sm", ("analyst",)),
     "sampling:plan_new": ("lg", ("quality",)),
     "sampling:plan_version_new": ("lg", ("quality",)),
     "sampling:plan_approve": ("lg", ("quality",)),
@@ -194,6 +231,18 @@ FORM_SURFACES = {
     "trending:evaluation_findings": ("lg", ("quality",)),
     "trending:evaluation_conclude": ("lg", ("quality",)),
     "trending:product_review_export": ("md", ("admin", "auditor", "quality")),
+    # Cleaning verification
+    "cleaning:plan_new": ("lg", ("quality",)),
+    "cleaning:version_draft": ("sm", ("quality",)),
+    "cleaning:version_change": ("md", ("quality",)),
+    "cleaning:location_add": ("md", ("quality",)),
+    "cleaning:residue_add": ("md", ("quality",)),
+    "cleaning:line_remove": ("sm", ("quality",)),
+    "cleaning:version_approve": ("lg", ("quality",)),
+    "cleaning:verification_new": ("md", ("analyst",)),
+    "cleaning:sample_new": ("md", ("analyst",)),
+    "cleaning:visual_record": ("md", ("analyst",)),
+    "cleaning:verification_conclude": ("lg", ("quality",)),
     # Environmental and utility monitoring
     "monitoring:point_new": ("md", ("quality",)),
     "monitoring:point_retire": ("sm", ("quality",)),
@@ -225,6 +274,8 @@ FORM_SURFACES = {
     "monitoring:investigation_conclude": ("lg", ("quality",)),
     # Suppliers
     "suppliers:new": ("md", ("quality",)),
+    "suppliers:confirm": ("lg", ("quality",)),
+    "suppliers:do_not_confirm": ("lg", ("quality",)),
     "suppliers:qualification_approve": ("md", ("quality",)),
     "suppliers:qualification_revoke": ("md", ("quality",)),
     "suppliers:qualification_new": ("md", ("quality",)),
@@ -232,7 +283,14 @@ FORM_SURFACES = {
     "laboratory:equipment_new": ("md", ("analyst", "quality")),
     "laboratory:calibration_new": ("md", ("analyst", "quality")),
     "laboratory:equipment_out_of_service": ("md", ("analyst", "quality", "reviewer")),
+    "laboratory:check_plan_new": ("md", ("quality",)),
+    "laboratory:check_plan_approve": ("md", ("quality",)),
+    "laboratory:check_new": ("md", ("analyst",)),
+    "laboratory:check_correct": ("md", ("analyst",)),
     "laboratory:equipment_return": ("md", ("quality",)),
+    "laboratory:equipment_identity": ("md", ("quality",)),
+    "laboratory:equipment_work_new": ("lg", ("analyst", "quality")),
+    "laboratory:equipment_work_correct": ("lg", ("analyst", "quality")),
     "laboratory:equipment_connection_new": ("md", ("quality",)),
     "laboratory:equipment_connection_end": ("sm", ("quality",)),
     "laboratory:equipment_qualification_new": ("md", ("analyst", "quality", "reviewer")),
@@ -295,6 +353,8 @@ FORM_SURFACES = {
     "impact:withdraw": ("md", ("quality",)),
     "impact:nonconformance": ("md", ("quality",)),
     # Certificates of analysis
+    "reporting:issuer_new": ("md", ("quality",)),
+    "reporting:issuer_approve": ("md", ("quality",)),
     "reporting:new": ("lg", ("quality",)),
     # A lookup: the answer shows in the dialog above the form, which stays open for the next file.
     "reporting:check": ("md", EVERYONE),
@@ -302,10 +362,14 @@ FORM_SURFACES = {
     "reporting:amend_sign": ("lg", ("quality",)),
     "reporting:withdraw": ("md", ("quality",)),
     "reporting:notify": ("md", ("quality",)),
+    "reporting:recipient_add": ("sm", ("quality",)),
+    "reporting:recipient_unreachable": ("md", ("quality",)),
+    "reporting:no_recipient": ("md", ("quality",)),
 }
 
 # Routes whose view takes a form but whose page is not a form page, with the reason.
 NOT_FORM_PAGES = {
+    "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
     "analytical:instrument_read": "POST-only JSON: the result form's script passes on what a "
     "connected balance or meter sent; it renders no page",
     "login_verify": "a sign-in step: there is no session and no workspace page to open it over",

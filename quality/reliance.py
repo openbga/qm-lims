@@ -15,19 +15,24 @@ receipt, the requirement, another certificate of the lot) does not change the ac
 stops standing and blocks the disposition until it is withdrawn.
 
 Lock order: the actor's account, then the acceptance row when one exists, then the lot, then
-the supplier's qualification rows.
+the supplier and its qualification rows.
 
 Published for other modules:
 - ``lot_reliance(lot)`` -> what the testing gate reads (through ``config.integrations``).
 - ``standing_codes(lot)`` -> {test_code: label} of proposals and acceptances that stand.
 - ``acceptance_author_ids(lot)`` -> everyone who proposed one; they must not sign the lot's
   QC disposition.
+- ``lots_with_results_to_accept(user, queryset=None)`` -> lots in quarantine with a proposal
+  this person may accept (``acceptance_denial``), annotated with ``waiting_since``.
 - ``disposition_notices(lot)`` -> what a disposition signer should see; never a blocker.
 """
+
+from dataclasses import dataclass
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import DateTimeField, Exists, OuterRef, Subquery, Value
 from django.utils import timezone
 
 from core.audit import record_event
@@ -38,6 +43,7 @@ from core.services import validate_rules as check_rules
 from . import certificates
 from .models import (
     Lot,
+    LotReceipt,
     ReceiptSource,
     SupplierCertificate,
     SupplierCertificateResult,
@@ -69,6 +75,10 @@ REQUIREMENT_CHANGED = (
 DOES_NOT_MEET = (
     "The supplier's stated result does not meet the specification, so it cannot stand in for a "
     "test. Test the requirement in the laboratory."
+)
+CONTAINER_ONLY = (
+    "A supplier result cannot answer a test required for each sampled container. "
+    "Test the individual samples."
 )
 STAGED = (
     "This test is judged in stages by an acceptance table, on units tested in the laboratory. A "
@@ -160,20 +170,21 @@ def _tested_here(lot, test_code):
     return tested_here(lot, test_code)
 
 
-def conflicting_certificates(lot, result):
+def conflicting_certificates(lot, result, *, heads=None):
     """Numbers of the lot's other current certificate records that state, for the same test, a
     result that does not meet the specification. A supplier's result is not relied on while
     another certificate of the same lot contradicts it."""
-    numbers = []
-    for chain in certificates.lot_chains(lot):
-        head = chain[-1]
-        if head.pk == result.certificate_id or certificates.is_withdrawn(head):
-            continue
-        if any(
+    if heads is None:
+        heads = (chain[-1] for chain in certificates.lot_chains(lot))
+    return [
+        head.number
+        for head in heads
+        if head.pk != result.certificate_id
+        and not certificates.is_withdrawn(head)
+        and any(
             line.test_code == result.test_code and not line.conforms for line in head.results.all()
-        ):
-            numbers.append(head.number)
-    return numbers
+        )
+    ]
 
 
 def _conflict_text(numbers, test_code):
@@ -279,7 +290,10 @@ def _record_checks(lot, result):
     for rules in _applied_rules(lot):
         check_rules(rules)
         if refusal := supplier_reliance_refusal(rules, result.test_code):
-            raise RelianceRefused(str(rules), [refusal])
+            reasons = [refusal]
+            if result.requirement.get("per_container"):
+                reasons.append(CONTAINER_ONLY)
+            raise RelianceRefused(str(rules), reasons)
     if certificates.change_blocker(certificate):
         raise ValidationError(NOT_CURRENT)
     receipt = current_receipt(lot)
@@ -287,8 +301,14 @@ def _record_checks(lot, result):
         raise ValidationError(NOT_SUPPLIED)
     required, _ = certificates.lot_requirements(lot)
     code = result.test_code
+    if result.requirement.get("per_container") or (
+        code in required and required[code][1].per_container
+    ):
+        raise RelianceRefused(f"Individual samples for {code}", [CONTAINER_ONLY])
     if code not in required or canonical_hash(required[code][0]) != result.requirement_hash:
         raise ValidationError(REQUIREMENT_CHANGED)
+    if required[code][1].unit_plan:
+        raise ValidationError("A single supplier result cannot replace a sample-unit plan.")
     if required[code][1].is_staged:
         raise ValidationError(STAGED)
     if any(spec.assay_code == code for _, spec in required.values()):
@@ -312,13 +332,12 @@ def _authorization(lot, result, receipt, *, lock):
     """The supplier qualification relied on. Raises RelianceRefused when none covers the
     supplier, the material, the test and the day the lot was received."""
     from suppliers.models import SupplierQualification
-    from suppliers.qualification import lock_qualifications, reliance_finding
+    from suppliers.qualification import reliance_finding
 
     code = result.test_code
     material = _material(lot)
-    qualifications = lock_qualifications(receipt.supplier, material) if lock else None
     finding = reliance_finding(
-        receipt.supplier, material, code, receipt.received_on, qualifications
+        receipt.supplier, material, code, receipt.received_on, lock=lock, receipt=receipt
     )
     if not finding.ok:
         raise RelianceRefused(finding.subject, finding.reasons)
@@ -397,6 +416,7 @@ def propose_acceptance(*, actor, result, basis, reason):
     try:
         with transaction.atomic():
             _lock_account(actor)
+            require_role(actor, PROPOSER_ROLE)
             lot = Lot.objects.select_related("rules").select_for_update(of=("self",)).get(pk=lot.pk)
             if lot.state != "quarantine":
                 raise ValidationError(QUARANTINE_ONLY)
@@ -453,11 +473,43 @@ def acceptance_denial(actor, acceptance):
     return ""
 
 
+def lots_with_results_to_accept(user, queryset=None):
+    """The lots of ``queryset`` (all lots by default) in quarantine with at least one proposed
+    supplier result that ``user`` may accept, annotated with ``waiting_since``: the earliest
+    ``proposed_at`` (a datetime) among the proposals of that lot this person may accept.
+
+    Mirrors ``accept_result`` through its own predicate ``acceptance_denial``: permission
+    "reviewer" on an active account, and not the proposer, not a recorder of the certificate
+    record or of any record its correction chain corrects, not a recorder or corrector of the
+    lot's receipt details. Those walk the correction chain and the receipt history, so the
+    allowed proposals are found in Python by calling ``acceptance_denial`` for each proposal on
+    a lot in quarantine (proposals awaiting acceptance are few by nature). Refusals that apply
+    to everyone (the basis changed, the qualification no longer covers it) are not applied: the
+    proposal still awaits acceptance. Without the role the result is empty."""
+    queryset = Lot.objects.all() if queryset is None else queryset
+    # Empty but annotated like the full answer: an empty subquery would become an untyped NULL
+    # in the dashboard's age aggregate, and an aggregate or ordering needs ``waiting_since``.
+    empty = queryset.none().annotate(waiting_since=Value(None, output_field=DateTimeField()))
+    if not (user.pk and user.is_active and user.groups.filter(name=ACCEPTOR_ROLE).exists()):
+        return empty
+    proposed = SupplierResultAcceptance.objects.filter(
+        state=STATE.PROPOSED, lot__state="quarantine"
+    ).select_related("lot", "result__certificate")
+    allowed = [acceptance.pk for acceptance in proposed if not acceptance_denial(user, acceptance)]
+    if not allowed:
+        return empty
+    mine = SupplierResultAcceptance.objects.filter(pk__in=allowed, lot=OuterRef("pk"))
+    return queryset.filter(Exists(mine), state="quarantine").annotate(
+        waiting_since=Subquery(mine.order_by("proposed_at").values("proposed_at")[:1])
+    )
+
+
 def accept_result(*, actor, pin, acceptance, expected_revision, reason):
     """Sign that the supplier's stated result stands in for the laboratory's test. Everything
     the proposal relied on is checked again under the locks and must be unchanged."""
 
     def apply(locked):
+        from suppliers.intervals import hold_reason, lock_suppliers
         from suppliers.models import SupplierQualification
         from suppliers.qualification import covers
 
@@ -480,6 +532,13 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
         if actor.pk in _receipt_author_ids(lot):
             raise PermissionDenied(RECEIPT_AUTHOR)
         receipt = _record_checks(lot, result)
+        # An interval may have come due under any overlapping qualification since proposal.
+        lock_suppliers(receipt.supplier_id)
+        material = _material(lot)
+        if denial := hold_reason(
+            receipt.supplier, material, locked.test_code, receipt.received_on, receipt=receipt
+        ):
+            raise RelianceRefused(str(receipt.supplier), [denial])
         # The qualification the proposal named, locked: a revocation being signed is waited for.
         qualification = (
             SupplierQualification.objects.select_for_update(of=("self",))
@@ -493,7 +552,7 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
             )
         if (
             qualification.supplier_id != receipt.supplier_id
-            or qualification.material_id != getattr(_material(lot), "pk", None)
+            or qualification.material_id != getattr(material, "pk", None)
             or _evidence(lot=lot, result=result, receipt=receipt, qualification=qualification)
             != locked.evidence
         ):
@@ -503,16 +562,20 @@ def accept_result(*, actor, pin, acceptance, expected_revision, reason):
         lot.revision += 1
         lot.save(update_fields=["revision"])
 
-    return sign_transition(
-        actor=actor,
-        pin=pin,
-        obj=acceptance,
-        expected_revision=expected_revision,
-        meaning="accepted",
-        reason=reason,
-        permission=ACCEPTOR_ROLE,
-        apply=apply,
-    )
+    try:
+        return sign_transition(
+            actor=actor,
+            pin=pin,
+            obj=acceptance,
+            expected_revision=expected_revision,
+            meaning="accepted",
+            reason=reason,
+            permission=ACCEPTOR_ROLE,
+            apply=apply,
+        )
+    except RelianceRefused as refusal:
+        _audit_refusal(actor, acceptance.lot, acceptance.result, refusal, reason)
+        raise
 
 
 def withdrawal_refusal(acceptance):
@@ -601,7 +664,15 @@ def withdraw_accepted(*, actor, pin, acceptance, expected_revision, reason):
 # Reading -----------------------------------------------------------------------------------------
 
 
-def standing_problems(acceptance, lot=None, required=None):
+@dataclass
+class _StandingRead:
+    certificates: dict[int, SupplierCertificate]
+    receipt: LotReceipt | None
+    requirement_hashes: dict[str, str]
+    testing_started: dict[str, str]
+
+
+def standing_problems(acceptance, lot=None, required=None, *, read=None):
     """Why a proposal or an acceptance no longer stands on what it relied on (empty when it
     does).
 
@@ -617,14 +688,21 @@ def standing_problems(acceptance, lot=None, required=None):
     except KeyError, TypeError:
         return [UNREADABLE]
     certificate = acceptance.result.certificate
-    if certificates.change_blocker(certificate):
+    changed = (
+        certificates.change_blocker(certificate)
+        if read is None
+        else certificate.pk not in read.certificates
+    )
+    if changed:
         problems.append(
             f"supplier certificate {certificate.number} was corrected or withdrawn after the "
             "result was taken from it"
         )
-    elif conflict := conflicting_certificates(lot, acceptance.result):
+    elif conflict := conflicting_certificates(
+        lot, acceptance.result, heads=None if read is None else read.certificates.values()
+    ):
         problems.append(_conflict_text(conflict, acceptance.test_code))
-    receipt = current_receipt(lot)
+    receipt = current_receipt(lot) if read is None else read.receipt
     if receipt is None or receipt.source != ReceiptSource.SUPPLIER:
         problems.append("the receipt details no longer name a supplier")
     elif receipt.supplier_id != supplier_id:
@@ -634,18 +712,35 @@ def standing_problems(acceptance, lot=None, required=None):
             f"the date received was corrected from {received_on} to "
             f"{receipt.received_on.isoformat()}"
         )
-    if required is None:
-        required, _ = certificates.lot_requirements(lot)
     code = acceptance.test_code
-    if code not in required or canonical_hash(required[code][0]) != acceptance.requirement_hash:
+    if read is None:
+        if required is None:
+            required, _ = certificates.lot_requirements(lot)
+        current_hash = canonical_hash(required[code][0]) if code in required else None
+        started = _tested_here(lot, code)
+    else:
+        current_hash = read.requirement_hashes.get(code)
+        started = read.testing_started.get(code, "")
+    if acceptance.result.requirement.get("per_container") or (
+        required and code in required and required[code][1].per_container
+    ):
+        problems.append(CONTAINER_ONLY.rstrip("."))
+    if current_hash != acceptance.requirement_hash:
         problems.append("the lot's requirement for this test has changed")
-    if started := _tested_here(lot, code):
+    if started:
         problems.append(started.rstrip("."))
     if acceptance.state == STATE.PROPOSED:
         # Read now, not from a copy loaded with the proposal: a revocation may have followed.
         qualification = type(acceptance.qualification).objects.get(pk=acceptance.qualification_id)
         if qualification.state != qualification.State.APPROVED:
             problems.append(f"{qualification.label} was revoked before the proposal was accepted")
+        if receipt and receipt.supplier_id:
+            from suppliers.intervals import hold_reason
+
+            if hold := hold_reason(
+                receipt.supplier, _material(lot), code, receipt.received_on, receipt=receipt
+            ):
+                problems.append(hold.rstrip("."))
         for rules in _applied_rules(lot):
             try:
                 check_rules(rules)
@@ -683,19 +778,19 @@ def standing_by_lot(lot_ids):
     return {(row.lot_id, row.test_code): row.label for row in rows}
 
 
-def acceptance_signature(acceptance):
-    return (
-        ElectronicSignature.objects.filter(
-            object_type=SIGNED_TYPE, object_id=str(acceptance.pk), meaning="accepted"
-        )
-        .order_by("-signed_at", "-pk")
-        .first()
+def _acceptance_signatures():
+    return ElectronicSignature.objects.filter(object_type=SIGNED_TYPE, meaning="accepted").order_by(
+        "-signed_at", "-pk"
     )
 
 
-def _gate_entry(acceptance):
+def acceptance_signature(acceptance):
+    return _acceptance_signatures().filter(object_id=str(acceptance.pk)).first()
+
+
+def _gate_entry(acceptance, signature):
     """An accepted supplier result as the lot's analytical evidence holds it."""
-    evidence, signature = acceptance.evidence, acceptance_signature(acceptance)
+    evidence = acceptance.evidence
     qualification = evidence["qualification"]
     return {
         "acceptance": acceptance.pk,
@@ -758,7 +853,7 @@ def lot_reliance(lot):
                 "a reviewer."
             )
         else:
-            accepted[row.test_code] = _gate_entry(row)
+            accepted[row.test_code] = _gate_entry(row, acceptance_signature(row))
             authors.add(row.proposed_by_id)
             authors.update(row.evidence["certificate"]["author_ids"])
     return {
@@ -767,6 +862,60 @@ def lot_reliance(lot):
         "blockers": blockers,
         "author_ids": sorted(authors),
     }
+
+
+def lot_answers_by_lot(lots, current):
+    """Batch the standing checks and accepted evidence for the read-only decision queue."""
+    from analytical.gates import tested_here_by_lot
+
+    lot_by_id = {lot.pk: lot for lot in lots}
+    answers = {lot_id: {"standing": {}, "accepted": {}} for lot_id in lot_by_id}
+    rows = list(
+        SupplierResultAcceptance.objects.filter(
+            lot_id__in=lot_by_id, state__in=STANDING
+        ).select_related("result__certificate", "proposed_by")
+    )
+    accepted = []
+    for row in rows:
+        answers[row.lot_id]["standing"][row.test_code] = row.label
+        if row.state == STATE.ACCEPTED:
+            accepted.append(row)
+    if not accepted:
+        return answers
+
+    lot_ids = {row.lot_id for row in accepted}
+    heads = {}
+    for certificate in (
+        SupplierCertificate.objects.filter(
+            lot_id__in=lot_ids, corrected_by__isnull=True, withdrawal__isnull=True
+        )
+        .select_related("withdrawal")
+        .prefetch_related("results")
+    ):
+        heads.setdefault(certificate.lot_id, {})[certificate.pk] = certificate
+    receipts = {
+        row.lot_id: row
+        for row in LotReceipt.objects.filter(lot_id__in=lot_ids, corrected_by__isnull=True)
+    }
+    started = tested_here_by_lot(lot_ids)
+    reads = {
+        lot_id: _StandingRead(
+            heads.get(lot_id, {}),
+            receipts.get(lot_id),
+            current[lot_id],
+            started.get(lot_id, {}),
+        )
+        for lot_id in lot_ids
+    }
+    signatures = {}
+    for signature in _acceptance_signatures().filter(object_id__in=[str(r.pk) for r in accepted]):
+        signatures.setdefault(signature.object_id, signature)
+    for row in accepted:
+        if not standing_problems(row, lot_by_id[row.lot_id], read=reads[row.lot_id]):
+            answers[row.lot_id]["accepted"][row.test_code] = _gate_entry(
+                row, signatures.get(str(row.pk))
+            )
+    return answers
 
 
 def acceptance_author_ids(lot):

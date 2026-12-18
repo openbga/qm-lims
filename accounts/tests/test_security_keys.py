@@ -504,7 +504,7 @@ def test_required_role_is_satisfied_by_a_key(analyst, settings):
         },
     )
     assert response.status_code == 200
-    assert client.get("/").status_code == 200
+    assert client.get("/", follow=True).status_code == 200
 
 
 def test_shared_demonstration_account_cannot_add_keys(analyst):

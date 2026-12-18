@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import pick
+from helpers import home_url, pick
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import services as analytical
@@ -40,7 +40,7 @@ class Journey:
         self.page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
         self.page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
         self.page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(self.page).to_have_url(self.base + "/")
+        expect(self.page).to_have_url(home_url(self.base))
 
     def sign_out(self):
         self.page.get_by_role("button", name="Sign out", exact=True).click()
@@ -73,6 +73,7 @@ class Journey:
         (self.artifacts / f"{name}-failure.html").write_text(self.page.content())
 
 
+@pytest.mark.usefixtures("approved_issuer")
 @pytest.mark.django_db(transaction=True)
 def test_supplier_result_from_qualification_to_certificate(
     live_server, django_user_model, artifacts

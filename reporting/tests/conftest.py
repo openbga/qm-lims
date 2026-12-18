@@ -54,7 +54,9 @@ def people(django_user_model):
     }
 
 
-def build_lot(people, number="SYN-100", release=True, unit="mg/g", value="99.5", extra_tests=()):
+def build_lot(
+    people, number="SYN-100", release=True, unit="mg/g", value="99.5", extra_tests=(), receipt=None
+):
     """A synthetic lot taken through reviewed results and signed QC disposition."""
     rules = RuleSet.objects.create(
         code=f"synthetic-{number}",
@@ -75,7 +77,7 @@ def build_lot(people, number="SYN-100", release=True, unit="mg/g", value="99.5",
         material="Synthetic reference powder",
         rules=rules,
         reason="Synthetic receipt",
-        receipt=on_site_receipt(),
+        receipt=receipt or on_site_receipt(),
     )
     sample = add_sample(
         actor=people["analyst"],

@@ -4,7 +4,18 @@ their investigations (HTTP only; the rules are in ``monitoring.services`` and
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, Max, OuterRef, Q
+from django.db.models import (
+    BigIntegerField,
+    CharField,
+    Count,
+    Exists,
+    F,
+    Max,
+    OuterRef,
+    Q,
+    Subquery,
+)
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +24,7 @@ from django.views.decorators.http import require_http_methods
 from catalog.units import plain
 from catalog.views import form_page
 from catalog.web import can, run
+from core.models import AuditEvent
 from core.people import person
 from core.services import require_role
 from laboratory.forms import SigningForm
@@ -59,6 +71,7 @@ from .models import (
     Reading,
     Sample,
 )
+from .schedules import any_of
 
 SECTION = "Monitoring"
 QUALITY, ANALYST, REVIEWER = services.QUALITY, services.ANALYST, services.REVIEWER
@@ -74,9 +87,24 @@ POINT_FILTER = [
     ("trends", "Trend alerts not investigated"),
     ("no_limits", "No approved limits"),
     ("draft", "Version drafted"),
+    ("mine", "Awaiting my approval"),
     ("retired", "Retired"),
 ]
-SAMPLE_FILTER = [(state, label) for state, label in Sample.State.choices]
+MY_REVIEW = ("mine", "Awaiting my review")
+
+
+def with_my_review(choices, after):
+    """``choices`` with the signed-in reviewer's own queue (``MY_REVIEW``) right after the
+    ``after`` choice, the list's existing awaiting choice."""
+    found = []
+    for value, label in choices:
+        found.append((value, label))
+        if value == after:
+            found.append(MY_REVIEW)
+    return found
+
+
+SAMPLE_FILTER = with_my_review(Sample.State.choices, Sample.State.AWAITING_REVIEW)
 EXCURSION_FILTER = [
     ("open", "Not investigated"),
     ("investigating", "Under investigation"),
@@ -211,7 +239,10 @@ def trend_state(alert):
 
 
 def _alert_readings(ids):
-    return Reading.objects.filter(pk__in=list(ids)).select_related(
+    """The readings ``ids``, as one array parameter however many alerts there are."""
+    ids = list(ids)
+    readings = Reading.objects.filter(any_of("pk", ids, BigIntegerField()))
+    return (readings if ids else Reading.objects.none()).select_related(
         "sample__point", "sample__limits", "line"
     )
 
@@ -231,8 +262,8 @@ TREND_COLUMNS = [
 def trend_row(reading, alert, with_point=True):
     sample = reading.sample
     row = [
-        cell(sample.identifier, sample_url(sample)),
-        cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
+        cell(sample.identifier, sample_url(sample), identifier=True),
+        cell(sample.point.code, point_url(sample.point), sub=sample.point.area, identifier=True),
         line_title(reading.line),
         cell(
             reading_text(reading),
@@ -263,6 +294,36 @@ def _columns_without(columns, *labels):
 # Points ---------------------------------------------------------------------------------------
 
 
+def points_to_approve(user, queryset=None):
+    """The points of ``queryset`` (all points by default) with a draft version of their limits
+    that ``user`` may approve, annotated with ``waiting_since`` (a datetime: when that draft was
+    drafted, ``Limits.drafted_at``).
+
+    The person rule of ``services.approve_limits`` (permission ``quality``) and
+    ``services.approval_denial``: the version is a draft and ``user`` is none of
+    ``services.drafters``, whoever drafted it (``drafted_by``) or drafted, changed, added or
+    removed a line of it or set its trend rules (the actors of ``services.DRAFT_ACTIONS``).
+    Refusals that apply to everyone (a retired point, version problems) are not applied: the
+    draft still waits. None for an inactive account or one without the quality role."""
+    queryset = Point.objects.all() if queryset is None else queryset
+    if not can(user, QUALITY):
+        return queryset.none()
+    edited = AuditEvent.objects.filter(
+        object_type=Limits._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        action__in=services.DRAFT_ACTIONS,
+        actor=user.pk,
+    )
+    drafts = (
+        Limits.objects.filter(point=OuterRef("pk"), state=Limits.State.DRAFT)
+        .exclude(drafted_by=user.pk)
+        .exclude(Exists(edited))
+    )
+    return queryset.filter(Exists(drafts)).annotate(
+        waiting_since=Subquery(drafts.order_by("drafted_at").values("drafted_at")[:1])
+    )
+
+
 @login_required
 def point_list(request):
     _read(request)
@@ -286,6 +347,8 @@ def point_list(request):
             queryset = queryset.exclude(versions__state=Limits.State.APPROVED)
         case "draft":
             queryset = queryset.filter(versions__state=Limits.State.DRAFT)
+        case "mine":
+            queryset = points_to_approve(request.user, queryset)
         case "retired":
             queryset = queryset.filter(retired_at__isnull=False)
     page, sort, descending = paginate(
@@ -300,11 +363,13 @@ def point_list(request):
         current = services.current_limits(point)
         rows.append(
             [
-                cell(point.code, point_url(point), sub=point.name),
+                cell(point.code, point_url(point), sub=point.name, identifier=True),
                 point.area,
                 point.get_kind_display(),
                 current.classification if current else "",
-                cell(f"v{current.version}", limits_url(current)) if current else "",
+                cell(f"v{current.version}", limits_url(current), identifier=True)
+                if current
+                else "",
                 stamp(point.last_taken),
                 point_state(point, counts.get(point.pk, 0), current, trend_counts.get(point.pk, 0)),
             ]
@@ -512,7 +577,10 @@ def point_detail(request, pk):
         ("Area", point.area),
         ("Kind", point.get_kind_display()),
         ("Classification", current.classification if current else ""),
-        ("Limits in force", cell(f"v{current.version}", limits_url(current)) if current else ""),
+        (
+            "Limits in force",
+            cell(f"v{current.version}", limits_url(current), identifier=True) if current else "",
+        ),
         (
             "Trend rules",
             cell("; ".join(trends.describe(current)) or "None", wrap=True) if current else "",
@@ -562,7 +630,7 @@ def point_detail(request, pk):
             [("Sample", False), ("Taken", False), ("Taken by", False, "low"), ("State", False)],
             [
                 [
-                    cell(s.identifier, sample_url(s)),
+                    cell(s.identifier, sample_url(s), identifier=True),
                     stamp(s.taken_at),
                     person(s.taken_by),
                     sample_state(s),
@@ -588,7 +656,7 @@ def point_detail(request, pk):
             ],
             [
                 [
-                    cell(f"v{v.version}", limits_url(v)),
+                    cell(f"v{v.version}", limits_url(v), identifier=True),
                     v.classification,
                     stamp(v.approved_at),
                     stamp(v.superseded_at),
@@ -664,7 +732,7 @@ def _limits(pk):
 def limits_facts(limits):
     point = limits.point
     return [
-        ("Point", cell(point.code, point_url(point), sub=point.name)),
+        ("Point", cell(point.code, point_url(point), sub=point.name, identifier=True)),
         ("Classification", limits.classification),
         ("Basis of the limits", cell(limits.rationale, wrap=True)),
     ]
@@ -1022,6 +1090,33 @@ def _worst(sample_levels):
     return ""
 
 
+def samples_to_review(user, queryset=None):
+    """The samples of ``queryset`` (all samples by default) awaiting review that ``user`` may
+    review, annotated with ``waiting_since`` (a datetime: when the sample's readings, or why it
+    has none, were recorded, ``Sample.readings_at``).
+
+    The rule of ``services.review_sample`` (permission ``reviewer``) and
+    ``services.review_denial``: the sample awaits review and ``user`` is none of
+    ``services.data_authors``, "whoever took or logged them, recorded their readings or
+    corrected one" (``taken_by``, ``logged_by``, ``readings_by`` and the ``recorded_by`` of every
+    reading of the sample, the corrected ones included). None for an inactive account or one
+    without the reviewer role."""
+    queryset = Sample.objects.all() if queryset is None else queryset
+    if not can(user, REVIEWER):
+        return queryset.none()
+    recorded = Reading.objects.filter(sample=OuterRef("pk"), recorded_by=user.pk)
+    return (
+        queryset.filter(state=Sample.State.AWAITING_REVIEW)
+        .exclude(
+            Q(taken_by=user.pk)
+            | Q(logged_by=user.pk)
+            | Q(readings_by=user.pk)
+            | Q(Exists(recorded))
+        )
+        .annotate(waiting_since=F("readings_at"))
+    )
+
+
 @login_required
 def sample_list(request):
     _read(request)
@@ -1040,7 +1135,9 @@ def sample_list(request):
     if point := request.GET.get("point"):
         if point.isdigit():
             queryset = queryset.filter(point_id=int(point))
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = samples_to_review(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     match data.get("level"):
         case Level.ACTION:
@@ -1052,8 +1149,8 @@ def sample_list(request):
     )
     rows = [
         [
-            cell(s.identifier, sample_url(s)),
-            cell(s.point.code, point_url(s.point), sub=s.point.area),
+            cell(s.identifier, sample_url(s), identifier=True),
+            cell(s.point.code, point_url(s.point), sub=s.point.area, identifier=True),
             stamp(s.taken_at),
             s.get_occupancy_display(),
             person(s.taken_by),
@@ -1178,7 +1275,9 @@ def reading_rows(user, sample):
         follow = ""
         if covered is not None:
             follow = cell(
-                covered.investigation.identifier, investigation_url(covered.investigation)
+                covered.investigation.identifier,
+                investigation_url(covered.investigation),
+                identifier=True,
             )
         elif is_current and reading.level:
             follow = "Not investigated"
@@ -1307,12 +1406,22 @@ def sample_detail(request, pk):
     open_trends = sum(1 for alert in sample_trends.values() if alert.covered is None)
     limits = sample.limits
     facts = [
-        ("Point", cell(sample.point.code, point_url(sample.point), sub=sample.point.name)),
+        (
+            "Point",
+            cell(
+                sample.point.code, point_url(sample.point), sub=sample.point.name, identifier=True
+            ),
+        ),
         ("Area", sample.point.area),
         ("Taken", stamp(sample.taken_at)),
         ("Taken by", person(sample.taken_by)),
         ("Occupancy", sample.get_occupancy_display()),
-        ("Limits", cell(f"v{limits.version}", limits_url(limits), sub=limits.classification)),
+        (
+            "Limits",
+            cell(
+                f"v{limits.version}", limits_url(limits), sub=limits.classification, identifier=True
+            ),
+        ),
         ("Note", cell(sample.note, wrap=True)),
         ("Logged by", person(sample.logged_by)),
         ("Logged", stamp(sample.logged_at)),
@@ -1567,8 +1676,8 @@ EXCURSION_COLUMNS = [
 def excursion_row(reading, with_point=True):
     sample = reading.sample
     row = [
-        cell(sample.identifier, sample_url(sample)),
-        cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
+        cell(sample.identifier, sample_url(sample), identifier=True),
+        cell(sample.point.code, point_url(sample.point), sub=sample.point.area, identifier=True),
         line_title(reading.line),
         cell(reading_text(reading), numeric=True),
         cell(limit_text(reading.line), wrap=True),
@@ -1778,7 +1887,7 @@ def investigation_list(request):
             points.setdefault(investigation, set()).add(code)
     rows = [
         [
-            cell(i.identifier, investigation_url(i)),
+            cell(i.identifier, investigation_url(i), identifier=True),
             cell(
                 min(points.get(i.pk, {""})),
                 sub=f"and {len(points[i.pk]) - 1} more" if len(points.get(i.pk, ())) > 1 else "",

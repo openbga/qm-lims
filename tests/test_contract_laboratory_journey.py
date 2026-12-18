@@ -29,7 +29,7 @@ from tests.test_integrated_journey import (
     integrated,  # noqa: F401  (fixture)
 )
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 REPORT = "CLR-SYN-2026-0042"
 

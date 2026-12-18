@@ -4,7 +4,7 @@ urls: validation:review_events
 views: validation.review_views.review_events
 templates: validation/review_events.html
 models: validation.PeriodicReview, core.AuditEvent
-reviewed: 2026-12-01
+reviewed: 2026-12-14
 summary: The audit events of one exception list of an audit trail review, oldest first. Read them for what the review asks you to look for; a concluded review shows the events its signature froze.
 ---
 
@@ -61,6 +61,7 @@ Lists the audit events of one exception category of an audit trail review so the
 
 ## Rules and hidden logic
 
+- The period above the table uses the laboratory’s date format. Each event keeps its recorded time and time zone.
 - **Lists**: Refused signatures and sign-in controls; Changes to other people's accounts; Corrections of recorded data; Results returned, invalidated, superseded or not completed; Withdrawals, cancellations and rejections; Configuration approved, superseded or retired.
 - **Open review**: events of the period from the audit trail now. **Concluded**: the event ids the signature froze.
 

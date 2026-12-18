@@ -20,6 +20,7 @@ from quality.models import Lot, Sample
 from quality.services import receive_lot
 from sampling import services
 from sampling.models import LotAssignment, SamplingPlan, SamplingPlanRevision, SamplingRecord
+from sampling.views import deviation_to_assess
 from tests.receipts import on_site_receipt
 
 from .test_services import plan_revision
@@ -169,6 +170,49 @@ def _ready_for_sampling(people, lot):
     )
 
 
+@pytest.mark.parametrize("version", [False, True], ids=["new-plan", "new-version"])
+def test_parameter_required_marker_on_initial_render(client, people, version):
+    author = people["author"]
+    client.force_login(author)
+    if version:
+        existing = plan_revision(author, material(author))
+        url = reverse("sampling:plan_version_new", args=[existing.plan_id])
+    else:
+        url = reverse("sampling:plan_new")
+    response = client.get(url)
+    assert response.status_code == 200
+    assert_parameter_required(response, True)
+    assert 'value="fixed" selected' in str(response.context["form"]["basis"])
+
+
+@pytest.mark.parametrize(
+    ("basis", "parameter", "error"),
+    [
+        ("fixed", "", "Enter a positive count or percentage."),
+        ("percent", "", "Enter a positive count or percentage."),
+        ("sqrt_plus_one", "1", "This basis takes no parameter."),
+        ("all", "1", "This basis takes no parameter."),
+    ],
+)
+def test_parameter_required_marker_after_refusal(client, people, basis, parameter, error):
+    author = people["author"]
+    client.force_login(author)
+    data = _plan_data("syn-required-marker", material(author))
+    response = client.post(
+        reverse("sampling:plan_new"), data | dict(basis=basis, parameter=parameter)
+    )
+    assert response.status_code == 422
+    assert response.context["form"].errors["parameter"] == [error]
+    assert_parameter_required(response, basis in {"fixed", "percent"})
+
+
+def assert_parameter_required(response, required):
+    label = re.search(r'<label [^>]*for="id_parameter">Parameter(.*?)</label>', response.text)
+    marker = '<span class="vr-req" aria-hidden="true">*</span>'
+    assert label and (marker in label[1]) == required
+    assert ('aria-required="true"' in str(response.context["form"]["parameter"])) == required
+
+
 @pytest.mark.parametrize("kind", ["plan code", "plan applicability", "sample reference"])
 def test_concurrent_duplicate_is_a_form_error(client, people, lot, monkeypatch, kind):
     """A plan or sample reference committed by another request after every check of this one
@@ -266,3 +310,68 @@ def test_lot_list_shows_the_lot_status_and_a_deviation_awaiting_assessment(clien
     assert "Awaiting quality assessment" in rows()
     # The dashboard's "Sampling deviations to assess" opens this filter.
     assert client.get(url, {"status": "deviation"}).context["page_obj"].paginator.count == 1
+    # The quality dashboard's oldest deviation: when the record awaiting assessment was made.
+    assert deviation_to_assess().get().waiting_since == SamplingRecord.objects.get().recorded_at
+
+
+@pytest.mark.parametrize("assigned", [False, True])
+def test_add_sample_remains_available_without_a_hold_or_inspection(client, people, lot, assigned):
+    if assigned:
+        author, approver = people["author"], people["approver"]
+        mat = material(author)
+        approved_specification(author, approver, mat)
+        approve(plan_revision(author, mat), approver)
+        assignment = services.assign_requirements(
+            actor=people["analyst"],
+            lot=lot,
+            material=mat,
+            stage="incoming",
+            reason="Ordinary sampling plan",
+        )
+        assert assignment.status == "ready"
+    client.force_login(people["analyst"])
+    direct = reverse("quality:sample_new", args=[lot.pk])
+    detail = reverse("quality:lot_detail", args=[lot.pk])
+    assert f'href="{direct}"' in client.get(detail).content.decode()
+    assert client.get(direct).status_code == 200
+    response = client.post(
+        direct,
+        {
+            "reference": "SYN-ORDINARY",
+            "collected_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+            "reason": "Sample identity",
+        },
+    )
+    assert response.status_code == 302 and response.url == detail
+    assert lot.samples.get().reference == "SYN-ORDINARY"
+
+
+def test_distinguish_repeated_hour_on_a_held_sampling_request(client, people, lot):
+    from unittest.mock import patch
+
+    from django.utils.html import strip_tags
+
+    from tests.test_record_times import EARLY, LATE, ZONE
+
+    mat = material(people["author"])
+    client.force_login(people["analyst"])
+    path = reverse("sampling:lot", args=[lot.pk])
+    for stamp, offset in ((EARLY, "-04:00"), (LATE, "-05:00")):
+        with patch.object(timezone, "now", return_value=stamp):
+            assignment = services.assign_requirements(
+                actor=people["analyst"],
+                lot=lot,
+                material=mat,
+                stage="incoming",
+                scope="general",
+                reason="Synthetic repeated hour",
+            )
+        assert assignment.status == "hold" and assignment.assigned_at == stamp
+        with timezone.override(ZONE):
+            page = client.get(path)
+        assert page.status_code == 200
+        html = page.content.decode()
+        assert f"01:30 UTC{offset} · {ZONE}" in strip_tags(html)
+        facts = html.split(">Requested</dt>", 1)[1].split("</dl>", 1)[0]
+        assert f"01:30 UTC{offset} · {ZONE}" in strip_tags(facts)
+        assert f'datetime="2026-11-01T01:30:42.123456{offset}"' in facts

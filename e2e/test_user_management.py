@@ -10,7 +10,7 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import connections
 from django.urls import reverse
-from helpers import fill_signature, submit_signed
+from helpers import fill_signature, home_url, submit_signed
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import AuditEvent, ElectronicSignature, PINCredential
@@ -80,7 +80,7 @@ def change_password(page, server, current, new):
     page.get_by_label(re.compile(r"^Confirm new password\b")).fill(new)
     page.get_by_label(re.compile(r"^Reason\b")).fill("Replace private synthetic credential")
     page.get_by_role("button", name="Change password", exact=True).click()
-    expect(page).to_have_url(server.url + "/")
+    expect(page).to_have_url(home_url(server.url))
 
 
 def enroll_pin(page, server, password, pin):
@@ -217,7 +217,7 @@ def test_signed_account_lifecycle(live_server, account_admin, django_user_model,
             )
             expect(page.locator(".vr-page-meta").get_by_text("Active", exact=True)).to_be_visible()
             login(member, live_server, "synthetic_named_member", FINAL_PASSWORD)
-            expect(member).to_have_url(live_server.url + "/")
+            expect(member).to_have_url(home_url(live_server.url))
             page.screenshot(path=str(artifacts / "admin-management-history.png"), full_page=True)
             page.get_by_role("button", name="Page documentation", exact=True).click()
             panel = page.get_by_role("complementary", name="Page documentation", exact=True)

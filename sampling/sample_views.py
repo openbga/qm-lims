@@ -3,7 +3,7 @@ deviation, where they are kept and their disposal. Policy lives in ``sampling.re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -29,7 +29,7 @@ from laboratory.ui import (
 from quality.models import Sample
 from stability.models import StorageLocation
 
-from . import aliquot_views, aliquots, receipts
+from . import aliquot_views, aliquots, preparation_views, receipts
 from .forms import DisposeSampleForm, MoveSampleForm, ReceiptAssessmentForm, ReceiptForm
 from .models import SampleAliquot, SampleCustody, SampleReceipt
 from .views import crumbs_for, form_page
@@ -58,8 +58,9 @@ def _crumbs(sample, current=None):
     return crumbs_for(*trail, (sample.reference, None))
 
 
-def _amount(record):
-    return f"{plain(record.quantity)} {record.quantity_unit}"
+def _amount(record, sample):
+    source = record.sources.get(sample=sample) if record.linked_samples else None
+    return f"{plain(source.quantity if source else record.quantity)} {record.quantity_unit}"
 
 
 def _location_cell(location):
@@ -68,24 +69,38 @@ def _location_cell(location):
     return cell(location.label, reverse("stability:location_detail", args=[location.pk]))
 
 
+def receipts_to_assess(queryset=None):
+    """The samples of ``queryset`` (all by default) the sample list shows under "Awaiting quality
+    assessment": a receipt awaiting assessment, not disposed of, of a lot still in quarantine
+    (a receipt is assessed only then). Annotated with ``waiting_since``, when the receipt was
+    recorded. The quality dashboard counts the same."""
+    queryset = receipts.with_handling(Sample.objects.all() if queryset is None else queryset)
+    return queryset.filter(handling=State.PENDING, lot__state="quarantine").annotate(
+        waiting_since=Subquery(
+            SampleReceipt.objects.filter(sample=OuterRef("pk")).values("recorded_at")[:1]
+        )
+    )
+
+
 @login_required
 def sample_list(request):
     read_access(request)
     locations = [(str(pk), code) for pk, code in StorageLocation.objects.values_list("pk", "code")]
     form, data = make_filter(request, State.CHOICES, extra={"location": ("Stored in", locations)})
-    queryset = receipts.with_handling(Sample.objects.select_related("lot"))
+    queryset = Sample.objects.select_related("lot")
+    if data.get("status") == State.PENDING:
+        # Work for quality, as the dashboard counts it.
+        queryset = receipts_to_assess(queryset)
+    else:
+        queryset = receipts.with_handling(queryset)
     if data.get("q"):
         q = data["q"]
         named = SampleAliquot.objects.filter(sample=OuterRef("pk"), identifier__icontains=q)
         queryset = queryset.filter(
             Q(reference__icontains=q) | Q(lot__number__icontains=q) | Exists(named)
         )
-    if data.get("status"):
+    if data.get("status") and data["status"] != State.PENDING:
         queryset = queryset.filter(handling=data["status"])
-        if data["status"] == State.PENDING:
-            # Work for quality, as the dashboard counts it: a receipt is assessed only while
-            # its lot is in quarantine.
-            queryset = queryset.filter(lot__state="quarantine")
     if data.get("location"):
         queryset = queryset.filter(location_now_id=data["location"])
     page, sort, descending = paginate(
@@ -104,8 +119,12 @@ def sample_list(request):
     )
     rows = [
         [
-            cell(sample.reference, reverse("sampling:sample_detail", args=[sample.pk])),
-            cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id])),
+            cell(
+                sample.reference,
+                reverse("sampling:sample_detail", args=[sample.pk]),
+                identifier=True,
+            ),
+            cell(sample.lot.number, reverse("sampling:lot", args=[sample.lot_id]), identifier=True),
             _state_cell(sample.handling),
             _location_cell(places.get(sample.location_now_id)),
             when(sample.collected_at),
@@ -176,7 +195,8 @@ def sample_detail(request, pk):
     user = request.user
     lot = sample.lot
     receipt = (
-        SampleReceipt.objects.select_related("location", "received_by", "decided_by")
+        receipts.with_individual_source()
+        .select_related("location", "received_by", "decided_by")
         .filter(sample=sample)
         .first()
     )
@@ -191,7 +211,7 @@ def sample_detail(request, pk):
     disposal = next((s for s in steps if s.kind == SampleCustody.Kind.DISPOSED), None)
     used = aliquots.uses(sample)
     facts = [
-        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]))),
+        ("Lot", cell(lot.number, reverse("sampling:lot", args=[lot.pk]), identifier=True)),
         (
             "Sampled",
             cell(
@@ -203,9 +223,27 @@ def sample_detail(request, pk):
         ),
         (
             "Amount sampled",
-            _amount(record) if record else "",
+            _amount(record, sample) if record else "",
         ),
     ]
+    if record and record.linked_samples:
+        source = record.sources.get(sample=sample)
+        facts += [
+            ("Sample source", str(source)),
+            ("Stored at collection", source.storage),
+        ]
+        if source.members:
+            facts.append(
+                (
+                    "Container samples",
+                    ", ".join(
+                        s.sample.reference
+                        for s in record.sources.filter(sample_id__in=source.members).select_related(
+                            "sample"
+                        )
+                    ),
+                )
+            )
     if receipt is not None:
         facts += [
             ("Received", cell(when(receipt.received_at), sub=person(receipt.received_by))),
@@ -256,7 +294,7 @@ def sample_detail(request, pk):
             "tone": "danger",
             "label": "Rejected on receipt",
             "text": "This sample takes no tests and answers for nothing in its lot's testing. "
-            "Sample the lot again.",
+            + receipts.rejection_advice(receipt),
         }
     elif key == State.NOT_RECEIVED and lot.state == "quarantine":
         if rules := receipts.receipt_rules(lot):
@@ -314,6 +352,7 @@ def sample_detail(request, pk):
                 more=True,
             )
         )
+    actions.append(preparation_views.entry_action(user, sample, rows=used))
     actions.append(label_action("sample", sample.pk))
     return record_page(
         request,
@@ -340,6 +379,7 @@ def sample_detail(request, pk):
                 "Not received in the laboratory.",
             ),
             *([aliquot_views.sample_section(sample)] if receipt is not None else []),
+            *preparation_views.panels(sample),
             *([aliquot_views.uses_section(sample, used)] if used else []),
             *_excursions(sample),
         ],
@@ -403,7 +443,7 @@ def sample_receive(request, pk):
             ("Sample", sample.reference),
             ("Lot", sample.lot.number),
             ("Sampled", f"{when(record.sampled_at)} · {person(record.sampled_by)}"),
-            ("Amount sampled", _amount(record)),
+            ("Amount sampled", _amount(record, sample)),
         ],
     )
 
@@ -415,7 +455,8 @@ def receipt_assess(request, pk):
     sample = _sample(pk)
     detail = reverse("sampling:sample_detail", args=[sample.pk])
     receipt = (
-        SampleReceipt.objects.select_related("location", "received_by")
+        receipts.with_individual_source()
+        .select_related("location", "received_by")
         .filter(sample=sample)
         .first()
     )

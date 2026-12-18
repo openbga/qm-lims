@@ -49,6 +49,7 @@ from .services import (
     REPORTED,
     _authorize,
     _bump,
+    _check_revision,
     _lock_subjects,
     _raise,
     _require_reason,
@@ -201,6 +202,7 @@ def start_plates(
     dilutions,
     incubator_id,
     temperature,
+    expected_revision=None,
     equipment_ids=(),
     reagent_ids=(),
     reason="",
@@ -221,6 +223,10 @@ def start_plates(
 
     def work(desk, attempt):
         locked, subjects = _locked(test)
+        if locked.spec.unit_plan:
+            _check_revision(
+                locked, test.revision if expected_revision is None else expected_revision
+            )
         _raise(start_refusal(locked))
         spec = locked.spec
         procedure = spec.plate_count
@@ -667,8 +673,12 @@ class PlatesForm(forms.Form):
         help_text="Optional, for example the preparation of the first dilution.",
     )
 
-    def __init__(self, *args, procedure, choices, method, **kwargs):
+    def __init__(self, *args, procedure, choices, method, expected_revision=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if expected_revision is not None:
+            self.fields["expected_revision"] = forms.IntegerField(
+                widget=forms.HiddenInput, initial=expected_revision
+            )
         self.procedure = procedure
         equipment = list(choices.get("equipment", []))
         self.fields["incubator_id"] = forms.TypedChoiceField(
@@ -768,6 +778,7 @@ class PlatesForm(forms.Form):
     def service_kwargs(self):
         data = self.cleaned_data
         return {
+            "expected_revision": data.get("expected_revision"),
             "dilutions": data["dilutions"],
             "incubator_id": data["incubator_id"],
             "temperature": data["temperature"],
@@ -908,7 +919,7 @@ def plate_summary(plate_set, procedure):
     """Facts of a plate set for the action pages."""
     opens, closes = window(plate_set, procedure)
     return [
-        ("Replicate", plate_set.replicate),
+        (plate_set.test.reading_label.capitalize(), plate_set.replicate),
         ("Medium", procedure.medium),
         (
             "Dilutions inoculated" if procedure.mpn else "Dilutions plated",
@@ -985,7 +996,11 @@ def plates_new(request, pk):
     procedure = test.spec.plate_count
     vessels, title = _vessels(procedure)
     form = PlatesForm(
-        request.POST or None, procedure=procedure, choices=choices, method=test.spec.method
+        request.POST or None,
+        procedure=procedure,
+        choices=choices,
+        method=test.spec.method,
+        expected_revision=test.revision if test.spec.unit_plan else None,
     )
     if request.method == "POST" and form.is_valid():
         plate_set = views.perform(
@@ -996,15 +1011,15 @@ def plates_new(request, pk):
             opens, closes = window(plate_set, procedure)
             messages.success(
                 request,
-                f"{title} of replicate {plate_set.replicate} recorded in the incubator. Read "
-                f"them between {_when(opens)} and {_when(closes)}.",
+                f"{title} of {test.reading_label} {plate_set.replicate} recorded. "
+                f"Read them between {_when(opens)} and {_when(closes)}.",
             )
             return redirect(back)
     replicate = test.plate_sets.count() + 1
     return views.action_page(
         request,
         form,
-        title=f"{title} of replicate {replicate} into the incubator · {test.label}",
+        title=f"{title} of {test.reading_label} {replicate} into the incubator · {test.label}",
         submit=f"Record {vessels} in the incubator",
         crumbs=views.test_crumbs(test, f"{title} into the incubator"),
         cancel_url=back,
@@ -1051,27 +1066,29 @@ def plates_read(request, pk):
         if isinstance(result, Observation):
             messages.success(
                 request,
-                f"{title} read: replicate {result.replicate} is {result.value_text} {result.unit}.",
+                f"{title} read: {test.reading_label} {result.replicate} is "
+                f"{result.value_text} {result.unit}.",
             )
             if (result.calculation or {}).get("category") == 3:
                 messages.warning(
                     request,
-                    f"The positive tubes of replicate {result.replicate} are an outcome expected "
-                    "extremely rarely at its MPN (rarity category 3). Check the dilutions and "
-                    "the reading; the reviewer sees the rarity with the count.",
+                    f"The positive tubes of {test.reading_label} {result.replicate} are an outcome "
+                    "expected extremely rarely at its MPN (rarity category 3). Check the "
+                    "dilutions and the reading. The reviewer sees the rarity with the count.",
                 )
             return redirect(back)
         if isinstance(result, PlateSet):
             messages.warning(
                 request,
-                f"{title} of replicate {result.replicate} kept as not countable. That replicate "
-                "gives no result; quality records that the test cannot be completed.",
+                f"{title} of {test.reading_label} {result.replicate} kept as not countable. "
+                f"That {test.reading_label} gives no result. Quality records that the test "
+                "cannot be completed.",
             )
             return redirect(back)
     return views.action_page(
         request,
         form,
-        title=f"Read the {vessels} of replicate {plate_set.replicate} · {test.label}",
+        title=f"Read the {vessels} of {test.reading_label} {plate_set.replicate} · {test.label}",
         submit="Record the reading",
         crumbs=views.test_crumbs(test, f"Read {vessels}"),
         cancel_url=back,
@@ -1104,14 +1121,17 @@ def plates_set_aside(request, pk):
         ):
             messages.success(
                 request,
-                f"{title} of replicate {plate_set.replicate} set aside. That replicate gives no "
-                "result; quality records that the test cannot be completed.",
+                f"{title} of {test.reading_label} {plate_set.replicate} set aside. "
+                f"That {test.reading_label} gives no result. Quality records that the test "
+                "cannot be completed.",
             )
             return redirect(back)
     return views.action_page(
         request,
         form,
-        title=f"Set aside the {vessels} of replicate {plate_set.replicate} · {test.label}",
+        title=(
+            f"Set aside the {vessels} of {test.reading_label} {plate_set.replicate} · {test.label}"
+        ),
         submit=f"Set the {vessels} aside",
         crumbs=views.test_crumbs(test, f"Set {vessels} aside"),
         cancel_url=back,
@@ -1158,7 +1178,7 @@ def plates_correct(request, pk):
     return views.action_page(
         request,
         form,
-        title=f"Correct the {what} of replicate {observation.replicate} · {test.label}",
+        title=f"Correct the {what} of {test.reading_label} {observation.replicate} · {test.label}",
         submit="Correct the count",
         crumbs=views.test_crumbs(test, f"Correct {what}"),
         cancel_url=back,

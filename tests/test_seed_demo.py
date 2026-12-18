@@ -9,7 +9,7 @@ from django.core.management.base import CommandError
 from catalog.models import Material, MethodRevision, SpecificationRevision
 from catalog.services import create_material
 from core.models import AuditEvent, ElectronicSignature, PINCredential, RuleSet
-from quality.models import Lot, Result, Sample
+from quality.models import Lot
 from quality.services import current_receipt
 from sampling.models import SamplingPlanRevision
 from suppliers.models import Supplier
@@ -28,7 +28,7 @@ def demo_env(settings, monkeypatch, django_user_model):
     return django_user_model.objects.create_user("bootstrap", is_superuser=True)
 
 
-def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monkeypatch):
+def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monkeypatch, client):
     output = StringIO()
     warnings = StringIO()
     call_command("seed_demo", actor=demo_env.username, journey=True, stdout=output, stderr=warnings)
@@ -41,29 +41,68 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     assert django_user_model.objects.filter(username__startswith="demo_").count() == 6
     hashes = {}
     for user in django_user_model.objects.filter(username__startswith="demo_"):
+        assert user.last_login is None
         credential = PINCredential.objects.get(user=user)
         assert user.check_password(PASSWORD)
         assert credential.encoded != PIN and check_password(PIN, credential.encoded)
         hashes[user.pk] = (user.password, credential.encoded)
-    assert RuleSet.objects.filter(status="draft").count() == 4
+    # The journey approves every seeded draft (demo_quality signs what demo_config_author wrote)
+    # and seeds the demonstration laboratory (tests/test_demo_laboratory.py checks its queues).
+    # The five original presets still require all testing in house. Only the four
+    # comparison lots use the independently approved, more permissive device rule.
+    approved = RuleSet.objects.filter(status="approved")
+    presets = approved.exclude(code__in=["device-supplier", "food-units"])
+    assert presets.count() == 5
+    assert set(presets.values_list("code", flat=True)) == {
+        "chemical",
+        "device",
+        "food",
+        "pharma",
+        "supplement",
+    }
+    assert all(
+        rule.code == rule.segment and "supplier_results" not in rule.policy for rule in presets
+    )
+    comparison = approved.get(code="device-supplier")
+    assert approved.count() == 7
+    assert comparison.segment == "device"
+    assert comparison.policy == presets.get(code="device").policy | {
+        "supplier_results": {"own_tests": ["identity"]}
+    }
+    assert set(Lot.objects.filter(rules=comparison).values_list("number", flat=True)) == {
+        f"SYNTHETIC-LOT-RC-{i}" for i in range(1, 5)
+    }
+    # Only the two sample-unit lots use the separate set of required tests.
+    units = approved.get(code="food-units")
+    assert units.segment == "food"
+    assert units.policy == presets.get(code="food").policy | {
+        "required_tests": ["count-three", "count-two", "detection"]
+    }
+    assert set(Lot.objects.filter(rules=units).values_list("number", flat=True)) == {
+        "SYNTHETIC-LOT-UNITS-A",
+        "SYNTHETIC-LOT-UNITS-B",
+    }
+    approved_versions = list(approved.order_by("pk").values())
     assert set(RuleSet.objects.values_list("author__username", flat=True)) == {"demo_config_author"}
     assert list(
         django_user_model.objects.get(username="demo_admin").groups.values_list("name", flat=True)
     ) == ["admin"]
-    assert RuleSet.objects.get(code="chemical").status == "approved"
-    signature = ElectronicSignature.objects.get()
-    assert signature.signer.username == "demo_quality"
-    assert signature.meaning == "approved" and signature.audit_event_id
-    assert Result.objects.get().state == "recorded"
-    assert Lot.objects.get().state == "quarantine"
-    # The register names two synthetic suppliers, and the journey's lot came from the first.
+    signers = set(ElectronicSignature.objects.values_list("signer__username", flat=True))
+    assert signers and signers <= {"demo_quality", "demo_reviewer"}
+    assert not ElectronicSignature.objects.filter(audit_event__isnull=True).exists()
+    assert "Synthetic demonstration laboratory seeded" in output.getvalue()
+    # The register names two synthetic suppliers, and the lots came from the first.
     assert list(Supplier.objects.values_list("code", "created_by__username")) == [
         ("sup-syn-001", "demo_config_author"),
         ("sup-syn-002", "demo_config_author"),
     ]
-    receipt = current_receipt(Lot.objects.get())
+    receipt = current_receipt(Lot.objects.get(number="SYNTHETIC-LOT-0001"))
     assert (receipt.supplier.code, receipt.recorded_by.username) == ("sup-syn-001", "demo_analyst")
+    lots = Lot.objects.count()
     quality_user = django_user_model.objects.get(username="demo_quality")
+    client.force_login(quality_user)
+    quality_user.refresh_from_db()
+    assert quality_user.last_login is not None
     unrelated = create_material(
         actor=quality_user,
         code="unrelated-existing",
@@ -80,7 +119,10 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
     before = AuditEvent.objects.count()
     monkeypatch.setenv("DEMO_PASSWORD", "Changed-input-must-not-reset-2026!")
     monkeypatch.setenv("DEMO_PIN", "99999999")
-    call_command("seed_demo", actor=demo_env.username, journey=True, stdout=StringIO())
+    again = StringIO()
+    call_command("seed_demo", actor=demo_env.username, journey=True, stdout=again)
+    assert "already seeded" in again.getvalue()
+    assert list(approved.order_by("pk").values()) == approved_versions
     assert AuditEvent.objects.count() == before
     assert Material.objects.filter(pk=unrelated.pk).values().get() == unrelated_before
     assert profile_counts == (
@@ -88,9 +130,9 @@ def test_demo_uses_services_and_is_idempotent(demo_env, django_user_model, monke
         SpecificationRevision.objects.count(),
         SamplingPlanRevision.objects.count(),
     )
-    assert (Lot.objects.count(), Sample.objects.count(), Result.objects.count()) == (1, 1, 1)
-    assert Supplier.objects.count() == 2 and Lot.objects.get().receipts.count() == 1
+    assert Lot.objects.count() == lots and Supplier.objects.count() == 2
     for user in django_user_model.objects.filter(username__startswith="demo_"):
+        assert user.last_login == (quality_user.last_login if user == quality_user else None)
         assert hashes[user.pk] == (user.password, PINCredential.objects.get(user=user).encoded)
 
 

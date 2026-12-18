@@ -1,0 +1,3 @@
+<span class="d-block vr-muted">Plan minimum {{ r.container_summary.required }} container{{ r.container_summary.required|pluralize }}</span>
+{% if r.container_summary.validated_procedure %}<span class="d-block vr-muted">Validated procedure {{ r.container_summary.validated_procedure }}</span>{% endif %}
+{% for lab in r.contract_reports %}<span class="d-block vr-muted">Tested by contract laboratory {{ lab.name }}, {{ lab.location }}. Report {{ lab.report_number }} dated {{ lab.report_date }}.</span>{% endfor %}

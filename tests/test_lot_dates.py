@@ -23,7 +23,7 @@ from tests.test_lot_receipt import PIN as STAFF_PIN
 from tests.test_lot_receipt import approved_rules, receive, release, staff
 from tests.test_result_types_journey import build_world, review, run
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 BASIS = (
     "Supplier certificate SYN-COA-001 states the expiry date; retest period 12 months "

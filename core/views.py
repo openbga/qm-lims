@@ -1,9 +1,12 @@
 import csv
 
+from django import forms
 from django.apps import apps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import CharField, F, OuterRef, Subquery
+from django.db.models.functions import Cast, Coalesce
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -83,6 +86,61 @@ def pin(request):
     return render(request, "core/form.html", {"form": form, "page_title": title})
 
 
+# The rule set list's columns (core.grids.Column; keys are saved in users' layouts).
+RULE_COLUMNS = (
+    Column("rule", "Rule", locked=True),
+    Column("status", "Status"),
+    Column("effective", "Effective", priority="medium"),
+    Column("policy", "Policy"),
+    Column("action", "Action", label_hidden=True, css="text-end"),
+)
+
+
+class RuleFilterForm(forms.Form):
+    """The rule set page's status filter."""
+
+    status = forms.ChoiceField(
+        label="Status",
+        choices=[
+            ("", "All statuses"),
+            ("draft", "Draft"),
+            ("mine", "Awaiting my approval"),
+            ("approved", "Approved"),
+        ],
+        required=False,
+    )
+
+
+def rules_to_approve(user, queryset=None):
+    """The rule set versions of ``queryset`` (all by default) awaiting approval that ``user``
+    may approve, annotated with ``waiting_since`` (a datetime: when the version was created,
+    the ``rule.created`` audit event of ``services.save_rule``; ``effective_from`` for a
+    version created without one).
+
+    The person rule of ``services.check_rule_approval``, which ``approve_rule`` repeats under
+    lock (permission ``quality``): the version is a draft and "Rule authors cannot approve
+    their own revision." (``author``). Holding several roles never lifts it; refusals that
+    apply to everyone (the policy, a missing end date, a later approved version) are not
+    applied. None for an inactive account or one without the quality role."""
+    queryset = RuleSet.objects.all() if queryset is None else queryset
+    if not (
+        user.is_authenticated and user.is_active and user.groups.filter(name="quality").exists()
+    ):
+        return queryset.none()
+    created = AuditEvent.objects.filter(
+        object_type=RuleSet._meta.label_lower,
+        object_id=Cast(OuterRef("pk"), CharField()),
+        action="rule.created",
+    ).order_by("occurred_at")
+    return (
+        queryset.filter(status="draft")
+        .exclude(author=user.pk)
+        .annotate(
+            waiting_since=Coalesce(Subquery(created.values("occurred_at")[:1]), F("effective_from"))
+        )
+    )
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def rules(request):
@@ -97,7 +155,16 @@ def rules(request):
             return redirect("core:rules")
         except ValidationError as exc:
             form.add_error(None, exc)
-    revisions = list(RuleSet.objects.select_related("superseded_by"))
+    filters = RuleFilterForm(request.GET)
+    if not filters.is_valid():  # an unknown status lists every version
+        filters = RuleFilterForm()
+    status = filters.cleaned_data.get("status", "") if filters.is_bound else ""
+    queryset = RuleSet.objects.select_related("superseded_by")
+    if status == "mine":
+        queryset = rules_to_approve(request.user, queryset)
+    elif status:
+        queryset = queryset.filter(status=status)
+    revisions = list(queryset)
     signatures = ElectronicSignature.objects.filter(object_type="core.ruleset")
     by_record = {}
     for signature in signatures:
@@ -121,7 +188,10 @@ def rules(request):
         "core/rules.html",
         {
             "page_title": "Rule sets",
-            "rules": revisions,
+            "revisions": revisions,
+            "columns": RULE_COLUMNS,
+            "filters": filters,
+            "filtered": bool(status),
             "form": form,
             "can_configure": can_configure,
         },

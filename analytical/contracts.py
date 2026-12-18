@@ -2,11 +2,18 @@
 
 settings.ANALYTICAL_REQUIREMENT_PROVIDER names a class with ``requirements(lot)`` returning
 ``{test_code: payload | None}`` (or raising RequirementHold) and ``methods()`` returning approved
-batch-method payloads. There is deliberately no default: without a provider every lot is held.
+batch-method payloads. An optional ``requirements_by_lot(lots)``, defined on the provider class
+itself, returns ``{lot id: {test_code: payload | None}}`` for the read-only decision queue, ``{}``
+for a held lot; without it the queue reads ``requirements`` lot by lot. There is deliberately no
+default: without a provider every lot is held.
 ``analytical.fixtures.FixtureProvider`` is synthetic and only for explicit test overrides.
 Tests freeze the validated payload and its hash; later specification revisions never change them.
 
 ``oq.test-requirement/1`` (numeric, inclusive limits) is accepted forever because tests froze it.
+A line marked for each sampled container uses ``oq.test-requirement/8``. ``per_container`` must
+be true and ``result_schema`` names one of the original contracts. All its other fields,
+limits and method checks apply unchanged.
+
 ``oq.test-requirement/2`` adds counts, qualitative results from a controlled outcome pair and
 limits that exclude their boundary. ``oq.test-requirement/3`` has exactly the ``/2`` keys and rules
 with a seven-key method (resource requirements and an optional calculation); ``/1`` and ``/2``
@@ -49,10 +56,11 @@ the evidence relied on. That evidence is frozen on each observation under ``CONT
 observation that carries it was reported by the contract laboratory, not made at this bench.
 
 settings.ANALYTICAL_SUPPLIER_RESULTS names the source (``lot``, ``standing``,
-``standing_by_lot``) of supplier certificate results accepted in place of a test. Such a result
-is never an observation: the lot gate counts a signed acceptance as the answer to its
+``standing_by_lot``) of supplier certificate results accepted in place of a test. Such a
+result is never an observation: the lot gate counts a signed acceptance as the answer to its
 requirement, and a test of that requirement takes no result while a proposal or an acceptance
-stands. Without the setting no supplier result answers a requirement.
+stands. An optional ``lot_answers_by_lot`` supplies the same standing and accepted evidence in
+bulk for the decision queue. Without the setting no supplier result answers a requirement.
 
 settings.ANALYTICAL_STABILITY_PULLS names the source of stability pulls (``requirements``,
 ``refusal``, ``lock``). A test belongs to the testing of a lot or to a stability pull, and for
@@ -89,7 +97,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.utils.module_loading import import_string
 
-from core import decision_rules, file_imports, formulas, plate_counts, stage_tests
+from core import decision_rules, file_imports, formulas, plate_counts, sample_units, stage_tests
 
 SCHEMA = "oq.test-requirement/1"
 SCHEMA_V2 = "oq.test-requirement/2"
@@ -98,6 +106,8 @@ SCHEMA_V4 = "oq.test-requirement/4"
 SCHEMA_V5 = "oq.test-requirement/5"
 SCHEMA_V6 = "oq.test-requirement/6"
 SCHEMA_V7 = "oq.test-requirement/7"
+SCHEMA_V8 = "oq.test-requirement/8"
+SCHEMA_V9 = "oq.test-requirement/9"
 REQUIREMENT_KEYS = {
     "schema",
     "source",
@@ -418,6 +428,8 @@ class Requirement:
     # The laboratory's expanded uncertainty with the decision rule it is used with, on a numeric
     # line that states it (``oq.test-requirement/7``); None judges against the limits as stated.
     decision: decision_rules.DecisionRule | None = None
+    unit_plan: sample_units.Plan | None = None
+    per_container: bool = False
     # Mass variation: the assay result A the units are judged with, bound by testing
     # (``with_assay``); never part of the frozen requirement.
     assay: Decimal | None = field(default=None, compare=False)
@@ -543,6 +555,8 @@ class Requirement:
     def cannot_conform(self, readings):
         """For a line judged in stages, whether the units recorded already show that the table
         cannot be met at any stage still open to them (False for any other line)."""
+        if self.unit_plan:
+            return self.unit_plan.outcome([_as_reading(r) for r in readings]) == "Unsatisfactory"
         if not self.is_staged:
             return False
         readings = [_as_reading(r) for r in readings]
@@ -555,6 +569,8 @@ class Requirement:
     @property
     def units_text(self):
         """The replicates in words, e.g. "2" or "6, up to 24 in stages"."""
+        if self.unit_plan:
+            return f"{self.unit_plan.n} sample units"
         if self.is_staged and self.stages.by_count:
             samples = len(self.stages.stages)
             return f"1 count for each sample, {samples} sample{'s' if samples != 1 else ''} at most"
@@ -585,6 +601,8 @@ class Requirement:
     @property
     def acceptance(self):
         """Human-readable acceptance criterion, e.g. "95.0 to 105.0 %" or "less than 10 CFU/g"."""
+        if self.unit_plan:
+            return self.unit_plan.text(self.unit, self.criterion)
         if self.is_qualitative:
             expected = f"{self.criterion} (expected: {self.expected_label})"
             return f"{expected}. {self.stages.text(self.unit)}" if self.is_staged else expected
@@ -643,6 +661,8 @@ class Requirement:
             )
         if self.result_type == COUNT and not _whole(reading.value):
             raise ValidationError("A count must be a whole number of zero or more.")
+        if self.unit_plan and reading.value < 0:
+            raise ValidationError("A sample-unit result must be zero or more.")
         if self.is_mass_variation and reading.value <= 0:
             raise ValidationError("The mass of a unit must be greater than zero.")
 
@@ -668,6 +688,8 @@ class Requirement:
         not completed judge unsubmitted readings with it, so rounding never hides a failure
         that submission would have found."""
         reading = _as_reading(reading)
+        if self.unit_plan:
+            return self.cannot_conform([reading])
         if self.is_staged and self.stages.by_outcome:
             return self.stages.fails_alone(self._judged(reading), None)
         if self.is_staged and not reading.qualifier and reading.value is not None:
@@ -701,9 +723,16 @@ class Requirement:
         if self.is_staged:
             return self._evaluate_stages(readings)
         if len(readings) != self.replicates:
+            if self.unit_plan:
+                raise ValidationError(
+                    f"Record a result for each of the {self.replicates} sample units."
+                )
             raise ValidationError(f"{self.replicates} replicate value(s) are required.")
         for reading in readings:
             self.check_reading(reading)
+        if self.unit_plan:
+            outcome = self.unit_plan.outcome(readings)
+            return None, None, outcome, outcome != "Unsatisfactory"
         if self.is_qualitative:
             conforms = all(r.outcome == self.expected_result for r in readings)
             return None, None, self._outcome_label(conforms), conforms
@@ -1081,6 +1110,23 @@ def _decision(data, shape):
 
 def parse_requirement(data):
     schema = data.get("schema") if isinstance(data, dict) else None
+    planned = schema == SCHEMA_V9
+    if planned:
+        data = data.copy()
+        plan_data = data.pop("unit_plan", None)
+        schema = data["schema"] = data.pop("result_schema", None)
+        if schema not in (SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5):
+            raise ValidationError("Unsupported sample-unit result schema.")
+    per_container = schema == SCHEMA_V8
+    if per_container:
+        # Unwrap once, then validate the entire original result shape with all its exact keys.
+        data = data.copy()
+        if data.pop("per_container", None) is not True:
+            raise ValidationError(
+                "Unsupported test-requirement payload. "
+                "A container requirement must set per_container to true."
+            )
+        schema = data["schema"] = data.pop("result_schema", None)
     stages = None
     if schema == SCHEMA:
         shape = _shape_v1(data)
@@ -1162,8 +1208,27 @@ def parse_requirement(data):
         raise ValidationError(
             "A result counted on plates must be a count in " + " or ".join(plate_counts.UNITS) + "."
         )
+    plan = None
+    if planned:
+        plan = sample_units.validate(
+            plan_data,
+            kind=shape["result_type"],
+            expected=shape["expected_result"],
+            unit=unit,
+            lower=shape["lower"],
+            upper=shape["upper"],
+            inclusive=shape["lower_inclusive"] and shape["upper_inclusive"],
+            replicates=integers["replicates"],
+            rounding=integers["reporting_decimals"],
+            incompatible=not replicate_limits
+            or (shape["result_type"] == NUMERIC and not (procedure and procedure.mpn)),
+        )
+        # The existing immutable observation slots number units, one reading per slot.
+        integers["replicates"] = plan.n
     return Requirement(
+        unit_plan=plan,
         stages=stages,
+        per_container=per_container,
         decision=decision,
         source=_text(data, "source", "Specification source", 160),
         test_code=_text(data, "test_code", "Test code", 80),
@@ -1195,6 +1260,22 @@ def require_additional_rules(lot):
         check(lot)
 
 
+def inspection_refusal(test):
+    """A count chosen by lot size stops if its provider reports a changed receipt."""
+    stages = test.requirement.get("stages") if isinstance(test.requirement, dict) else None
+    if (
+        not test.lot_id
+        or not isinstance(stages, dict)
+        or stages.get("schema") != stage_tests.SCHEMA_V4
+    ):
+        return None
+    try:
+        check = getattr(provider(), "inspection_refusal", None)
+    except ImproperlyConfigured:
+        return None
+    return check(test.lot_id) if check is not None else None
+
+
 def sample_refusal(sample, tested):
     """Why this lot sample takes no tests now, or None. The requirement provider knows its
     receipt (``sample_refusal(sample, tested)``); a provider without that door refuses none.
@@ -1204,6 +1285,37 @@ def sample_refusal(sample, tested):
     except ImproperlyConfigured:
         return None
     return check(sample, tested) if check is not None else None
+
+
+def marked_assignment():
+    """An optional SQL filter to avoid reading sampling records for ordinary lots."""
+    from django.db.models import Value
+
+    try:
+        indicator = _batch_method(provider(), "marked_assignment")
+    except ImproperlyConfigured:
+        indicator = None
+    return indicator() if indicator else Value(True)
+
+
+def container_records(lot_ids):
+    """Current individual sampling records, keyed by lot id. A marked line needs these."""
+    try:
+        read = getattr(provider(), "container_records", None)
+    except ImproperlyConfigured:
+        return {}
+    return read(lot_ids) if read else {}
+
+
+def sample_refusals(lot, samples, tested):
+    """Same checks as sample_refusal, batched by the provider where available."""
+    try:
+        batch = _batch_method(provider(), "sample_refusals")
+    except ImproperlyConfigured:
+        batch = None
+    if batch:
+        return batch(lot, samples, tested)
+    return {s.pk: sample_refusal(s, s.pk in tested) for s in samples}
 
 
 def samples_out_of_testing(lot):
@@ -1226,6 +1338,27 @@ def resolve(lot):
     return _accepted(raw)
 
 
+def _batch_method(adapter, name):
+    # Opt in on the concrete class. An existing subclass may override the single-lot read.
+    if name in vars(type(adapter)):
+        method = getattr(adapter, name, None)
+        if callable(method):
+            return method
+    return None
+
+
+def resolve_by_lot(lots):
+    """The accepted payloads from ``resolve``, keyed by lot ID, for the read-only queue."""
+    try:
+        batch = _batch_method(provider(), "requirements_by_lot")
+    except ImproperlyConfigured:
+        return {lot.pk: {} for lot in lots}
+    if batch is None:
+        return {lot.pk: resolve(lot)[0] for lot in lots}
+    raw = batch(lots)
+    return {lot.pk: _accepted(raw[lot.pk])[0] for lot in lots}
+
+
 def stability_pulls():
     """The configured source of stability pulls (settings.ANALYTICAL_STABILITY_PULLS); without
     one, no pull is tested here."""
@@ -1246,6 +1379,32 @@ def reassessments():
     return import_string(path)()
 
 
+def cleaning_samples():
+    """The configured source of cleaning verification samples
+    (settings.ANALYTICAL_CLEANING_SAMPLES); without one, no cleaning sample is tested here."""
+    path = getattr(settings, "ANALYTICAL_CLEANING_SAMPLES", "")
+    if not path:
+        raise ValidationError(
+            "Cleaning verification is not configured; cleaning samples are not tested here."
+        )
+    return import_string(path)()
+
+
+def detached_source(field):
+    """The source of what a test names instead of a lot (``AnalyticalTest.subject_field``)."""
+    return {
+        "pull": stability_pulls,
+        "reassessment": reassessments,
+        "cleaning_sample": cleaning_samples,
+    }[field]()
+
+
+INDIVIDUAL_ONLY = (
+    "This test requires a result for each sampled container. A single pull or reassessment "
+    "sample cannot supply individual container evidence."
+)
+
+
 def _resolve_detached(source, subject):
     try:
         raw = source().requirements(subject)
@@ -1253,7 +1412,11 @@ def _resolve_detached(source, subject):
         return {}, list(exc.messages)
     except RequirementHold as hold:
         return {}, hold.reasons
-    return _accepted(raw)
+    accepted, problems = _accepted(raw)
+    marked = [code for code, payload in accepted.items() if payload.get("per_container")]
+    if marked:
+        return {}, [*problems, *(f"{code}: {INDIVIDUAL_ONLY}" for code in marked)]
+    return accepted, problems
 
 
 def resolve_pull(pull):
@@ -1268,6 +1431,13 @@ def resolve_reassessment(reassessment):
     return _resolve_detached(reassessments, reassessment)
 
 
+def resolve_cleaning_sample(sample):
+    """``resolve`` for a sample taken after cleaning: ({test_code: payload}, hold reasons) for
+    the residues of its location, each with the method version and limit of the approved plan
+    version."""
+    return _resolve_detached(cleaning_samples, sample)
+
+
 def assay_problem(spec, specs):
     """Why a line of mass variation cannot be tested with these requirements ({code:
     Requirement}), or "": the line its result A comes from must be among them, numeric, not
@@ -1278,6 +1448,8 @@ def assay_problem(spec, specs):
     assay = specs.get(code)
     if assay is None:
         return f"its assay result A comes from {code}, which is not among the requirements."
+    if assay.per_container != spec.per_container:
+        return f"this line and its assay {code} must use the same sample."
     if assay.result_type != NUMERIC or assay.is_staged or assay.unit != spec.unit:
         return (
             f"its assay result A comes from {code}, which is not a numeric result in "
@@ -1417,6 +1589,18 @@ def supplier_standing_by_lot(lot_ids):
     """{(lot id, test_code): label} for a page of tests."""
     source = _supplier_source()
     return {} if source is None else source.standing_by_lot(lot_ids)
+
+
+def supplier_results_by_lot(lots, current):
+    """Standing codes and accepted evidence from ``supplier_results`` keyed by lot ID.
+
+    The optional bulk reader receives the current requirement hashes by lot and test code.
+    Other sources keep supplying the same evidence through ``lot``.
+    """
+    batch = _batch_method(_supplier_source(), "lot_answers_by_lot")
+    if batch is not None:
+        return batch(lots, current)
+    return {lot.pk: supplier_results(lot) for lot in lots}
 
 
 def bench_resources(evidence):

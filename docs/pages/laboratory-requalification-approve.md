@@ -4,7 +4,7 @@ urls: laboratory:requalification_approve
 views: laboratory.requalification_views.requalification_approve
 templates: ops/sign.html
 models: laboratory.Requalification, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-02
+reviewed: 2026-12-14
 summary: Sign the approval of a recorded requalification, which makes its new day the lot's last day of use from the moment you sign. Quality role, not the person who recorded it.
 ---
 
@@ -41,7 +41,7 @@ Review the evidence against the laboratory's procedure and approve the new last 
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Sign and approve** | Not denied | Quality, not the recorder | Signs with meaning **requalified**, sets the lot's last day of use and returns to the record with "Requalification approved; last day of use YYYY-MM-DD." |
+| **Sign and approve** | Not denied | Quality, not the recorder | Signs with meaning **requalified**, sets the last day of use and returns to the lot. The confirmation gives the new date in the laboratory’s date format. |
 | **Cancel** / Escape | Always | Any | Returns to the record; nothing is signed |
 
 ## Fields

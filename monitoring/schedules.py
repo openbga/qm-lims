@@ -19,7 +19,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import Min
+from django.contrib.postgres.fields import ArrayField
+from django.db.models import BigIntegerField, BooleanField, CharField, F, Func, Min, Value
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -119,6 +120,24 @@ def periods(schedule, until):
         step += 1
 
 
+def array(values, base):
+    """``values`` as one PostgreSQL array parameter of ``base`` (a field instance), so that the
+    SQL stays the same size however many values there are."""
+    return Value(list(values), output_field=ArrayField(base))
+
+
+def any_of(field, values, base):
+    """A condition that ``field`` is one of ``values`` (``field = ANY(array)``): one parameter,
+    where ``__in`` writes one per value."""
+    return Func(
+        F(field),
+        array(values, base),
+        arg_joiner=" = ANY(",
+        template="%(expressions)s)",
+        output_field=BooleanField(),
+    )
+
+
 def _local_start(day):
     return timezone.make_aware(datetime.combine(day, time.min))
 
@@ -131,8 +150,8 @@ def _sampled_days(schedules):
     earliest = min(s.starts_on for s in schedules)
     rows = (
         Sample.objects.filter(
-            point_id__in={s.point_id for s in schedules},
-            occupancy__in={s.occupancy for s in schedules},
+            any_of("point_id", {s.point_id for s in schedules}, BigIntegerField()),
+            any_of("occupancy", {s.occupancy for s in schedules}, CharField()),
             taken_at__gte=_local_start(earliest),
         )
         # The deployment's local day (the current time zone), as the periods count days.
@@ -151,7 +170,10 @@ def _sampled_days(schedules):
 
 def _missed(schedules):
     found = defaultdict(dict)
-    for missed in Missed.objects.filter(schedule__in=schedules).select_related("recorded_by"):
+    if not schedules:
+        return found
+    ids = any_of("schedule_id", [s.pk for s in schedules], BigIntegerField())
+    for missed in Missed.objects.filter(ids).select_related("recorded_by"):
         found[missed.schedule_id][missed.period_start] = missed
     return found
 

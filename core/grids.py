@@ -2,7 +2,9 @@
 
 paginate() reads ?page= and ?per_page= (one of PAGE_SIZES); PageSizeForm is the rows-per-page
 field of the shared pagination component (includes/pagination.html), rendered through the widget
-templates like every other control.
+templates like every other control. A second list on the same page pages with a prefix of its own
+(?<prefix>-page=, ?<prefix>-per_page=, page_params()), so neither list moves the other; only the
+unprefixed per_page is remembered per user (core.preferences).
 
 Column declares one column of a list once (in the view): its stable key, its heading, its sort
 values and its priority. {% grid_table %} renders the header row from it with the data-vr-grid /
@@ -26,18 +28,30 @@ class PageSizeForm(forms.Form):
     )
 
 
-def page_size(request, default=PAGE_SIZES[0]):
+def page_params(prefix=""):
+    """The query parameters of one list's page number and rows per page: page and per_page, or
+    <prefix>-page and <prefix>-per_page for a second list on the page (PageSizeForm's prefix)."""
+    return (f"{prefix}-page", f"{prefix}-per_page") if prefix else ("page", "per_page")
+
+
+def page_size(request, default=PAGE_SIZES[0], prefix=""):
     """The requested rows per page when it is one of PAGE_SIZES, else the default."""
     try:
-        size = int(request.GET.get("per_page", default))
+        size = int(request.GET.get(page_params(prefix)[1], default))
     except TypeError, ValueError:
         return default
     return size if size in PAGE_SIZES else default
 
 
-def paginate(request, queryset, default=PAGE_SIZES[0]):
-    """The requested page of queryset, at the requested rows per page."""
-    return Paginator(queryset, page_size(request, default)).get_page(request.GET.get("page"))
+def paginate(request, queryset, default=PAGE_SIZES[0], prefix=""):
+    """The requested page of queryset, at the requested rows per page. A Page from a prefixed
+    list carries its prefix (page_prefix) for {% list_results %} and {% pagination %}."""
+    page_key = page_params(prefix)[0]
+    page = Paginator(queryset, page_size(request, default, prefix)).get_page(
+        request.GET.get(page_key)
+    )
+    page.page_prefix = prefix
+    return page
 
 
 @dataclass(frozen=True)

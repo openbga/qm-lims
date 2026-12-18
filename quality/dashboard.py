@@ -1,33 +1,27 @@
-"""Dashboard: the QC flow as work queues (lot, samples, results, review, disposition, certificate).
+"""The home page and its tabs. QC flow: the QC flow as work queues (lot, samples, results,
+review, disposition, certificate). The role dashboards' frame is quality/role_dashboards.py.
 
-Every queue is one aggregate query (its count and its oldest date) over the very queryset its
-linked list filters by (LOT_QUEUES for the material lot list, the lists' own filters elsewhere),
-so a count always equals the rows of the list it opens (tests/test_dashboard.py). Counts are not
-scoped per user: every reader role sees the same laboratory, like the lists; the services decide
-who may act. No queue loops over lots in Python. A lot can sit in two queues; a stage total is
-the sum of its queues.
+Each queue aggregates its count and oldest date over the queryset used by its linked list.
+All results reviewed evaluates candidate lots and checks their standing supplier evidence in
+Python before aggregation. The default source reads that evidence in batches. QC flow counts
+are lab-wide for every reader role. The services decide who may act. A lot can sit in two
+queues. A stage total is the sum of its queues.
 """
 
 from dataclasses import dataclass
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Exists, Min, OuterRef, Q, Subquery
+from django.db.models import Count, Exists, Min, OuterRef, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from core.services import require_role
+
+from . import role_dashboards
 from .models import Lot, LotReceipt, Sample, SupplierCertificate, SupplierResultAcceptance
-
-
-@dataclass
-class Queue:
-    label: str
-    count: int
-    oldest: object  # a date or datetime, or None
-    tone: str  # status tone shown when count > 0
-    status: str  # the status label of what is queued ("" for none)
-    url: str  # the list (or filtered list) that shows the queue, or ""
+from .role_dashboards import Queue
 
 
 @dataclass
@@ -51,7 +45,7 @@ def queue(label, queryset, oldest_field, *, tone, status="", url=""):
 
 
 # The lot queues, by the key the material lot list filters on (?queue=<key>): the dashboard
-# counts lot_queues()[key] and links to the list filtered by the same queryset.
+# counts lot_queue(key) and links to the list filtered by the same queryset.
 LOT_QUEUES = {
     "not-assigned": "Requirements not assigned",
     "applicability-hold": "Applicability hold",
@@ -65,68 +59,122 @@ LOT_QUEUES = {
 }
 
 
-def lot_queues():
-    """{key: Lot queryset} for LOT_QUEUES (lazy; nothing is queried until used)."""
-    from analytical.models import AnalyticalTest, Investigation
-    from reporting.models import Report
-    from sampling.models import LotAssignment, SamplingRecord
+def _quarantine(lots=None):
+    from sampling.services import requirement_status
 
-    from . import dates
+    lots = Lot.objects.all() if lots is None else lots
+    return lots.filter(state="quarantine").annotate(requirement_status=requirement_status())
 
-    latest = LotAssignment.objects.filter(lot=OuterRef("pk")).order_by("-assigned_at", "-id")
-    quarantine = Lot.objects.filter(state="quarantine").annotate(
-        requirement_status=Subquery(latest.values("status")[:1])
-    )
-    lot_tests = AnalyticalTest.objects.filter(lot=OuterRef("pk"))
+
+def _not_assigned():
+    return _quarantine().filter(requirement_status__isnull=True)
+
+
+def _applicability_hold():
+    return _quarantine().filter(requirement_status="hold")
+
+
+def _no_supplier_certificate():
     supplied = LotReceipt.objects.filter(
         lot=OuterRef("pk"), corrected_by__isnull=True, source="supplier"
     )
     certificate = SupplierCertificate.objects.filter(
         lot=OuterRef("pk"), corrected_by__isnull=True, withdrawal__isnull=True
     )
-    return {
-        "not-assigned": quarantine.filter(requirement_status__isnull=True),
-        "applicability-hold": quarantine.filter(requirement_status="hold"),
-        "no-supplier-certificate": quarantine.filter(Exists(supplied), ~Exists(certificate)),
-        "awaiting-sampling": quarantine.filter(requirement_status="ready").filter(
-            ~Exists(Sample.objects.filter(lot=OuterRef("pk"))),
-            ~Exists(SamplingRecord.objects.filter(lot=OuterRef("pk"))),
-        ),
-        # A sample whose receipt awaits assessment or was rejected takes no tests yet or ever.
-        "untested-samples": quarantine.filter(
-            Exists(
-                Sample.objects.filter(lot=OuterRef("pk"))
-                .filter(~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk"))))
-                .exclude(receipt__status__in=("pending", "rejected"))
+    return _quarantine().filter(Exists(supplied), ~Exists(certificate))
+
+
+def _awaiting_sampling():
+    from sampling.models import SamplingRecord
+
+    return _quarantine().filter(
+        ~Exists(Sample.objects.filter(lot=OuterRef("pk"))),
+        ~Exists(SamplingRecord.objects.filter(lot=OuterRef("pk"))),
+        requirement_status="ready",
+    )
+
+
+def _untested_samples():
+    from analytical.models import AnalyticalTest
+
+    # A sample whose receipt awaits assessment or was rejected takes no tests yet or ever.
+    return _quarantine().filter(
+        Exists(
+            Sample.objects.filter(lot=OuterRef("pk"))
+            .filter(~Exists(AnalyticalTest.objects.filter(sample=OuterRef("pk"))))
+            .exclude(receipt__status__in=("pending", "rejected"))
+        )
+    )
+
+
+def _supplier_results():
+    return _quarantine().filter(
+        Exists(SupplierResultAcceptance.objects.filter(lot=OuterRef("pk"), state="proposed"))
+    )
+
+
+def lots_with_results_reviewed(lots=None):
+    from analytical.gates import nothing_left_to_answer
+
+    # The release gate's own reading of the lot's tests and supplier results: every result
+    # reviewed or answered by a supplier's result the gate counts, nothing in progress or
+    # awaiting a reviewer, no open investigation (analytical.gates.nothing_left_to_answer).
+    return nothing_left_to_answer(_quarantine(lots).filter(requirement_status="ready"))
+
+
+def _investigation():
+    from analytical.models import Investigation
+
+    return _quarantine().filter(
+        Exists(
+            Investigation.objects.filter(lot=OuterRef("pk")).filter(
+                ~Q(phase="closed") | Q(outcome="confirmed")
             )
-        ),
-        "supplier-results": quarantine.filter(
-            Exists(SupplierResultAcceptance.objects.filter(lot=OuterRef("pk"), state="proposed"))
-        ),
-        "results-reviewed": quarantine.filter(requirement_status="ready").filter(
-            Exists(lot_tests.filter(state="reviewed")),
-            ~Exists(lot_tests.filter(state__in=("open", "submitted"))),
-            ~Exists(Investigation.objects.filter(lot=OuterRef("pk")).exclude(phase="closed")),
-        ),
-        "investigation": quarantine.filter(
-            Exists(
-                Investigation.objects.filter(lot=OuterRef("pk")).filter(
-                    ~Q(phase="closed") | Q(outcome="confirmed")
-                )
-            )
-        ),
-        # Lots that can take a certificate: not expired, not due for retest, still in use.
-        "certificate": dates.usable(
-            dates.annotate_in_force(Lot.objects.filter(state="released")), dates.today()
-        ).filter(~Exists(Report.objects.filter(lot=OuterRef("pk"), state="issued"))),
-    }
+        )
+    )
+
+
+def _certificate():
+    from reporting.models import Report
+
+    from . import dates
+
+    # Lots that can take a certificate: not expired, not due for retest, still in use.
+    return dates.usable(
+        dates.annotate_in_force(Lot.objects.filter(state="released")), dates.today()
+    ).filter(~Exists(Report.objects.filter(lot=OuterRef("pk"), state="issued")))
+
+
+_BUILDERS = {
+    "not-assigned": _not_assigned,
+    "applicability-hold": _applicability_hold,
+    "no-supplier-certificate": _no_supplier_certificate,
+    "awaiting-sampling": _awaiting_sampling,
+    "untested-samples": _untested_samples,
+    "supplier-results": _supplier_results,
+    "results-reviewed": lots_with_results_reviewed,
+    "investigation": _investigation,
+    "certificate": _certificate,
+}
+
+
+def lot_queue(key):
+    """The Lot queryset of one of LOT_QUEUES (lazy, except that "results-reviewed" reads which
+    lots rely on a supplier's result when built). Each reads only the modules it needs:
+    the certificate queue reporting, the tests and investigation queues testing, and so on."""
+    return _BUILDERS[key]()
+
+
+def lot_queues():
+    """{key: Lot queryset} for every one of LOT_QUEUES (as lazy as ``lot_queue``)."""
+    return {key: lot_queue(key) for key in LOT_QUEUES}
 
 
 def lanes():
     from analytical.models import AnalyticalTest, Investigation
     from analytical.views import TEST_FILTERS
-    from reporting.models import RecipientNotification, Report
-    from sampling.models import SampleReceipt
+    from reporting.models import AWAITING_NOTIFICATION, Report, with_waiting
+    from sampling.sample_views import receipts_to_assess
     from sampling.views import deviation_to_assess
 
     lots = lot_queues()
@@ -171,11 +219,11 @@ def lanes():
                     url=reverse("sampling:lots") + "?status=deviation",
                 ),
                 # The sample list's own "Awaiting quality assessment" filter: receipts whose
-                # checks found a deviation, of lots still in quarantine.
+                # checks found a deviation, of samples not disposed of, of lots in quarantine.
                 queue(
                     "Sample receipts to assess",
-                    SampleReceipt.objects.filter(status="pending", sample__lot__state="quarantine"),
-                    "recorded_at",
+                    receipts_to_assess(),
+                    "waiting_since",
                     tone="warning",
                     status="Awaiting quality assessment",
                     url=reverse("sampling:sample_list") + "?status=pending",
@@ -237,10 +285,8 @@ def lanes():
                 lot_queue("certificate", tone="neutral", status="Not issued"),
                 # The certificate list's own "Awaiting notification" filter, over the same base.
                 queue(
-                    "Withdrawn, recipients not notified",
-                    Report.objects.filter(state="withdrawn").filter(
-                        ~Exists(RecipientNotification.objects.filter(report=OuterRef("pk")))
-                    ),
+                    "Withdrawn, recipients waiting for a notice",
+                    with_waiting(Report.objects.all()).filter(AWAITING_NOTIFICATION),
                     "withdrawn_at",
                     tone="warning",
                     status="Awaiting notification",
@@ -354,19 +400,36 @@ def gates():
     ]
 
 
-@login_required
-@require_GET
-def dashboard(request):
-    """The home page: the QC flow's queues, recently received lots, stability and lab gates."""
+def has_reader_role(user):
     from accounts.services import ROLES
 
+    return user.groups.filter(name__in=ROLES).exists()
+
+
+@login_required
+@require_GET
+def home(request):
+    """The home page: the tab chosen (``?tab=``, from the tabs) or last chosen while it is still
+    offered, else the first role dashboard the person holds, else QC flow. An account with no
+    role goes to Account access."""
+    if not has_reader_role(request.user):
+        return redirect("accounts:access")
+    chosen = role_dashboards.choose(request, request.GET.get("tab", ""))
+    return redirect(chosen or role_dashboards.home_url(request))
+
+
+@login_required
+@require_GET
+def flow(request):
+    """QC flow: the QC flow's queues, recently received lots, stability and lab gates."""
     from . import route
     from .views import access
 
-    if not request.user.groups.filter(name__in=ROLES).exists():
+    if not has_reader_role(request.user):
         return redirect("accounts:access")
     access(request.user)
-    flow = lanes()
+    held = role_dashboards.held_roles(request.user)
+    lanes_found = lanes()
     recent = list(
         route.annotate_route(Lot.objects.select_related("rules").order_by("-created_at", "-pk"))[:8]
     )
@@ -378,11 +441,111 @@ def dashboard(request):
         request,
         "quality/dashboard.html",
         {
-            "page_title": "Dashboard",
-            "lanes": flow,
-            "total": sum(lane.total for lane in flow),
+            "page_title": "QC flow",
+            "tabs": role_dashboards.tabs(request.user, role_dashboards.FLOW, held),
+            "lanes": lanes_found,
+            "total": sum(lane.total for lane in lanes_found),
             "recent": recent,
             "gates": gates(),
-            "can_receive": request.user.groups.filter(name="analyst").exists(),
+            "can_receive": "analyst" in held,
+        },
+    )
+
+
+@login_required
+@require_GET
+def analyst(request):
+    """The analyst's dashboard, served only to a holder of the analyst role."""
+    from .analyst_dashboard import SECTIONS
+
+    require_role(request.user, "analyst")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Analyst dashboard",
+            "tabs": role_dashboards.tabs(request.user, "analyst", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": True,
+        },
+    )
+
+
+@login_required
+@require_GET
+def reviewer(request):
+    """The reviewer's dashboard, served only to a holder of the reviewer role."""
+    from .reviewer_dashboard import SECTIONS
+
+    require_role(request.user, "reviewer")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Reviewer dashboard",
+            "tabs": role_dashboards.tabs(request.user, "reviewer", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
+        },
+    )
+
+
+@login_required
+@require_GET
+def quality(request):
+    """The quality dashboard, served only to a holder of the quality role."""
+    from .quality_dashboard import SECTIONS
+
+    require_role(request.user, "quality")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Quality dashboard",
+            "tabs": role_dashboards.tabs(request.user, "quality", held),
+            "sections": role_dashboards.calculate(SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
+        },
+    )
+
+
+@login_required
+@require_GET
+def auditor(request):
+    """The auditor's read-only oversight dashboard."""
+    from .oversight_dashboard import AUDITOR_SECTIONS
+
+    require_role(request.user, "auditor")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Auditor dashboard",
+            "tabs": role_dashboards.tabs(request.user, "auditor", held),
+            "sections": role_dashboards.calculate(AUDITOR_SECTIONS, request.user, held),
+        },
+    )
+
+
+@login_required
+@require_GET
+def administrator(request):
+    """The administrator's read-only oversight dashboard."""
+    from .oversight_dashboard import ADMIN_SECTIONS
+
+    require_role(request.user, "admin")
+    held = role_dashboards.held_roles(request.user)
+    return render(
+        request,
+        "quality/role_dashboard.html",
+        {
+            "page_title": "Administrator dashboard",
+            "tabs": role_dashboards.tabs(request.user, "admin", held),
+            "sections": role_dashboards.calculate(ADMIN_SECTIONS, request.user, held),
+            "can_receive": "analyst" in held,
         },
     )

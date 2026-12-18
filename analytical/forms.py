@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.utils import timezone
 from django.utils.html import escape
 
@@ -42,10 +43,12 @@ class RevisionReasonForm(ReasonForm):
 class EscalateForm(RevisionReasonForm):
     """The escalation offers the nonconformance raised with it while none is recorded."""
 
-    def __init__(self, *args, offer_nonconformance=False, **kwargs):
+    def __init__(self, *args, offer_nonconformance=False, offer_lab_ops=False, **kwargs):
         super().__init__(*args, **kwargs)
         if offer_nonconformance:
             nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+            if offer_lab_ops:
+                nonconformance_fields.offer_handoff(self)
 
     def clean(self):
         return nonconformance_fields.clean_offered(self, super().clean())
@@ -143,16 +146,20 @@ class ReadingForm(BenchForm):
     Numeric and count: a value with an optional "reported as less than" choice. Qualitative: one
     outcome from the requirement's controlled pair plus what was observed. Calculated (the
     method has a calculation): one value per approved input; the server calculates the result.
-    ``cleaned_data`` holds exactly the service's arguments (value, qualifier, outcome,
-    observed_text, inputs, equipment_ids, reagent_ids).
+    ``cleaned_data`` holds exactly the service's arguments. For large-unit Test B the entry
+    form also carries the revision at which the next unit and its recording group were shown.
     """
 
     raw_reference = _raw_reference()
 
-    def __init__(self, *args, spec, choices, **kwargs):
+    def __init__(self, *args, spec, choices, expected_revision=None, **kwargs):
         super().__init__(*args, choices=choices, method=spec.method, **kwargs)
         self.spec = spec
         fields = {}
+        if expected_revision is not None:
+            fields["expected_revision"] = forms.IntegerField(
+                widget=forms.HiddenInput, initial=expected_revision
+            )
         calculation = spec.calculation
         if calculation is not None:
             for item in calculation.inputs:
@@ -255,7 +262,8 @@ class ContractResultForm(forms.Form):
     every replicate, shaped by the frozen requirement.
 
     ``cleaned_data`` holds exactly the service's arguments (expected_revision, laboratory_id,
-    report_number, report_date, raw_reference, readings and, for a correction, reason).
+    report_number, report_date, raw_reference, readings, the reported assay and its expected
+    test for mass variation and, for a correction, reason).
     """
 
     laboratory_id = forms.TypedChoiceField(
@@ -282,6 +290,22 @@ class ContractResultForm(forms.Form):
     )
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
 
+    @classmethod
+    def size_refusal(cls, spec):
+        # Two controls per unit. Leave room for CSRF and a correction reason so
+        # that any report that can be recorded can also be corrected.
+        maximum = settings.DATA_UPLOAD_MAX_NUMBER_FIELDS
+        if (
+            spec.unit_plan
+            and maximum is not None
+            and 2 * spec.replicates + len(cls.base_fields) + 2 > maximum
+        ):
+            return (
+                "This plan has too many units for a single contract laboratory report form. "
+                "Record in-house work one sample unit at a time."
+            )
+        return ""
+
     def __init__(self, *args, spec, laboratories, correcting=False, recorded=0, **kwargs):
         super().__init__(*args, **kwargs)
         self.spec = spec
@@ -296,6 +320,8 @@ class ContractResultForm(forms.Form):
         for number in range(1, spec.replicates + 1):
 
             def label(text, number=number):
+                if spec.unit_plan:
+                    return f"Unit {number} {text[0].lower()}{text[1:]}"
                 if spec.replicates == 1:
                     return text
                 return f"Replicate {number} {text[0].lower()}{text[1:]}"
@@ -350,6 +376,15 @@ class ContractResultForm(forms.Form):
         self.units = len(stages.stages) if plan else stages.total
         first = 1 if plan else stages.totals[0]
         fields = {}
+        if spec.is_mass_variation:
+            fields["expected_assay_id"] = forms.IntegerField(widget=forms.HiddenInput)
+            fields["reported_assay"] = forms.DecimalField(
+                label="Assay result A on the report",
+                help_text="Check that the report used the reviewed assay shown above. "
+                "Enter A exactly as reported, without rounding or converting units.",
+                widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                **VALUE,
+            )
         for number in range(1, self.units + 1):
             required = number <= max(first, recorded)
             if spec.is_qualitative:
@@ -381,13 +416,13 @@ class ContractResultForm(forms.Form):
                 )
             else:
                 fields[f"value_{number}"] = forms.DecimalField(
-                    label=f"Unit {number}",
+                    label=f"Mass of unit {number}" if spec.is_mass_variation else f"Unit {number}",
                     required=required,
                     help_text="As the report states it; at most 8 decimal places. Do not convert "
                     "a result stated in another unit."
                     if number == 1
                     else "",
-                    widget=forms.NumberInput(attrs={"unit": spec.unit}),
+                    widget=forms.NumberInput(attrs={"unit": spec.reading_unit}),
                     **VALUE,
                 )
         hidden = self.fields.pop("expected_revision")
@@ -409,15 +444,10 @@ class ContractResultForm(forms.Form):
         if not self.spec.is_staged:
             return None
         stages = self.spec.stages
-        groups = [
-            (
-                "Report",
-                [
-                    self[name]
-                    for name in ("laboratory_id", "report_number", "report_date", "raw_reference")
-                ],
-            )
-        ]
+        report = ["laboratory_id", "report_number", "report_date", "raw_reference"]
+        if self.spec.is_mass_variation:
+            report.append("reported_assay")
+        groups = [("Report", [self[name] for name in report])]
         if stages.by_count:
             for number, stage in enumerate(stages.stages, start=1):
                 legend = f"Sample {number}: {stage.sample} units"
@@ -508,7 +538,7 @@ class ContractResultForm(forms.Form):
         return "laboratory_id"
 
     @staticmethod
-    def initial_from(test, observations):
+    def initial_from(test, observations, *, assay=None):
         """Initial values for correcting a recorded contract laboratory result."""
         source = observations[0].contract
         initial = {
@@ -517,6 +547,9 @@ class ContractResultForm(forms.Form):
             "report_date": source["report"].get("date", ""),
             "raw_reference": observations[0].raw_reference,
         }
+        # A replacement assay needs a fresh check of the report, even at the same value.
+        if assay and source.get("assay", {}).get("result") == assay:
+            initial["reported_assay"] = source["assay"]["reported"]
         for observation in observations:
             number = observation.replicate
             if test.spec.is_qualitative:
@@ -810,8 +843,8 @@ class SampleUseForm(GroupedForm):
         )
         if usable and usable[0].key == "material":  # a test of a pull or a reassessment
             self.fields["source"].help_text = (
-                "What the test belongs to: the material pulled or the sample taken for the "
-                "reassessment."
+                "Use the material pulled or the sample recorded for the reassessment "
+                "or additional testing."
             )
 
     def clean_quantity(self):

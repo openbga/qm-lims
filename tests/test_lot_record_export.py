@@ -39,7 +39,7 @@ from tests.test_integrated_journey import (  # noqa: F401 - the fixture is used 
 )
 from tests.test_stability_testing import assayed, pull_of, shelf_life_of, study_of
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 RAW = b"synthetic balance printout\r\nweight 1.00012 g\r\n"
 PURPOSE = "Synthetic inspection request INS-SYN-001"
 
@@ -54,7 +54,7 @@ def person(django_user_model, name, *roles):
 
 
 @pytest.fixture
-def released(integrated, django_user_model):  # noqa: F811
+def released(integrated, django_user_model, approved_issuer):  # noqa: F811
     """The integrated journey to an issued certificate, with a raw-data file and a review of
     part of the lot's audit trail. A second lot exists that must never appear in the export."""
     data, people = integrated, integrated["people"]
@@ -555,6 +555,131 @@ def test_stability_tests_and_their_investigation_are_part_of_the_record(released
     assert ("analytical.analyticaltest", str(failing.pk)) in events
     assert ("analytical.investigation", str(investigation.pk)) in events
     assert all(c["outcome"] == "intact" for c in record["checks"])
+
+
+def test_the_stability_reports_of_the_lot_s_studies_are_part_of_the_record(released):
+    from stability import services as stability_services
+
+    people, lot = released["people"], released["lot"]
+    study = study_of(released, lot, shelf_life_of(released))
+    report = stability_services.write_report(
+        actor=people["author"],
+        kind="interim",
+        study=study,
+        conclusion="Synthetic: within criteria so far.",
+        reason="Synthetic interim report",
+    )
+    stability_services.sign_report(
+        actor=people["approver"],
+        pin=PIN,
+        report=report,
+        expected_revision=report.revision,
+        reason="Checked against the record",
+    )
+    _, _, members = unpack(export(released))
+    record = json.loads(members["record.json"])
+    (found,) = section(record, "stability_reports")["records"]
+    assert found["id"] == report.pk and found["fields"]["state"] == "signed"
+    (link,) = section(record, "stability_report_studies")["records"]
+    assert link["fields"]["study"] == study.pk
+    events = {(e["fields"]["object_type"], e["fields"]["object_id"]) for e in record["audit_trail"]}
+    assert ("stability.stabilityreport", str(report.pk)) in events
+    assert all(c["outcome"] == "intact" for c in record["checks"])
+
+
+@pytest.mark.parametrize("delivered", ["before signing", "after signing"])
+def test_a_lab_ops_nonconformance_request_is_part_of_the_record(
+    released, settings, monkeypatch, delivered
+):
+    """A nonconformance opened through Lab Ops has no reference entered by hand: the record
+    holds the request (waiting, then with the number returned) beside what the signed conclusion
+    kept, whether the number came back before or after the signature."""
+    from datetime import datetime
+
+    from nonconformances import handoff
+    from reporting.tests.test_certificate_pdf import pdf_text
+    from tests.lab_ops import SYSTEM, connect
+
+    lab = connect(settings, monkeypatch)
+    people, lot = released["people"], released["lot"]
+    study = study_of(released, lot, shelf_life_of(released))
+    _, investigation = assayed(released, pull_of(released, study, 1), "90.10")
+    item = handoff.request_from_record(
+        actor=people["reviewer"],
+        subject=investigation,
+        expected_revision=investigation.revision,
+        severity="major",
+    )
+
+    def exported():
+        _, _, members = unpack(export(released))
+        record = json.loads(members["record.json"])
+        (request,) = section(record, "lab_ops_requests")["records"]
+        (found,) = section(record, "investigations")["records"]
+        assert request["id"] == item.pk and found["id"] == investigation.pk
+        return record, request["fields"], found["fields"], members
+
+    def sign():
+        analytical.add_entry(
+            actor=people["analyst"],
+            investigation=investigation,
+            kind="assessment",
+            text="Synthetic: no laboratory error found",
+        )
+        investigation.refresh_from_db()
+        return analytical.conclude(
+            actor=people["approver"],
+            pin=PIN,
+            investigation=investigation,
+            expected_revision=investigation.revision,
+            outcome="confirmed",
+            assignable_cause="",
+            reason="Synthetic independent conclusion",
+        )
+
+    # Waiting, on an open investigation.
+    record, request, found, _ = exported()
+    assert (request["investigation"], request["assessment"]) == (investigation.pk, None)
+    assert request["requested_by"] == people["reviewer"].pk and request["body"] == item.body
+    assert request["key"] == str(item.key) and request["step"] == "record"
+    assert (request["number"], request["link"], request["delivered_at"]) == ("", "", None)
+    assert request["next_attempt_at"] and request["attempts"] == 0
+    assert found["nonconformance"] == {} and section(record, "nonconformances") is None
+
+    if delivered == "before signing":
+        assert handoff.deliver_waiting() == 1
+        sign()
+    else:
+        sign()
+        assert handoff.deliver_waiting() == 1
+    record, request, found, members = exported()
+    number = "NC-000125"
+    assert (request["number"], request["link"]) == (number, lab.link(number))
+    assert request["attempts"] == 1 and request["next_attempt_at"] is None
+    kept = found["nonconformance"]
+    assert kept["request"] == item.pk  # the conclusion names a request the package holds
+    at = {
+        "delivered": datetime.fromisoformat(request["delivered_at"]),
+        "closed": datetime.fromisoformat(found["closed_at"]),
+    }
+    if delivered == "before signing":
+        assert (kept["kind"], kept["system"], kept["number"]) == ("reference", SYSTEM, number)
+        assert at["delivered"] < at["closed"]
+    else:
+        assert kept["kind"] == "lab_ops_request" and "number" not in kept
+        assert at["delivered"] > at["closed"]
+    actions = [e["fields"]["action"] for e in record["audit_trail"]]
+    assert actions.count("nonconformance.lab_ops_requested") == 1
+    assert actions.count("nonconformance.lab_ops_delivery") == 1
+    assert handoff.ACCOUNT in {person["username"] for person in record["people"]}
+    described = record["types"]["nonconformances.labopsrequest"]
+    assert described["title"] == "Lab Ops nonconformance request"
+    assert all(c["outcome"] == "intact" for c in record["checks"])
+    printed = " ".join(pdf_text(members["record.pdf"]).split())
+    assert "LAB OPS NONCONFORMANCE REQUESTS" in printed.upper()
+    assert f"Lab Ops request {item.pk} · {number}" in printed
+    assert settings.LAB_OPS_TOKEN not in printed
+    assert settings.LAB_OPS_TOKEN not in members["record.json"].decode()
 
 
 # Page ---------------------------------------------------------------------------------------

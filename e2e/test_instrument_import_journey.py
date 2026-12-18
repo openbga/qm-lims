@@ -4,7 +4,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import expect_form, submit_for_review
+from helpers import expect_form, home_url, submit_for_review
 from playwright.sync_api import expect, sync_playwright
 
 from analytical.models import Observation, RawDataFile
@@ -39,7 +39,7 @@ def test_export_is_attached_checked_recorded_and_reviewed_through_the_pages(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
         try:
             login(people["analyst"])

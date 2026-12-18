@@ -12,7 +12,7 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from helpers import db_call, expect_form, field, pick
+from helpers import db_call, expect_form, field, home_url, pick
 from playwright.sync_api import expect, sync_playwright
 
 from analytical import plates
@@ -51,7 +51,7 @@ def test_plates_go_in_are_read_and_give_the_count(live_server, world, artifacts,
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
             return page
 
         try:
@@ -172,7 +172,7 @@ def test_a_food_method_counts_by_the_weighted_mean(live_server, food_world, arti
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
             return page
 
         try:
@@ -242,7 +242,7 @@ def test_tubes_go_in_and_give_the_most_probable_number(
             page.get_by_label(re.compile(r"^Username\b")).fill(person.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
             return page
 
         try:

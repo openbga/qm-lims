@@ -230,6 +230,63 @@ def test_stability_results_of_the_material_reviewed_in_the_period(people):
     assert rows(later, "stability") == []
 
 
+def test_signed_stability_reports_of_the_material_are_listed(people):
+    from laboratory.tests.helpers import PIN as STAFF_PIN
+    from stability import services as stability
+    from trending.tests.studies import history
+
+    studies, config = history(people)
+    report = stability.write_report(
+        actor=people["quality"],
+        kind="interim",
+        study=studies[0],
+        conclusion="Synthetic: within criteria so far.",
+        reason="Synthetic interim report",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    assert rows(data, "stability_reports") == []  # awaiting signature
+    stability.sign_report(
+        actor=people["quality2"],
+        pin=STAFF_PIN,
+        report=report,
+        expected_revision=report.revision,
+        reason="Checked against the record",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    (row,) = rows(data, "stability_reports")
+    assert row["report"] == report.identifier and row["studies"] == studies[0].identifier
+    assert row["conclusion"] == "Synthetic: within criteria so far."
+
+
+def test_a_summary_written_on_a_version_without_the_material_is_listed(people):
+    # The version in force names no material; the studies the summary holds do.
+    from laboratory.tests.helpers import PIN as STAFF_PIN
+    from stability import services as stability
+    from stability.tests.helpers import approved_protocol
+    from trending.tests.studies import history
+
+    studies, config = history(people)
+    current = approved_protocol(people, code=studies[0].protocol.code)
+    assert current.specification is None and current.material is None
+    summary = stability.write_report(
+        actor=people["quality"],
+        kind="summary",
+        protocol=current,
+        conclusion="Synthetic: every study within criteria.",
+        reason="Synthetic summary",
+    )
+    assert summary.protocol == current
+    stability.sign_report(
+        actor=people["quality2"],
+        pin=STAFF_PIN,
+        report=summary,
+        expected_revision=summary.revision,
+        reason="Checked against the record",
+    )
+    data = review.summarize(people["auditor"], config["material"], *period())
+    assert [row["report"] for row in rows(data, "stability_reports")] == [summary.identifier]
+
+
 def test_a_rejected_lot_shows_its_grounds_and_reason(trend):
     from quality import rejection
 
@@ -537,3 +594,132 @@ def test_investigations_and_impact_assessments_list_their_nonconformance(trend):
     (row,) = rows(data, "impact")
     assert row["nonconformance"] == "Synthetic QMS · NC-SYN-0201"
     assert "nonconformance" in data.table("impact").csv().splitlines()[0].lower()
+
+
+def test_investigations_and_impact_assessments_list_their_lab_ops_nonconformance(
+    trend, settings, monkeypatch
+):
+    """A nonconformance requested in Lab Ops has no reference entered by hand: the review reads
+    the request, and what the signed conclusion kept of it."""
+    from analytical import services as analytical
+    from impact import services as impact
+    from nonconformances import handoff
+    from tests.lab_ops import SYSTEM, connect
+
+    lab = connect(settings, monkeypatch)
+    people = trend["people"]
+    failing = reviewed_lot(trend, "50.0")  # out of specification: an investigation opens
+    investigation = failing.triggered_investigation
+
+    def listed(key):
+        (row,) = rows(read(trend), key)
+        return row["nonconformance"], row["nonconformance_link"], row["no_nonconformance"]
+
+    assert listed("investigations") == ("", "", "")
+    handoff.request_from_record(
+        actor=people["reviewer"],
+        subject=investigation,
+        expected_revision=investigation.revision,
+        severity="major",
+    )
+    assert listed("investigations") == (f"{SYSTEM} · waiting for delivery", "", "")
+
+    # Delivered while the investigation is open, then kept by its signed conclusion.
+    assert handoff.deliver_waiting() == 1
+    delivered = (f"{SYSTEM} · NC-000125", lab.link("NC-000125"), "")
+    assert listed("investigations") == delivered
+    analytical.add_entry(
+        actor=people["analyst"],
+        investigation=investigation,
+        kind="assessment",
+        text="Synthetic: no laboratory error found",
+    )
+    investigation.refresh_from_db()
+    closed = analytical.conclude(
+        actor=people["approver"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        outcome="confirmed",
+        assignable_cause="",
+        reason="Synthetic independent conclusion",
+    )
+    assert closed.nonconformance["kind"] == "reference"
+    assert listed("investigations") == delivered
+
+    # An assessment concluded while its request waits: the number arrives after the signature.
+    assessment = impact.start(
+        actor=people["author"],
+        cause="other",
+        title="Synthetic mislabelled diluent",
+        description="Synthetic: found at the weekly check.",
+        found_on=timezone.localdate(),
+        period_from=timezone.localdate(),
+        period_until=timezone.localdate(),
+        lab_ops_severity="minor",
+    )
+    impact.add_record(
+        actor=people["author"],
+        assessment=assessment,
+        expected_revision=assessment.revision,
+        kind="lot",
+        identifier=failing.lot.number,
+        reason="Synthetic: the diluent was used for this lot",
+    )
+    assert listed("impact") == (f"{SYSTEM} · waiting for delivery", "", "")
+    item = assessment.items.get()
+    impact.decide(
+        actor=people["author"],
+        item=item,
+        expected_revision=item.revision,
+        decision="affected",
+        rationale="Synthetic: the diluent was out of date",
+        follow_up="Synthetic: retest under the nonconformance",
+    )
+    assessment.refresh_from_db()
+    concluded = impact.conclude(
+        actor=people["approver"],
+        pin=PIN,
+        assessment=assessment,
+        expected_revision=assessment.revision,
+        reason="Synthetic independent conclusion",
+    )
+    assert concluded.evidence["nonconformance"]["kind"] == "lab_ops_request"
+    assert listed("impact") == (
+        f"{SYSTEM} · waiting for delivery · kept by the signed conclusion",
+        "",
+        "",
+    )
+    assert handoff.deliver_waiting() == 1
+    assert listed("impact") == (
+        f"{SYSTEM} · NC-000126 · delivered after the signed conclusion",
+        lab.link("NC-000126"),
+        "",
+    )
+    assert listed("investigations") == delivered
+
+
+@pytest.mark.parametrize(
+    ("state", "kept", "text"),
+    [
+        ("stopped", {}, "delivery stopped"),
+        (
+            "stopped",
+            {"kind": "lab_ops_request"},
+            "delivery stopped · kept by the signed conclusion",
+        ),
+        ("cancelled", {}, "request cancelled"),
+        ("cancelled", {"kind": "not_needed", "reason": "Synthetic"}, None),
+    ],
+)
+def test_a_lab_ops_request_that_stopped_or_was_cancelled_is_stated_as_such(state, kept, text):
+    from nonconformances.models import LabOpsRequest
+    from nonconformances.services import stated
+
+    item = LabOpsRequest(
+        next_attempt_at=None, cancelled_at=timezone.now() if state == "cancelled" else None
+    )
+    assert item.state == state
+    expected = {"text": f"OpenBGA Lab Ops · {text}" if text else "", "link": ""}
+    assert stated(None, item, kept) == expected
+    assert stated(None, None, kept) == {"text": "", "link": ""}

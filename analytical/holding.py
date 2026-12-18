@@ -19,13 +19,13 @@ shows the deadline, and the reminders list the tests whose holding time ends soo
 """
 
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Min
+from django.db.models import Exists, Min, OuterRef
 from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.module_loading import import_string
@@ -179,10 +179,13 @@ def _held_from(test_ids):
         "pull__sample__collected_at",
         "pull__pulled_on",
         "reassessment__sampled_on",
+        "cleaning_sample__taken_at",
     )
     found = {}
-    for pk, lot_id, collected, pull_id, pull_collected, pulled_on, sampled_on in rows:
-        if lot_id is not None and collected is not None:
+    for pk, lot_id, collected, pull_id, pull_collected, pulled_on, sampled_on, swabbed in rows:
+        if swabbed is not None:
+            found[pk] = (swabbed, False, "sampled")
+        elif lot_id is not None and collected is not None:
             found[pk] = (collected, False, "sampled")
         elif pull_id is not None and pull_collected is not None:
             found[pk] = (pull_collected, False, "pulled")
@@ -256,6 +259,62 @@ def for_tests(tests):
             contract=pk in reported,
         )
     return result
+
+
+# The window of "ends soon": the work list's Holding time filter and the analyst's dashboard.
+ENDS_SOON = timedelta(hours=24)
+
+
+def awaiting_start(until=None):
+    """[(test, Holding)] of the open tests whose lot, pull or reassessment is still in progress,
+    whose method version states a sample holding time and on which testing has not started,
+    soonest deadline first. With ``until`` (a moment), only those whose holding time ends by
+    then or has ended. A test whose requirement a supplier's result stands in for takes no work
+    and is left out. The number of queries does not grow with the number of tests."""
+    from .services import IN_PROGRESS_SUBJECT  # services imports this module
+    from .views import mark_supplier_results
+
+    found_source = source()
+    if found_source is None:
+        return []
+    candidates = (
+        AnalyticalTest.objects.filter(IN_PROGRESS_SUBJECT, state=AnalyticalTest.State.OPEN)
+        .exclude(Exists(StartOfTesting.objects.filter(test=OuterRef("pk"))))
+        .exclude(Exists(Observation.objects.filter(test=OuterRef("pk"))))
+        .exclude(Exists(PlateSet.objects.filter(test=OuterRef("pk"))))
+    )
+    # Only the tests whose method version states a holding time are loaded in full.
+    versions = {
+        pk: (code, revision)
+        for pk, code, revision in candidates.values_list(
+            "pk", "requirement__method__code", "requirement__method__revision"
+        )
+    }
+    held = found_source.holding_times(set(versions.values()))
+    wanted = [pk for pk, version in versions.items() if version in held]
+    if not wanted:
+        return []
+    tests = mark_supplier_results(
+        AnalyticalTest.objects.filter(pk__in=wanted)
+        .select_related(
+            "lot",
+            "sample",
+            "pull__study__lot",
+            "pull__timepoint__condition",
+            "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
+        )
+        .order_by("pk")
+    )
+    found = for_tests(tests)
+    pending = [
+        (test, found[test.pk])
+        for test in tests
+        if test.pk in found and not test.supplier_result and not found[test.pk].started
+    ]
+    if until is not None:
+        pending = [(test, holding) for test, holding in pending if holding.start_by <= until]
+    return sorted(pending, key=lambda pair: (pair[1].start_by, pair[0].pk))
 
 
 def of(test):
@@ -373,12 +432,12 @@ def record_start(*, actor, test, expected_revision):
 def accept_late_start(*, actor, pin, test, expected_revision, reason):
     """Quality signs the acceptance of a test started after its sample's holding time, so that
     its result can be reviewed. The signer recorded none of the test's data."""
-    from .services import _lock_subjects  # services imports this module
+    from .services import _lock_evidence  # services imports this module
 
     held = {}
 
     def apply(locked):
-        _lock_subjects(locked)
+        _lock_evidence(locked)
         found = of(locked)
         _raise(accept_refusal(actor, locked, found))
         held["acceptance"] = LateStartAcceptance.objects.create(

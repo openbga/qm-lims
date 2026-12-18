@@ -1,12 +1,14 @@
 from django import forms
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from core import file_imports, formulas, holding, plate_counts, stage_tests
+from core import file_imports, formulas, holding, plate_counts, sample_units, stage_tests
 from core.forms import LocalDateTimeInput, SignatureIdentityForm
 from core.lookups import RemoteSelect, user_label
 from laboratory.forms import SigningForm
 
-from . import proficiency
+from . import attribute_plans, proficiency
 from .models import (
     DecisionRule,
     ExpectedResult,
@@ -31,12 +33,13 @@ TZ = settings.TIME_ZONE
 
 
 def effective_fields():
+    zone = timezone.get_current_timezone_name()
     return {
         "effective_from": forms.DateTimeField(
-            label=f"Effective from ({TZ})", widget=LocalDateTimeInput()
+            label=f"Effective from ({zone})", widget=LocalDateTimeInput()
         ),
         "effective_until": forms.DateTimeField(
-            label=f"Effective until ({TZ})",
+            label=f"Effective until ({zone})",
             widget=LocalDateTimeInput(),
             help_text="Exclusive end. Approving a later version that overlaps ends this one "
             "earlier.",
@@ -258,8 +261,8 @@ class TestLineForm(GroupedForm):
         max_digits=20,
         decimal_places=8,
         required=False,
-        help_text="Numeric and count tests: enter at least one limit. Equal lower and upper "
-        "limits must both be inclusive.",
+        help_text="For a numeric or count test, enter at least one limit. A plan by lot size "
+        "sets its own limits. Equal lower and upper limits must both be inclusive.",
     )
     lower_inclusive = forms.BooleanField(
         label="Lower limit is inclusive (≥)",
@@ -297,7 +300,11 @@ class TestLineForm(GroupedForm):
     )
     stage_table = forms.ChoiceField(
         label="Acceptance table in stages",
-        choices=[("", "None: judged on its replicates")] + list(stage_tests.PRESETS.items()),
+        choices=[
+            ("", "None: judged on its replicates"),
+            *stage_tests.PRESETS.items(),
+            (attribute_plans.BY_LOT, "Sampling by attributes · by lot size"),
+        ],
         required=False,
         help_text="Judged by a harmonised table. Dissolution, numeric in % or % of label claim: "
         "Q as the lower limit only, a stated range as the limits, or the acid-stage limit as the "
@@ -306,9 +313,11 @@ class TestLineForm(GroupedForm):
         "replicates set to 10, at least 1 decimal. Mass variation: the same, with the unit the "
         "masses are weighed in and the assay line below. All need the decimals. Disintegration, "
         "qualitative expected to conform, the criterion stating the time and medium: 6 units, "
-        "then 12 more, replicates set to 6. Sampling by attributes, a count in the unit count: "
-        "the accept number of the last sample as the upper limit only, with the plan below; "
-        "one count for each sample, replicates set to 1.",
+        "then 12 more, replicates set to 6. Choose Test B only for an approved large-unit "
+        "method using PDG Q-02 Rev 2. Its two groups of 3 form one first stage. "
+        "Sampling by attributes, a count in the unit count: "
+        "one count per sample. For a fixed plan enter the final accept number as the upper "
+        "limit. For a plan by lot size leave both limits and the fixed sample fields blank.",
     )
     plan_counts = forms.ChoiceField(
         label="The plan counts",
@@ -317,6 +326,28 @@ class TestLineForm(GroupedForm):
         help_text="Sampling by attributes only. Nonconforming units: each unit conforms or not, "
         "so a sample holds at most as many as its units. Nonconformities: every one found, "
         "several possible in one unit.",
+    )
+    plan_procedure = forms.CharField(
+        label="Inspection procedure and version",
+        max_length=160,
+        required=False,
+        help_text="Name the approved procedure for selecting and switching plans.",
+    )
+    plan_level = forms.CharField(
+        label="Inspection level",
+        max_length=80,
+        required=False,
+        help_text="The level stated by the site for this test and defect class.",
+    )
+    plan_bands = forms.CharField(
+        label="Lot-size bands",
+        required=False,
+        max_length=32000,
+        widget=forms.Textarea(attrs={"rows": 6}),
+        help_text="One row each for normal, tightened and reduced in each band. Use spaces. "
+        "Give minimum and maximum items, severity, sample size, accept and reject numbers. "
+        "For two samples add second size and both cumulative numbers. "
+        "Example format only, 10 20 normal 5 0 1. The last reject number is one above acceptance.",
     )
     plan_sample = forms.IntegerField(
         label="Sample size",
@@ -382,6 +413,36 @@ class TestLineForm(GroupedForm):
         "be numeric, judged on its replicates and, when this test is required, required too.",
     )
     required = forms.BooleanField(label="Required for QC disposition", required=False, initial=True)
+    unit_n = forms.IntegerField(
+        label="Sample units (n)",
+        min_value=1,
+        max_value=sample_units.MAX_UNITS,
+        required=False,
+        help_text="Use one replicate. Leave ordinary limits and rounding blank.",
+    )
+    unit_c = forms.IntegerField(
+        label="Number allowed (c)",
+        min_value=0,
+        required=False,
+        help_text="Units above m through M or positive units. Zero with one limit.",
+    )
+    unit_m = forms.DecimalField(label="Limit m", max_digits=20, decimal_places=8, required=False)
+    unit_upper = forms.DecimalField(
+        label="Upper limit M", max_digits=20, decimal_places=8, required=False
+    )
+    unit_modes = forms.TypedChoiceField(
+        label="Outcomes",
+        choices=(("", "No sample-unit plan"), (2, "Two outcomes"), (3, "Three outcomes")),
+        coerce=int,
+        required=False,
+        help_text="Three outcomes need m and M. Detection needs Absent and no limits.",
+    )
+    per_container = forms.BooleanField(
+        label="For each sampled container",
+        required=False,
+        help_text="Require a reviewed result from each individual container sample. "
+        "A composite or supplier result cannot stand in for it.",
+    )
     replicates = forms.IntegerField(
         min_value=1,
         max_value=10,
@@ -448,8 +509,12 @@ class TestLineForm(GroupedForm):
     )
     reason = reason_field()
     groups = [
-        ("Test", ["code", "name", "method", "position", "required"]),
+        ("Test", ["code", "name", "method", "position", "required", "per_container"]),
         ("Replication", ["replicates", "replicate_limits", "max_retests"]),
+        (
+            "Microbiological sample units",
+            ["unit_n", "unit_c", "unit_m", "unit_upper", "unit_modes"],
+        ),
         (
             "Acceptance criterion",
             [
@@ -474,6 +539,7 @@ class TestLineForm(GroupedForm):
                 "expected_text",
             ],
         ),
+        ("Inspection by lot size", ["plan_procedure", "plan_level", "plan_bands"]),
         (
             "Measurement uncertainty and decision rule",
             [
@@ -509,7 +575,30 @@ class TestLineForm(GroupedForm):
             # Bound and replicate options do not apply to a qualitative test; they are stored as
             # set so the line keeps the one shape the analytical contract accepts.
             data.update(lower_inclusive=True, upper_inclusive=True, replicate_limits=True)
+        n, c, m, upper, modes = (
+            data.pop(key, None)
+            for key in ("unit_n", "unit_c", "unit_m", "unit_upper", "unit_modes")
+        )
         kind = data.pop("stage_table", "")
+        if any(value not in (None, "") for value in (n, c, m, upper, modes)):
+            if kind or data.get("lower_limit") is not None or data.get("upper_limit") is not None:
+                self.add_error(
+                    "unit_n", "Leave stages and ordinary limits blank for a sample-unit plan."
+                )
+            plan_data = {
+                "schema": sample_units.SCHEMA,
+                "n": n,
+                "c": c,
+                "m": format(m, "f") if m is not None else None,
+                "M": format(upper, "f") if upper is not None else None,
+                "outcomes": modes,
+            }
+            try:
+                parsed = sample_units.parse(plan_data)
+            except ValidationError as exc:
+                self.add_error("unit_n", exc)
+            else:
+                data.update(unit_plan=plan_data, upper_limit=parsed.ceiling, replicate_limits=True)
         target, deviation = data.pop("stage_target", None), data.pop("stage_deviation", None)
         mass_unit = data.pop("stage_mass_unit", "") or None
         assay = data.pop("stage_assay", "") or None
@@ -527,6 +616,16 @@ class TestLineForm(GroupedForm):
             field = "stage_mass_unit" if mass_unit else "stage_assay"
             self.add_error(field, "Applies only to the table of mass variation.")
             return data
+        scheme = {
+            name: data.pop(name, "") for name in ("plan_procedure", "plan_level", "plan_bands")
+        }
+        if kind == attribute_plans.BY_LOT:
+            if not self.errors:
+                self._scheme(data, plan, scheme)
+            return data
+        for name, value in scheme.items():
+            if value:
+                self.add_error(name, "Applies only to inspection by lot size.")
         if kind not in stage_tests.COUNT_PRESETS:
             for name, value in plan.items():
                 if value not in (None, ""):
@@ -588,6 +687,47 @@ class TestLineForm(GroupedForm):
                 stages=table, replicates=table["stages"][0]["units"], replicate_limits=False
             )
         return data
+
+    def _scheme(self, data, plan, scheme):
+        if (
+            data.get("result_type") != ResultType.COUNT
+            or data.get("unit") != stage_tests.COUNT_UNIT
+        ):
+            self.add_error(
+                "stage_table", "An inspection by lot size judges a count in the unit count."
+            )
+        if not data.get("required"):
+            self.add_error("required", "An inspection by lot size is a required test.")
+        if data.get("lower_limit") is not None or data.get("upper_limit") is not None:
+            self.add_error(
+                "upper_limit", "Leave both limits blank. The approved band sets the limit."
+            )
+        if data.get("reporting_decimals") is not None:
+            self.add_error(
+                "reporting_decimals", "A count judged by a sampling plan is not rounded."
+            )
+        if not plan["plan_counts"]:
+            self.add_error("plan_counts", "Choose what the plan counts.")
+        for field in ("plan_sample", *DOUBLE_FIELDS):
+            if plan[field] is not None:
+                self.add_error(field, "Enter the sample sizes and limits in Lot-size bands only.")
+        for field, value in scheme.items():
+            if not value:
+                self.add_error(field, "Inspection by lot size requires this field.")
+        if self.errors:
+            return
+        try:
+            data["stages"] = attribute_plans.build(
+                scheme["plan_procedure"],
+                scheme["plan_level"],
+                plan["plan_counts"],
+                scheme["plan_bands"],
+            )
+        except ValidationError as exc:
+            self.add_error("plan_bands", exc)
+        data.update(
+            replicates=1, replicate_limits=False, upper_inclusive=True, lower_inclusive=True
+        )
 
     def _plan(self, kind, data, plan):
         """A plan of sampling by attributes from the fields: a count in the unit count whose

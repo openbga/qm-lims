@@ -85,7 +85,7 @@ def test_reset_erases_the_demonstration_and_publishes_the_seeded_accounts(
             kind="raw_material",
             reason="Synthetic visitor entry",
         )
-        printed = reset(publish_accounts=True)
+        printed = reset(publish_accounts=True, accounts_only=True)
         assert "Demonstration reset complete." in printed
 
         accounts = {user.username: user for user in django_user_model.objects.all()}
@@ -125,22 +125,21 @@ def test_reset_erases_the_demonstration_and_publishes_the_seeded_accounts(
 
 
 @pytest.mark.parametrize(
-    ("debug", "journey", "change", "message"),
+    ("debug", "change", "message"),
     [
-        (True, False, {"ALLOW_DEMO_RESET": None}, "ALLOW_DEMO_RESET=true"),  # DEBUG is not enough.
-        (False, False, {"ALLOW_DEMO_RESET": "false"}, "ALLOW_DEMO_RESET=true"),
-        (False, True, {}, "--journey .* needs DEBUG=true"),
-        (False, False, {"DEMO_ADMIN_PIN": None}, "set DEMO_ADMIN_PIN"),
-        (False, False, {"DEMO_PASSWORD": None, "DEMO_PIN": None}, "set DEMO_PASSWORD, DEMO_PIN"),
-        (False, False, {"DEMO_PIN": "1234"}, "8–32"),
-        (False, False, {"DEMO_ADMIN_PIN": PIN}, "different from the published accounts"),
-        (False, False, {"DEMO_ADMIN_PASSWORD": PASSWORD}, "different from the published accounts"),
-        (False, False, {"DEMO_PASSWORD": PASSWORD + " "}, "cannot be shown exactly"),
-        (False, False, {"DEMO_RESET_NOTE": "Long. " * 800}, "too long"),
+        (True, {"ALLOW_DEMO_RESET": None}, "ALLOW_DEMO_RESET=true"),  # DEBUG is not enough.
+        (False, {"ALLOW_DEMO_RESET": "false"}, "ALLOW_DEMO_RESET=true"),
+        (False, {"DEMO_ADMIN_PIN": None}, "set DEMO_ADMIN_PIN"),
+        (False, {"DEMO_PASSWORD": None, "DEMO_PIN": None}, "set DEMO_PASSWORD, DEMO_PIN"),
+        (False, {"DEMO_PIN": "1234"}, "8–32"),
+        (False, {"DEMO_ADMIN_PIN": PIN}, "different from the published accounts"),
+        (False, {"DEMO_ADMIN_PASSWORD": PASSWORD}, "different from the published accounts"),
+        (False, {"DEMO_PASSWORD": PASSWORD + " "}, "cannot be shown exactly"),
+        (False, {"DEMO_RESET_NOTE": "Long. " * 800}, "too long"),
     ],
 )
 def test_reset_refuses_before_anything_is_erased(
-    demo_env, django_user_model, monkeypatch, settings, debug, journey, change, message
+    demo_env, django_user_model, monkeypatch, settings, debug, change, message
 ):
     seeded_by_a_maintainer(django_user_model)
     before = state()
@@ -151,7 +150,7 @@ def test_reset_refuses_before_anything_is_erased(
         else:
             monkeypatch.setenv(name, value)
     with pytest.raises(CommandError, match=message):
-        reset(journey=journey, publish_accounts=True)
+        reset(publish_accounts=True)
     assert state() == before
     assert django_user_model.objects.filter(username="maintainer").exists()
 
@@ -196,22 +195,10 @@ def test_a_seed_that_fails_rolls_the_erase_back(demo_env, django_user_model, mon
     assert django_user_model.objects.get(username="demo_reviewer").check_password(PASSWORD)
 
 
-def test_the_journey_is_seeded_only_with_debug(demo_env, django_user_model, settings):
-    settings.DEBUG = True  # A developer's own demonstration database.
-    reset(journey=True, publish_accounts=True)
-    assert RuleSet.objects.get(code="chemical").status == "approved"
-    assert Lot.objects.count() == 1 and LoginAnnouncement.objects.get().published
-    settings.DEBUG = False
-    before = state()
-    with pytest.raises(CommandError, match="--journey .* needs DEBUG=true"):
-        call_command("seed_demo", actor="demo_admin", journey=True, stdout=StringIO())
-    assert state() == before
-
-
 def test_published_accounts_cannot_change_their_password_or_pin(
     demo_env, django_user_model, client
 ):
-    reset(publish_accounts=True)
+    reset(publish_accounts=True, accounts_only=True)
     admin = django_user_model.objects.get(username="demo_admin")
     reviewer = django_user_model.objects.get(username="demo_reviewer")
     quality = django_user_model.objects.get(username="demo_quality")

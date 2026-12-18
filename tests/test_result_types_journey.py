@@ -25,7 +25,7 @@ from sampling import services as sampling
 from tests.receipts import on_site_receipt
 from tests.test_integrated_journey import PASSWORD, PIN, approve, dispose
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 OBSERVED_ID = "Retention time and spectrum match the reference standard"
 OBSERVED_SAL = "No Salmonella detected after enrichment of 25 g"

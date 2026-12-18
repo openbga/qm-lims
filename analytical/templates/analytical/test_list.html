@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load ui %}
 {% comment %}Analytical tests, newest first. Context: page_title, tabs, page_obj, query, filters (TestFilterForm), filtered.{% endcomment %}
-{% block page_intro %}<p class="vr-page-intro">Required tests by lot and sample, and the tests of stability pulls and of reassessments of released lots, from assignment through independent review. Assign tests from a lot's testing page, a stability pull or a reassessment.</p>{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Required tests by lot and sample, tests of stability pulls, reassessments and additional testing after release, from assignment through independent review. Assign tests from a lot's testing page, a stability pull or a reassessment. Quality chooses additional tests when opening the record.</p>{% endblock %}
 {% block content %}
 {% panel title="Tests" heading_id="tests-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter tests" q=query search_label="Find" placeholder="Lot, sample, study or test code" inline=filters active=filtered %}
   {% url 'quality:lot_list' as lots_url %}
-  {% list_results items=page_obj grid="analytical.tests" noun="tests" filtered=filtered sizes=True clear_url=request.path empty_title="No tests assigned yet" empty_body="Open a quarantined lot's testing page and assign its required tests to a sample, or assign the tests of a stability pull from the pull." action_url=lots_url action_label="Material lots" no_results_body="Search covers lot numbers, sample references, stability study identifiers, reassessment sample references and test codes." %}
+  {% list_results items=page_obj grid="analytical.tests" noun="tests" filtered=filtered sizes=True clear_url=request.path empty_title="No tests assigned yet" empty_body="Open a quarantined lot's testing page and assign its required tests to a sample, or assign the tests of a stability pull from the pull." action_url=lots_url action_label="Material lots" no_results_body="Search covers lot numbers, sample references, stability study identifiers, sample references after release and test codes." %}
   {% grid_table grid="analytical.tests" columns=columns sort=sort label="tests-heading" %}
       <tbody>
         {% for t in page_obj %}
@@ -14,14 +14,14 @@
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:test_detail' t.pk %}">{{ t.label }}</a>{% if t.kind != "original" %} {% kind_tag label=t.get_kind_display %}{% endif %}<span class="vr-sub">{{ t.spec.name }}</span></th>
           <td class="vr-nowrap">{% include "analytical/_test_status.html" with test=t only %}</td>
           {% if t.pull_id %}
-          <td><a href="{% url 'stability:pull_detail' t.pull_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">stability pull {{ t.pull.label }}</span></td>
-          {% elif t.reassessment_id %}
-          <td><a href="{% url 'quality:reassessment_detail' t.reassessment_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">reassessment {{ t.reassessment.label }}</span></td>
+          <td><a class="vr-id-link" href="{% url 'stability:pull_detail' t.pull_id %}">{{ t.source_lot.number }}</a><span class="vr-sub">stability pull {{ t.pull.label }}</span></td>
+          {% elif t.reassessment_id or t.cleaning_sample_id %}
+          <td><a class="vr-id-link" href="{{ t.subject_url }}">{{ t.subject_number }}</a><span class="vr-sub">{{ t.material_text }}</span></td>
           {% else %}
-          <td><a href="{% url 'analytical:lot_testing' t.lot_id %}">{{ t.lot.number }}</a><span class="vr-sub">sample {{ t.sample.reference }}</span></td>
+          <td><a class="vr-id-link" href="{% url 'analytical:lot_testing' t.lot_id %}">{{ t.lot.number }}</a><span class="vr-sub">sample {{ t.sample.reference }}</span></td>
           {% endif %}
           <td>{% code value=t.test_code %}</td>
-          <td class="text-end vr-nowrap">{% if t.reportable_display %}<span class="vr-data">{{ t.reportable_display }}</span>{% if t.spec.unit %} <span class="vr-unit">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+          <td class="text-end vr-nowrap">{% if t.reportable_display %}<span class="vr-data">{{ t.reportable_display }}</span>{% if t.spec.unit and not t.spec.unit_plan %} <span class="vr-unit">{{ t.spec.unit }}</span>{% endif %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           <td>{% if t.batch %}{% url 'analytical:batch_detail' t.batch_id as batch_url %}{% code value=t.batch.number href=batch_url %}{% else %}<span class="vr-muted">—</span>{% endif %}</td>
           <td class="vr-nowrap">{{ t.created_at|when }}</td>
         </tr>

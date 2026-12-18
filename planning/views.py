@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Max, Q, Window
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,23 +25,30 @@ from core.people import person
 from core.services import require_role
 from laboratory.eligibility import equipment_queryset, equipment_status
 from laboratory.models import Equipment
-from laboratory.ui import cell, day, section_tabs, status
+from laboratory.ui import cell, section_tabs, status
 
 from . import figures as figure_rules
+from . import period_measures, services
 from . import reminders as reminder_list
-from . import services
+from .display import display_number
 from .forms import (
     DEFAULT_WINDOW,
+    EARLIEST,
+    CalibrationFiguresForm,
+    DecidedLotsForm,
     FigureFilterForm,
+    InvestigationFiguresForm,
+    OOSResultsForm,
     PeriodForm,
     PlanForm,
     ReminderFilterForm,
     ReviewedFilterForm,
     TakeForm,
     TargetForm,
+    ThresholdForm,
     WorkFilterForm,
 )
-from .models import Plan, Target, Work
+from .models import Plan, Target, Threshold, Waiting, Work
 
 TITLE = "Planning"
 WORK_LIST = "planning:work_list"
@@ -112,7 +119,9 @@ def planned_instruments():
     return Equipment.objects.filter(pk__in=ids).order_by("asset_id")
 
 
-def filter_work(tests, data, user, today):
+def filter_work(tests, data, user, today, now=None):
+    """The work list's rows for its filters (``data``: the form's cleaned data): the queryset
+    the list pages and the dashboards count."""
     query = data.get("q", "").strip()
     if query:
         tests = tests.filter(
@@ -121,6 +130,7 @@ def filter_work(tests, data, user, today):
             | Q(pull__study__identifier__icontains=query)
             | Q(pull__study__lot__number__icontains=query)
             | Q(reassessment__lot__number__icontains=query)
+            | Q(cleaning_sample__reference__icontains=query)
             | Q(test_code__icontains=query)
         )
     if data.get("due"):
@@ -145,6 +155,8 @@ def filter_work(tests, data, user, today):
         tests = tests.filter(state=data["state"])
     if data.get("work"):
         tests = tests.filter(services.WORK_SUBJECT[data["work"]])
+    if data.get("holding") == services.HOLDING_SOON:
+        tests = services.holding_filter(tests, now or timezone.now())
     return tests
 
 
@@ -215,7 +227,8 @@ def work_list(request):
             "query": data.get("q", "") if data else request.GET.get("q", ""),
             "filter_fields": [field for field in filters if field.name not in ("q",)],
             "inline_fields": [filters["due"], filters["analyst"], filters["state"]],
-            "more_fields": [filters["equipment"], filters["work"]],
+            "more_fields": [filters["equipment"], filters["work"], filters["holding"]],
+            "more_open": any(filters[name].value() for name in ("equipment", "work", "holding")),
             "filtered": filtered or invalid,
             "invalid": filters.errors if invalid else None,
             "can_plan": can_plan,
@@ -246,6 +259,7 @@ def _plan_rows(tests, today):
             "pull__study__lot",
             "pull__timepoint__condition",
             "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
             "plan__analyst",
             "plan__equipment",
         )
@@ -426,7 +440,7 @@ def workload(request):
         label, tone, key = equipment_status(item, today)
         latest = counts["latest"]
         check = ""
-        if key in ("out_of_service", "unfit", "overdue"):
+        if key in ("out_of_service", "unfit", "overdue", "check_required"):
             check = (label, "danger" if key != "unfit" else "warning")
         elif latest and item.last_due and item.last_due < latest:
             check = ("Calibration runs out before planned work", "warning")
@@ -436,10 +450,11 @@ def workload(request):
                     item.asset_id,
                     reverse("laboratory:equipment_detail", args=[item.pk]),
                     sub=item.description,
+                    identifier=True,
                 ),
                 "fitness": status(label, tone),
-                "calibration_due": day(item.last_due),
-                "latest": day(latest),
+                "calibration_due": item.last_due,
+                "latest": latest,
                 "check": check,
                 **_count_links(str(item.pk), counts, key="equipment"),
             }
@@ -497,7 +512,9 @@ def reminders(request):
     filters = ReminderFilterForm(request.GET if request.GET else None, kinds=kinds)
     data = filters.cleaned_data if filters.is_bound and filters.is_valid() else {}
     invalid = filters.is_bound and not filters.is_valid()
-    within = data.get("within") or DEFAULT_WINDOW
+    within = data.get("within")
+    if within in (None, ""):  # 0 (today) is a window of its own
+        within = DEFAULT_WINDOW
     kind = data.get("kind", "")
     found = reminder_list.reminders(today, within, kind, user=request.user)
     page = grids.paginate(request, found)
@@ -530,6 +547,13 @@ TARGET_COLUMNS = (
     Column("by", "Set by"),
     Column("reason", "Reason", priority="low"),
 )
+THRESHOLD_COLUMNS = (
+    Column("set", "Set", locked=True),
+    Column("queue", "Queue"),
+    Column("threshold", "Threshold"),
+    Column("by", "Set by"),
+    Column("reason", "Reason", priority="low"),
+)
 
 
 @login_required
@@ -537,6 +561,7 @@ TARGET_COLUMNS = (
 def targets(request):
     access(request.user)
     current = services.current_targets()
+    thresholds = services.current_thresholds()
     history = grids.paginate(
         request, Target.objects.select_related("set_by").order_by("-set_at", "-id")
     )
@@ -544,11 +569,20 @@ def targets(request):
         request,
         "planning/targets.html",
         {
-            "page_title": "Turnaround targets",
+            "page_title": "Targets and thresholds",
             "tabs": planning_tabs(request),
             "current": [(label, current[work]) for work, label in Work.choices],
             "columns": TARGET_COLUMNS,
             "page_obj": history,
+            "thresholds": [(label, thresholds[queue]) for queue, label in Waiting.choices],
+            "threshold_columns": THRESHOLD_COLUMNS,
+            # Its own ?thresholds-page= and ?thresholds-per_page=: paging one history keeps the
+            # other where it is.
+            "threshold_history": grids.paginate(
+                request,
+                Threshold.objects.select_related("set_by").order_by("-set_at", "-id"),
+                prefix="thresholds",
+            ),
             "can_change": bool(roles(request.user) & set(services.TARGET_SETTERS)),
         },
     )
@@ -580,7 +614,43 @@ def targets_change(request):
         {
             "page_title": "Change targets",
             "crumbs": crumbs(
-                ("Turnaround targets", reverse("planning:targets")), ("Change targets", "")
+                ("Targets and thresholds", reverse("planning:targets")), ("Change targets", "")
+            ),
+            "form": form,
+            "cancel_url": reverse("planning:targets"),
+        },
+        status=422 if request.method == "POST" else 200,
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def thresholds_change(request):
+    access(request.user)
+    require_role(request.user, *services.TARGET_SETTERS)
+    current = services.current_thresholds()
+    form = ThresholdForm(request.POST or None, current=current)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.set_thresholds(
+                actor=request.user,
+                days=form.days(),
+                expected=form.expected_thresholds(),
+                reason=form.cleaned_data["reason"],
+            )
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+        else:
+            messages.success(request, "The attention thresholds are changed.")
+            return redirect("planning:targets")
+    return render(
+        request,
+        "planning/thresholds_change.html",
+        {
+            "page_title": "Change thresholds",
+            "crumbs": crumbs(
+                ("Targets and thresholds", reverse("planning:targets")),
+                ("Change thresholds", ""),
             ),
             "form": form,
             "cancel_url": reverse("planning:targets"),
@@ -648,7 +718,7 @@ def _summary(figures, params):
     reviewed, with_due, oos = figures["reviewed"], figures["with_due"], figures["oos"]
 
     def of(key, whole, noun):
-        return f"{_percent(figures[key], whole)} of {whole} {noun}" if whole else ""
+        return f"{_percent(figures[key], whole)} of {display_number(whole)} {noun}" if whole else ""
 
     rows = [
         ("reviewed", "Reviewed", ""),
@@ -735,6 +805,7 @@ def figures(request):
             summary = _summary(totals, params)
             group_rows = _group_rows(figure_rules.grouped(rows, group), group, start, end, params)
     default_start, default_end = figure_rules.default_period(today)
+    on_time_share = figure_rules.reviewed_on_time_share(totals) if totals is not None else None
     return render(
         request,
         "planning/figures.html",
@@ -750,7 +821,7 @@ def figures(request):
             "end": end,
             "totals": totals,
             "summary": summary,
-            "on_time_share": _percent(totals["on_time"], totals["with_due"]) if summary else "",
+            "on_time_share": "" if on_time_share is None else f"{on_time_share}%",
             "first_time_share": _percent(totals["first_time"], totals["reviewed"])
             if summary
             else "",
@@ -763,8 +834,8 @@ def figures(request):
 
 
 REVIEWED_SORTS = {
-    "-reviewed": ["-reviewed_at"],
-    "reviewed": ["reviewed_at"],
+    "-reviewed": ["-reviewed_on", "-reviewed_at"],
+    "reviewed": ["reviewed_on", "reviewed_at"],
     "-turnaround": [F("turnaround").desc(nulls_last=True), "-reviewed_at"],
     "turnaround": [F("turnaround").asc(nulls_last=True), "reviewed_at"],
     "test": ["pk"],
@@ -794,13 +865,14 @@ def search_reviewed(tests, query):
         | Q(pull__study__identifier__icontains=query)
         | Q(pull__study__lot__number__icontains=query)
         | Q(reassessment__lot__number__icontains=query)
+        | Q(cleaning_sample__reference__icontains=query)
         | Q(test_code__icontains=query)
         | Q(material__icontains=query)
     )
 
 
 def _days(n):
-    return f"{n} day{'s' if n != 1 else ''}"
+    return f"{display_number(n)} day{'s' if n != 1 else ''}"
 
 
 def _timeliness(test):
@@ -817,12 +889,14 @@ def _first_time(test, repeated_by):
     """What kept a reviewed test from being right first time, in words ([] when it was)."""
     reasons = []
     if test.returns:
-        reasons.append("Returned" if test.returns == 1 else f"Returned {test.returns} times")
+        reasons.append(
+            "Returned" if test.returns == 1 else f"Returned {display_number(test.returns)} times"
+        )
     if test.corrections:
         reasons.append(
             "1 reading corrected"
             if test.corrections == 1
-            else f"{test.corrections} readings corrected"
+            else f"{display_number(test.corrections)} readings corrected"
         )
     if test.is_repeat:
         reasons.append(f"{test.get_kind_display()} of T-{test.parent_id}")
@@ -879,12 +953,14 @@ def _csv_lines(tests):
         for test in chunk:
             plan = plan_of(test)
             due_from = "planner" if plan and plan.due_on else ("target" if test.due else "")
+            if test.demo_review_on is not None:
+                due_from = "synthetic scenario"
             yield [
                 test.label,
                 test.test_code,
                 test.get_kind_display(),
                 figure_rules.WORK_LABELS.get(test.work, test.work),
-                test.source_lot.number,
+                test.subject_number,
                 test.material,
                 test.method,
                 test.requirement.get("method", {}).get("revision", ""),
@@ -962,7 +1038,9 @@ def reviewed(request):
                 "test": test,
                 "timeliness": label,
                 "tone": tone,
-                "from_target": test.due is not None and (plan is None or plan.due_on is None),
+                "from_target": test.demo_review_on is None
+                and test.due is not None
+                and (plan is None or plan.due_on is None),
                 "reasons": _first_time(test, repeated_by),
                 "turnaround": _days(test.turnaround),
             }
@@ -1003,4 +1081,289 @@ def reviewed(request):
             + "?"
             + urlencode({"start": start.isoformat(), "end": end.isoformat()}),
         },
+    )
+
+
+# --- Lots and investigations ---------------------------------------------------------------
+
+QUALITY_FIGURES = "planning:quality_figures"
+DECIDED_LOTS = "planning:decided_lots"
+OOS_RESULTS = "planning:oos_results"
+INVESTIGATIONS = "planning:investigation_figures"
+CALIBRATIONS = "planning:calibration_figures"
+
+QUALITY_ROWS = (
+    ("Lots decided", "decided", DECIDED_LOTS, {}),
+    ("Released", "released", DECIDED_LOTS, {"decision": "released"}),
+    ("Rejected", "rejected", DECIDED_LOTS, {"decision": "rejected"}),
+    ("Released share", "released_share", None, {}),
+    ("Median lot QC time", "median", None, {}),
+    ("9 in 10 lots decided within", "ninth", None, {}),
+    ("Out-of-specification results", "oos", OOS_RESULTS, {}),
+    ("Invalidated", "invalidated", OOS_RESULTS, {"outcome": "invalidated"}),
+    ("Confirmed", "confirmed", OOS_RESULTS, {"outcome": "confirmed"}),
+    ("Under investigation", "open", OOS_RESULTS, {"outcome": "open"}),
+    ("Invalidated share of concluded results", "invalidated_share", None, {}),
+    ("Investigations concluded", "concluded", INVESTIGATIONS, {}),
+    ("Confirmed at conclusion", "case_confirmed", INVESTIGATIONS, {"result": "confirmed"}),
+    ("Invalidated at conclusion", "case_invalidated", INVESTIGATIONS, {"result": "invalidated"}),
+    ("Median time to conclusion", "case_median", None, {}),
+    ("9 in 10 investigations concluded within", "case_ninth", None, {}),
+    ("Open beyond the threshold at period end", "beyond", INVESTIGATIONS, {"result": "beyond"}),
+    ("Calibration deadlines", "calibrations", CALIBRATIONS, {}),
+    ("Deadlines met", "calibrated", CALIBRATIONS, {"result": "on_time"}),
+    ("Deadlines missed", "missed", CALIBRATIONS, {"result": "missed"}),
+    ("Share of deadlines met", "calibration_share", None, {}),
+)
+
+
+def _period_url(name, start, end, **filters):
+    return reverse(name) + "?" + urlencode({"start": start, "end": end, **filters})
+
+
+def _quality_rows(periods, *, monthly=False):
+    rows = []
+    for label, key, target, filters in QUALITY_ROWS:
+        cells = []
+        for period in periods:
+            value = period["measures"][key]
+            if value is not None and key.endswith("_share"):
+                value = f"{value}%"
+            cells.append(
+                {
+                    "value": value,
+                    "period": period["label"],
+                    "future_end": period["measures"]["future_end"],
+                    "threshold": period["measures"]["threshold"]
+                    if key == "beyond" and value is not None
+                    else None,
+                    "url": _period_url(target, period["start"], period["end"], **filters)
+                    if target and value is not None
+                    else "",
+                }
+            )
+        rows.append(
+            {
+                "key": key,
+                "label": label,
+                "cells": cells,
+                "days": key in ("median", "ninth", "case_median", "case_ninth"),
+                "chart": period_measures.monthly_line(label, key, periods) if monthly else None,
+            }
+        )
+    return rows
+
+
+@login_required
+@require_http_methods(["GET"])
+def quality_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = PeriodForm(period_query(request, today))
+    start, end = form.period(today)
+    periods, months = [], []
+    if form.is_valid():
+        current, previous, *months = period_measures.period_measures(start, end)
+        current["label"], previous["label"] = "Selected period", "Previous period"
+        periods = [current, previous]
+        for month in months:
+            month["label"] = month["start"].strftime("%Y-%m")
+    return render(
+        request,
+        "planning/quality_figures.html",
+        {
+            "page_title": "Lots and investigations",
+            "tabs": planning_tabs(request),
+            "inline_fields": [form["start"], form["end"]],
+            "invalid": form.errors,
+            "active": bool(form.errors) or (start, end) != figure_rules.default_period(today),
+            "periods": periods,
+            "summary": _quality_rows(periods),
+            "months": months,
+            "monthly_rows": _quality_rows(months, monthly=True) if months else [],
+            "has_demo": any(period["measures"]["has_demo"] for period in periods + months),
+        },
+    )
+
+
+DECIDED_COLUMNS = (
+    Column("lot", "Lot", asc="record", desc="-record", locked=True),
+    Column("decision", "Decision"),
+    Column("dated", "Decision day", asc="day", desc="-day"),
+    Column("receipt", "Receipt day"),
+    Column("qc_days", "QC time (days)", asc="time", desc="-time", css="text-end"),
+)
+OOS_COLUMNS = (
+    Column("test", "Test", asc="record", desc="-record", locked=True),
+    Column("outcome", "Investigation outcome"),
+    Column("dated", "Submission day", asc="day", desc="-day"),
+    Column("lot", "Lot"),
+    Column("work", "Work", priority="low"),
+)
+
+
+def _quality_list(request, *, lots):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form_class = DecidedLotsForm if lots else OOSResultsForm
+    form = form_class(period_query(request, today))
+    start, end = form.period(today)
+    records = (
+        figure_rules.decided_lots(start, end) if lots else figure_rules.oos_results(start, end)
+    )
+    key = "decision" if lots else "outcome"
+    choice = form.cleaned_data.get(key) if form.is_valid() else ""
+    if form.errors:
+        records = records.none()
+    elif choice and lots:
+        records = records.filter(state=choice)
+    elif choice:
+        records = records.filter(oos_outcome="" if choice == "open" else choice)
+
+    sorts = {"day": "figure_on", "record": "number" if lots else "pk"}
+    if lots:
+        sorts["time"] = "qc_days"
+    else:
+        records = records.select_related(
+            "lot",
+            "pull__study__lot",
+            "reassessment__lot",
+            "cleaning_sample__verification__version__plan",
+        )
+    return _records_page(
+        request,
+        form,
+        records,
+        key,
+        sorts,
+        DECIDED_COLUMNS if lots else OOS_COLUMNS,
+        "Decided lots" if lots else "Out-of-specification results",
+        "decided_lots" if lots else "oos_results",
+    )
+
+
+def _figure_page(request, records):
+    """Read the first page and its total together, evaluating the evidence filters once.
+
+    Later or malformed page requests use the shared fallback to the last available page.
+    The range gives the shared paginator the size without materializing the rest of the rows.
+    """
+    if request.GET.get("page", "1") != "1":
+        return grids.paginate(request, records)
+    rows = list(records.annotate(total_rows=Window(Count("*")))[: grids.page_size(request)])
+    page = grids.paginate(request, range(rows[0].total_rows if rows else 0))
+    page.object_list = rows
+    return page
+
+
+def _records_page(request, form, records, key, sorts, columns, title, name):
+    today = timezone.localdate()
+    start, end = form.period(today)
+    choice = form.cleaned_data.get(key) if form.is_valid() else ""
+    sort = request.GET.get("sort", "-day")
+    if sort.removeprefix("-") not in sorts:
+        sort = "-day"
+    field = sorts[sort.removeprefix("-")]
+    order = "-" + field if sort.startswith("-") else field
+    records = records.order_by(order, "pk")
+    tabs = planning_tabs(request)
+    for tab in tabs:
+        if tab["url"] == reverse(QUALITY_FIGURES):
+            tab["current"] = True
+
+    return render(
+        request,
+        "planning/quality_figure_records.html",
+        {
+            "page_title": title,
+            "tabs": tabs,
+            "columns": columns,
+            "grid": f"planning.{name}",
+            "inline_fields": [form["start"], form["end"], form[key]],
+            "invalid": form.errors,
+            "filtered": bool(choice or form.errors)
+            or (start, end) != figure_rules.default_period(today),
+            "start": start,
+            "end": end,
+            "page_obj": _figure_page(request, records),
+            "sort": sort,
+            "record_type": name,
+            "beyond": choice == "beyond",
+            "outcome_labels": dict(figure_rules.OOS_OUTCOMES),
+            "figures_url": _period_url(QUALITY_FIGURES, start, end)
+            if start >= EARLIEST
+            else reverse(QUALITY_FIGURES),
+            "figures_link_label": "Lots and investigations for this period"
+            if start >= EARLIEST
+            else "Lots and investigations",
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def decided_lots(request):
+    return _quality_list(request, lots=True)
+
+
+@login_required
+@require_http_methods(["GET"])
+def oos_results(request):
+    return _quality_list(request, lots=False)
+
+
+INVESTIGATION_COLUMNS = (
+    Column("record", "Investigation", asc="record", desc="-record", locked=True),
+    Column("result", "At period end"),
+    Column("opened", "Opened", asc="opened", desc="-opened"),
+    Column("day", "Concluded", asc="day", desc="-day"),
+)
+CALIBRATION_COLUMNS = (
+    Column("equipment", "Equipment", asc="record", desc="-record", locked=True),
+    Column("result", "Deadline"),
+    Column("performed", "Calibrated", asc="performed", desc="-performed"),
+    Column("day", "Last valid day", asc="day", desc="-day"),
+    Column("basis", "How the deadline was met"),
+)
+
+
+@login_required
+@require_http_methods(["GET"])
+def investigation_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = InvestigationFiguresForm(period_query(request, today))
+    start, end = form.period(today)
+    result = form.cleaned_data.get("result") if form.is_valid() else ""
+    records = period_measures.investigation_records(start, end, result)
+    return _records_page(
+        request,
+        form,
+        records.none() if form.errors else records,
+        "result",
+        {"day": "figure_on", "record": "pk", "opened": "opened_on"},
+        INVESTIGATION_COLUMNS,
+        "Investigations in the figures",
+        "investigation_figures",
+    )
+
+
+@login_required
+@require_http_methods(["GET"])
+def calibration_figures(request):
+    access_figures(request.user)
+    today = timezone.localdate()
+    form = CalibrationFiguresForm(period_query(request, today))
+    start, end = form.period(today)
+    result = form.cleaned_data.get("result") if form.is_valid() else ""
+    records = period_measures.calibration_records(start, end, result)
+    return _records_page(
+        request,
+        form,
+        records.none() if form.errors else records,
+        "result",
+        {"day": "figure_on", "record": "equipment__asset_id", "performed": "performed_at"},
+        CALIBRATION_COLUMNS,
+        "Calibration deadlines",
+        "calibration_figures",
     )

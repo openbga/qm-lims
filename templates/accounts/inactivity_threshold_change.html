@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'accounts:inactivity_threshold' as threshold_url %}{% breadcrumbs section="Inactivity threshold" section_url=threshold_url %}{% endblock %}
+{% block content %}
+{% url 'accounts:inactivity_threshold' as cancel_url %}
+{% signature_card title=page_title heading_id="inactivity-change" %}
+  {% fill summary %}
+    <p>Your signature records <strong>{{ meaning|meaning }}</strong> with your reason. Reviewing revision {{ threshold.revision }}. The signature binds revision {{ threshold.revision|add:"1" }}.</p>
+    <p>Signer: <strong>{{ user|person }}</strong>. <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>
+  {% endfill %}
+  {% if unavailable %}{% notice tone="info" %}{{ unavailable }}{% endnotice %}<a class="btn btn-link" href="{{ cancel_url }}">Return without changes</a>{% else %}
+  {% form_page form=form cancel_url=cancel_url submit_label="Sign and save threshold" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
+  {% endif %}
+{% endsignature_card %}
+{% endblock %}

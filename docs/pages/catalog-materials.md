@@ -4,7 +4,7 @@ urls: catalog:materials
 views: catalog.views.material_list
 templates: catalog/material_list.html
 models: catalog.Material, catalog.Specification
-reviewed: 2026-11-19
+reviewed: 2026-12-14
 summary: Every controlled material and product that specifications and sampling plans apply to. Find a material, see how many specifications it has, or create a new one.
 ---
 
@@ -61,7 +61,7 @@ Lists the controlled materials and products that specifications and sampling pla
 | Name | `Material.name` | Text | — | Material name. |
 | Kind | `Material.kind` | Raw material or ingredient, Component or part, Packaging material, Intermediate or bulk, Finished product | — | Category. |
 | Specifications | — | Count | — | Number of specifications for the material. |
-| Created | `Material.created_at` | Date | — | Creation date. |
+| Created | `Material.created_at` | Date | — | Calendar day the material was added, in the laboratory’s time zone and date format. |
 
 ## Rules and hidden logic
 

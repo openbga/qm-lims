@@ -7,7 +7,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -47,11 +47,19 @@ from trending.flora import MONITORING, same_organism_fact
 from . import isolates, services
 from .forms import IdentificationForm, IdentificationReviewForm, IsolateForm, line_title
 from .models import Identification, Investigation, Isolate, Point, Sample
-from .views import SECTION, investigation_url, point_url, reading_text, sample_url
+from .views import (
+    SECTION,
+    investigation_url,
+    point_url,
+    reading_text,
+    sample_url,
+    with_my_review,
+)
 
 ANALYST = services.ANALYST
 REVIEWER = services.REVIEWER
 ENTRY_NOTE = "What you record is kept in the audit trail under your name."
+ISOLATE_FILTER = with_my_review(STATES, "awaiting_review")
 PERIODS = [
     ("90", "In the last 3 months"),
     ("365", "In the last 12 months"),
@@ -88,7 +96,7 @@ def sample_isolate_rows(sample):
     current = current_map(Identification, [i.pk for i in found])
     return [
         [
-            cell(isolate.identifier, isolate_url(isolate)),
+            cell(isolate.identifier, isolate_url(isolate), identifier=True),
             cell(line_title(isolate.line), wrap=True),
             cell(isolate.colony, wrap=True),
             organism_cell(current.get(isolate.pk)),
@@ -110,9 +118,9 @@ INVESTIGATION_ISOLATE_COLUMNS = [
 
 def _investigation_row(isolate, organism, state):
     return [
-        cell(isolate.identifier, isolate_url(isolate)),
-        cell(isolate.sample.identifier, sample_url(isolate.sample)),
-        cell(isolate.sample.point.code, point_url(isolate.sample.point)),
+        cell(isolate.identifier, isolate_url(isolate), identifier=True),
+        cell(isolate.sample.identifier, sample_url(isolate.sample), identifier=True),
+        cell(isolate.sample.point.code, point_url(isolate.sample.point), identifier=True),
         cell(line_title(isolate.line), wrap=True),
         organism,
         state,
@@ -166,13 +174,39 @@ def isolates_text(investigation):
 # The list -------------------------------------------------------------------------------------
 
 
+def isolates_to_review(user, queryset=None):
+    """The isolates of ``queryset`` (all isolates by default) whose current identification
+    awaits review and ``user`` may review, annotated with ``waiting_since`` (a datetime: when
+    that identification was recorded).
+
+    The rule of ``isolates.review_identification`` (permission ``reviewer``) and
+    ``laboratory.organisms.review_refusal``: the current identification (none replaces it)
+    awaits review, and ``user`` recorded neither it nor its isolate ("actor.pk in
+    (identification.isolate.recorded_by_id, identification.recorded_by_id)" is refused).
+    Whoever recorded an identification it replaced is not excluded. None for an inactive account
+    or one without the reviewer role."""
+    queryset = Isolate.objects.all() if queryset is None else queryset
+    if not can(user, REVIEWER):
+        return queryset.none()
+    current = Identification.objects.filter(
+        isolate=OuterRef("pk"),
+        replaced_by__isnull=True,
+        state=Identification.State.AWAITING_REVIEW,
+    )
+    return (
+        queryset.filter(Exists(current.exclude(recorded_by=user.pk)))
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=Subquery(current.values("recorded_at")[:1]))
+    )
+
+
 @login_required
 def isolate_list(request):
     require_role(request.user, *services.READ_ROLES)
     areas = sorted(set(Point.objects.values_list("area", flat=True)), key=str.lower)
     form, data = make_filter(
         request,
-        STATES,
+        ISOLATE_FILTER,
         extra={
             "level": ("Identified to", Identification.Level.choices),
             "form": ("Cell form", FORMS),
@@ -217,6 +251,8 @@ def isolate_list(request):
             queryset = queryset.filter(current_state=Identification.State.AWAITING_REVIEW)
         case "identified":
             queryset = queryset.filter(current_state=Identification.State.REVIEWED)
+        case "mine":
+            queryset = isolates_to_review(request.user, queryset)
     if data.get("level"):
         queryset = queryset.filter(current_level=data["level"])
     if data.get("form"):
@@ -244,10 +280,15 @@ def isolate_list(request):
         sample = isolate.sample
         rows.append(
             [
-                cell(isolate.identifier, isolate_url(isolate)),
+                cell(isolate.identifier, isolate_url(isolate), identifier=True),
                 organism_cell(identification),
-                cell(sample.point.code, point_url(sample.point), sub=sample.point.area),
-                cell(sample.identifier, sample_url(sample)),
+                cell(
+                    sample.point.code,
+                    point_url(sample.point),
+                    sub=sample.point.area,
+                    identifier=True,
+                ),
+                cell(sample.identifier, sample_url(sample), identifier=True),
                 stamp(sample.taken_at),
                 cell(line_title(isolate.line), wrap=True),
                 identification.get_method_display() if identification else "",
@@ -366,9 +407,16 @@ def isolate_detail(request, pk):
         *filter(None, [same_organism_fact(MONITORING, isolate, current)]),
         (
             "Sample",
-            cell(sample.identifier, sample_url(sample), sub=stamp(sample.taken_at)),
+            cell(
+                sample.identifier, sample_url(sample), sub=stamp(sample.taken_at), identifier=True
+            ),
         ),
-        ("Point", cell(sample.point.code, point_url(sample.point), sub=sample.point.name)),
+        (
+            "Point",
+            cell(
+                sample.point.code, point_url(sample.point), sub=sample.point.name, identifier=True
+            ),
+        ),
         ("Area", sample.point.area),
         ("Classification", sample.limits.classification),
         (
@@ -386,6 +434,7 @@ def isolate_detail(request, pk):
                 cell(
                     ", ".join(i.identifier for i in covering),
                     investigation_url(covering[0]) if len(covering) == 1 else None,
+                    identifier=len(covering) == 1,
                 ),
             )
         )

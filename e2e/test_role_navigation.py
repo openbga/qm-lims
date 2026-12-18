@@ -32,6 +32,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Lots",
             "Sampling",
             "Testing",
+            "Worksheets",
             "Planning",
             "Stability",
             "Trends",
@@ -58,7 +59,18 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             page.get_by_label(re.compile(r"^Username\b")).fill(user.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            landing = "/" if roles else "/accounts/access/"
+            # The home page opens the first role dashboard held (quality, reviewer, then
+            # analyst, auditor and admin), else QC flow.
+            dashboards = [
+                role
+                for role in ("quality", "reviewer", "analyst", "auditor", "admin")
+                if role in roles
+            ]
+            landing = (
+                (f"/dashboard/{dashboards[0]}/" if dashboards else "/flow/")
+                if roles
+                else "/accounts/access/"
+            )
             expect(page).to_have_url(f"{live_server.url}{landing}")
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 900})
@@ -70,6 +82,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
                 )
                 expect(nav).to_be_visible()
                 expect(nav.locator("a")).to_have_text(expected)
+                expect(nav.locator('a[href="/worksheets/"]')).to_have_count(1 if roles else 0)
                 expect(nav.locator(".vr-nav-heading")).to_have_text(
                     ["Work", "Configuration", "Records", "Account"] if roles else ["Account"]
                 )

@@ -3,12 +3,13 @@ from datetime import date, timedelta
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.utils.translation import pgettext_lazy
 
 from catalog.forms import GroupedForm
 from core.lookups import RemoteSelect, user_label
 
 from . import figures, services
-from .models import MAX_TARGET_DAYS, Work
+from .models import MAX_TARGET_DAYS, MAX_THRESHOLD_DAYS, Waiting, Work
 
 
 def _date(label, help_text):
@@ -146,45 +147,104 @@ class TargetForm(forms.Form):
         return decode_expected(self.cleaned_data.get("expected", ""))
 
 
+class ThresholdForm(forms.Form):
+    """The attention threshold of each kind of queue, in calendar days; blank: no threshold."""
+
+    expected = forms.CharField(widget=forms.HiddenInput, required=False)
+    reason = forms.CharField(
+        label="Reason",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Why the thresholds change, for example the procedure that sets them.",
+    )
+
+    def __init__(self, *args, current=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = current or {}
+        fields = {}
+        for queue, label in Waiting.choices:
+            threshold = current.get(queue)
+            fields[queue] = forms.IntegerField(
+                label=label,
+                required=False,
+                min_value=1,
+                max_value=MAX_THRESHOLD_DAYS,
+                initial=threshold.days if threshold else None,
+                widget=forms.NumberInput(attrs={"unit": "days", "min": 1}),
+                help_text="Leave blank for no threshold.",
+            )
+        reason = self.fields.pop("reason")
+        self.fields.update(fields)
+        self.fields["reason"] = reason
+        if not self.is_bound:
+            self.initial["expected"] = encode_expected(current)
+
+    def days(self):
+        return {queue: self.cleaned_data.get(queue) for queue in Waiting.values}
+
+    def expected_thresholds(self):
+        return decode_expected(self.cleaned_data.get("expected", ""), Waiting.values)
+
+
 def encode_expected(current):
-    return ",".join(f"{work}:{target.pk if target else ''}" for work, target in current.items())
+    return ",".join(f"{key}:{setting.pk if setting else ''}" for key, setting in current.items())
 
 
-def decode_expected(text):
+def decode_expected(text, keys=Work.values):
+    """{key: the id of the setting the page showed, or None} of an ``expected`` field."""
     try:
         pairs = dict(part.split(":") for part in text.split(",") if part)
-        return {work: int(pairs[work]) if pairs[work] else None for work in Work.values}
+        return {key: int(pairs[key]) if pairs[key] else None for key in keys}
     except KeyError, ValueError:
-        raise ValidationError("The page's targets are not readable. Open it again.") from None
+        raise ValidationError("The page's settings are not readable. Open it again.") from None
 
 
-WINDOWS = [(7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days"), (90, "90 days")]
+# 0 is "today": what is due today or overdue (the analyst's dashboard links to it).
+WINDOWS = [
+    (0, pgettext_lazy("Reminder window", "Today")),
+    (7, pgettext_lazy("Reminder window", "7 days")),
+    (14, pgettext_lazy("Reminder window", "14 days")),
+    (30, pgettext_lazy("Reminder window", "30 days")),
+    (60, pgettext_lazy("Reminder window", "60 days")),
+    (90, pgettext_lazy("Reminder window", "90 days")),
+]
 DEFAULT_WINDOW = 30
 
 
 class ReminderFilterForm(forms.Form):
     within = forms.TypedChoiceField(
-        label="Within", choices=WINDOWS, coerce=int, required=False, initial=DEFAULT_WINDOW
+        label=pgettext_lazy("Reminder filter", "Within"),
+        choices=WINDOWS,
+        coerce=int,
+        required=False,
+        initial=DEFAULT_WINDOW,
     )
     kind = forms.ChoiceField(
-        label="Kind",
+        label=pgettext_lazy("Reminder filter", "Kind"),
         required=False,
         choices=[
-            ("", "All reminders"),
-            ("calibration", "Calibrations"),
-            ("pull", "Stability pulls"),
-            ("reagent", "Reagents and standards"),
-            ("qualification", "Qualifications"),
-            ("proficiency", "Proficiency testing"),
-            ("trend", "Out-of-trend alerts"),
-            ("monitoring", "Monitoring excursions"),
-            ("monitoring_trend", "Monitoring trend alerts"),
-            ("sampling", "Monitoring samples"),
-            ("periodic_review", "Periodic reviews"),
-            ("holding", "Sample holding times"),
-            ("stock", "Low stock"),
-            ("reorder", "Stock to reorder"),
-            ("consumable", "Consumables"),
+            ("", pgettext_lazy("Reminder filter", "All reminders")),
+            ("instrument_check", pgettext_lazy("Reminder filter", "Instrument checks")),
+            ("calibration", pgettext_lazy("Reminder filter", "Calibrations")),
+            ("pull", pgettext_lazy("Reminder filter", "Stability pulls")),
+            ("enrolment", pgettext_lazy("Reminder filter", "Yearly stability enrolment")),
+            ("stability_summary", pgettext_lazy("Reminder filter", "Stability summaries")),
+            ("reagent", pgettext_lazy("Reminder filter", "Reagents and standards")),
+            ("qualification", pgettext_lazy("Reminder filter", "Qualifications")),
+            (
+                "supplier_reconfirmation",
+                pgettext_lazy("Reminder filter", "Supplier reconfirmation"),
+            ),
+            ("proficiency", pgettext_lazy("Reminder filter", "Proficiency testing")),
+            ("trend", pgettext_lazy("Reminder filter", "Out-of-trend alerts")),
+            ("monitoring", pgettext_lazy("Reminder filter", "Monitoring excursions")),
+            ("monitoring_trend", pgettext_lazy("Reminder filter", "Monitoring trend alerts")),
+            ("sampling", pgettext_lazy("Reminder filter", "Monitoring samples")),
+            ("periodic_review", pgettext_lazy("Reminder filter", "Periodic reviews")),
+            ("holding", pgettext_lazy("Reminder filter", "Sample holding times")),
+            ("stock", pgettext_lazy("Reminder filter", "Low stock")),
+            ("reorder", pgettext_lazy("Reminder filter", "Stock to reorder")),
+            ("consumable", pgettext_lazy("Reminder filter", "Consumables")),
         ],
     )
 
@@ -218,6 +278,11 @@ class WorkFilterForm(forms.Form):
     work = forms.ChoiceField(
         label="Work", required=False, choices=[("", "All work"), *Work.choices]
     )
+    holding = forms.ChoiceField(
+        label="Holding time",
+        required=False,
+        choices=[("", "Any"), (services.HOLDING_SOON, "Ends within 24 hours or has ended")],
+    )
 
     def __init__(self, *args, instruments=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -246,13 +311,14 @@ class PeriodForm(forms.Form):
     """A period of review days: From and To (both optional: the last 30 days by default), at
     most a year. GET-bound so the address is the whole state."""
 
+    earliest = EARLIEST
     start = _date("From", "")
     end = _date("To", "")
 
     def _within(self, name):
         value = self.cleaned_data.get(name)
-        if value and not EARLIEST <= value <= LATEST:
-            raise ValidationError(f"Enter a date from {EARLIEST} to {LATEST}.")
+        if value and not self.earliest <= value <= LATEST:
+            raise ValidationError(f"Enter a date from {self.earliest} to {LATEST}.")
         return value
 
     def clean_start(self):
@@ -332,3 +398,43 @@ class ReviewedFilterForm(PeriodForm):
             *((str(user.pk), user_label(user)) for user in people),
             ("none", "No analyst recorded"),
         ]
+
+
+class FigureRecordsPeriodForm(PeriodForm):
+    # A comparison for the earliest selectable day can look back another 366 days.
+    earliest = EARLIEST - timedelta(days=figures.MAX_PERIOD_DAYS)
+
+
+class DecidedLotsForm(FigureRecordsPeriodForm):
+    decision = forms.ChoiceField(
+        label="Decision", required=False, choices=[("", "All decisions"), *figures.DECISIONS]
+    )
+
+
+class OOSResultsForm(FigureRecordsPeriodForm):
+    outcome = forms.ChoiceField(
+        label="Investigation outcome",
+        required=False,
+        choices=[("", "All outcomes"), *figures.OOS_OUTCOMES],
+    )
+
+
+class InvestigationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Investigation",
+        required=False,
+        choices=[
+            ("", "All concluded"),
+            ("confirmed", "Confirmed"),
+            ("invalidated", "Invalidated"),
+            ("beyond", "Open beyond the threshold"),
+        ],
+    )
+
+
+class CalibrationFiguresForm(FigureRecordsPeriodForm):
+    result = forms.ChoiceField(
+        label="Deadline",
+        required=False,
+        choices=[("", "All deadlines"), ("on_time", "Met"), ("missed", "Missed")],
+    )

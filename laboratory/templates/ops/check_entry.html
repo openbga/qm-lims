@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block content %}
+{% notice tone="warning" label=plan %}A reading outside tolerance takes this instrument out of service immediately.{% if prior %} Correct {{ prior }} from {{ prior.checked_at|when:"seconds" }}. Its original readings and check time stay on record.{% endif %}{% endnotice %}
+{% form_page form=form cancel_url=cancel_url submit_label=page_title note="A reading at the tolerance limit passes." %}
+  {% for legend, fields in form.grouped %}
+  <fieldset class="vr-form-section">
+    <legend>{{ legend }}</legend>
+    {% for field in fields %}{{ field.as_field_group }}{% endfor %}
+  </fieldset>
+  {% endfor %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% endform_page %}
+{% endblock %}
+{% block extra_js %}{% if reading_options %}{{ reading_options|json_script:"vr-reading-options" }}<script src="{% static 'js/device-readings.js' %}" defer></script>{% endif %}{% endblock %}

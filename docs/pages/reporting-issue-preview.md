@@ -4,7 +4,7 @@ urls: reporting:issue_preview
 views: reporting.views.issue_preview
 templates: reporting/preview.html, reporting/_certificate.html, reporting/_method.html
 models: quality.Lot, quality.LotDates, reporting.Report, core.RuleSet, core.ElectronicSignature
-reviewed: 2026-12-10
+reviewed: 2026-12-15
 summary: The certificate that would be issued for a lot, for all its requirements or for one scope, built from its current signed evidence, and anything that stops it. Nothing is issued here.
 ---
 
@@ -80,6 +80,14 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 
 ## Rules and hidden logic
 
+New issues and amendments require approved laboratory details. The signature covers the version reviewed, the manufacturer and batch details available at receipt, any distinct supplier and any recorded date of manufacture. For lots made on site, the laboratory is the manufacturer. Earlier files stay as issued. Anyone who recorded or corrected the receipt, or the production record behind a printed date of manufacture, cannot sign this certificate.
+
+- For a test judged on sample units, check the plan, the numbered results and the overall outcome. The data file keeps the plan and the results in unit order. Earlier issued versions keep their original files.
+
+- The certificate shows each applicable lot-size inspection with severity, inspection level, population and approved size band. The same fields appear in the certificate data. A full certificate identifies each alternative. A certificate for one scope shows only its own frozen statements and omits whether another statement governed.
+- For example, **Conforms, 3 of 6 containers** means three distinct containers had reviewed conforming results on a lot of six. A validated procedure must support the reduced count. Check the reference alongside the result.
+- Each marked line is reported once with the number of distinct containers with qualifying reviewed results and the largest current total frozen at disposition. The plan minimum and any validated procedure reference appear beside the count. Each review signature identifies its container. The lot record retains each result. For a single scope, every contributing result is judged against that scope before grouping. A scope that lists the test for information shows the count without a conformity claim.
+
 - **Blockers** (all re-checked at signing): lot has no signed QC disposition; disposition signature missing or not bound to the lot's current revision; no sample results; a sample missing a required test; a result without an independent signed review, reviewed by its own analyst, or with a review bound to another revision; a result outside its limits; QC disposition signed by an analyst of these results; any hold whose status is not closed, resolved, cleared or released ("Open hold: <description>."); and, for a lot with expiry or retest dates in force, the date blockers: "The lot's expiry and retest dates are not those its release froze." (the dates in force differ from those the release signed; the database refuses new dates after release, so this flags a record changed outside the application), "The lot expired after 2026-11-01; no certificate is issued for it." (after the expiry date) and "The lot's retest date, 2026-11-01, has been reached; no certificate is issued for a lot due for retest." (from the retest date on, when not expired). Dates are compared with the local date.
 - **Dates**: for a lot with an expiry or a retest date in force, the certificate prints "Expiry date" and "Retest date" under Material and lot (each only when stated) and the dates are part of the evidence and its hash. A lot without dates keeps the evidence it always had. A certificate cannot be issued for a lot that has expired or reached its retest date. A lot whose dates were corrected to none before its release prints none and has no date blocker. The retest date printed is the one in force: a reassessment that found the material suitable gives a later date, and the certificate then adds a "Reassessed" line with the reassessment (RA-n) and the date it was concluded; the evidence names it. A lot whose retest date was reached can take a certificate again once such a reassessment is concluded, because its retest date in force is then in the future. A certificate cannot be issued for a lot whose use ended with a reassessment: "The lot's use ended with reassessment RA-n; no certificate is issued for it."
 - **Native lots**: when the lot was released through approved native testing, the certificate uses the analytical evidence and the exact requirement assignment (identifier and hash) that the QC disposition was signed against, never today's requirements. Specification and methods come only from that assignment, which is looked up for this lot and checked against its hash. If it is missing, belongs to another lot or does not match, the page lists "The requirement assignment signed with the QC disposition could not be resolved and verified." and signing is not offered. It is also blocked if the analytical evidence was incomplete, holds neither a laboratory result nor an accepted supplier result ("No reportable native results are recorded for this lot."), a result lacks a signed review or replicates, an accepted supplier result lacks its signature ("The supplier result accepted for assay has no signed acceptance."), or the disposition was signed by an author of the results.
@@ -95,6 +103,8 @@ Shows the certificate that would be issued for a lot, built from the lot's curre
 - **No mutation**: viewing writes no audit event; a scope in the address is only read. The page works for any lot, so an unreleased lot simply lists its blockers. Unknown lot: 404. GET only.
 
 ## Related pages
+
+- [Issuing laboratory](/reports/issuer/)
 
 - [New certificate of analysis](/reports/new/)
 - Sign and issue certificate (follows from this page), the certificate record, [Material lots](/lots/).

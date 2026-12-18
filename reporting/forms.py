@@ -1,10 +1,13 @@
 from django import forms
+from django.core.exceptions import ValidationError
+from django.utils.translation import pgettext_lazy
 
-from core.forms import SignatureIdentityForm
+from core.forms import SignatureIdentityForm, mark_required_when
 from core.lookups import RemoteSelect
 from quality.models import Lot
 
 from .models import RecipientNotification, Report
+from .services import recipient_names
 
 
 class LotPickForm(forms.Form):
@@ -120,6 +123,23 @@ class WithdrawForm(SignatureIdentityForm):
         required=False,
         help_text=Report._meta.get_field("withdrawal_reference").help_text + " Optional.",
     )
+    recipients = forms.CharField(
+        label="Recipients to notify",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        required=False,
+        max_length=4000,
+        help_text="Each person or company the certificate was sent to, one per line, starting "
+        "with its named recipient. The certificate awaits notification until each has a notice "
+        "or a signed statement that it cannot be notified.",
+    )
+    no_recipient_reason = forms.CharField(
+        label="Why no recipient needs a notice",
+        widget=forms.Textarea(attrs={"rows": 2}),
+        required=False,
+        max_length=2000,
+        help_text="Only when the certificate was sent to no one outside the laboratory: leave "
+        "the recipients empty and say why.",
+    )
     reason = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 3}),
         max_length=2000,
@@ -135,37 +155,120 @@ class WithdrawForm(SignatureIdentityForm):
         help_text="Re-enter your signature PIN for every signing.",
     )
 
+    def clean(self):
+        cleaned = super().clean()
+        try:
+            names = recipient_names((cleaned.get("recipients") or "").splitlines())
+        except ValidationError as error:
+            self.add_error(None, error)
+            return cleaned
+        cleaned["recipient_names"] = names
+        reason = (cleaned.get("no_recipient_reason") or "").strip()
+        if names and reason:
+            self.add_error(
+                "no_recipient_reason",
+                "Leave this empty when you list recipients, or remove the recipients.",
+            )
+        elif not names and not reason:
+            self.add_error(
+                "recipients",
+                "List each recipient the certificate was sent to, or say below why no one "
+                "outside the laboratory needs a notice.",
+            )
+        return cleaned
+
+
+class AddRecipientForm(forms.Form):
+    """List a recipient of a withdrawn certificate found after the withdrawal."""
+
+    name = forms.CharField(
+        label="Recipient",
+        max_length=160,
+        help_text="The person or company the certificate was also sent to.",
+    )
+    reason = forms.CharField(
+        label="Reason for adding",
+        widget=forms.Textarea(attrs={"rows": 2}),
+        max_length=2000,
+        help_text="How the recipient was found after the withdrawal, for example a distribution "
+        "record. Kept with the recipient and in the audit trail.",
+    )
+
+
+class StatementForm(SignatureIdentityForm):
+    """Sign a statement about a withdrawn certificate's recipients; the PIN is never
+    repopulated."""
+
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+    reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), max_length=2000)
+    pin = forms.CharField(
+        label="Signature PIN",
+        widget=forms.PasswordInput(
+            attrs={"autocomplete": "off", "inputmode": "numeric", "pattern": "[0-9]*"}
+        ),
+        help_text="Re-enter your signature PIN for every signing.",
+    )
+
+    def __init__(self, *args, label, help_text, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["reason"].label = label
+        self.fields["reason"].help_text = help_text
+
 
 class NotificationForm(forms.Form):
     """Record that a recipient was told that the certificate is withdrawn."""
 
-    recipient = forms.CharField(
-        label="Recipient notified",
-        max_length=160,
-        help_text="The person or company told that the certificate is withdrawn.",
+    recipient = forms.ChoiceField(
+        label=pgettext_lazy("Certificate contact", "Recipient notified"),
+        help_text=pgettext_lazy(
+            "Certificate contact",
+            "The listed recipient told that the certificate is withdrawn. Add a recipient on the "
+            "certificate record if it is missing.",
+        ),
     )
     notified_on = forms.DateField(
-        label="Date notified",
+        label=pgettext_lazy("Certificate contact", "Date notified"),
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-        help_text="Not before the withdrawal and not in the future.",
+        help_text=pgettext_lazy(
+            "Certificate contact", "Not before the withdrawal and not in the future."
+        ),
     )
     means = forms.ChoiceField(
-        label="Means",
-        choices=[("", "Select how"), *RecipientNotification.Means.choices],
+        label=pgettext_lazy("Certificate contact", "Means"),
+        # The model's original English labels are also used in the immutable audit reason.
+        choices=[
+            ("", pgettext_lazy("Certificate contact", "Select how")),
+            (RecipientNotification.Means.EMAIL, pgettext_lazy("Contact method", "Email")),
+            (RecipientNotification.Means.LETTER, pgettext_lazy("Contact method", "Letter")),
+            (RecipientNotification.Means.TELEPHONE, pgettext_lazy("Contact method", "Telephone")),
+            (RecipientNotification.Means.IN_PERSON, pgettext_lazy("Contact method", "In person")),
+            (RecipientNotification.Means.OTHER, pgettext_lazy("Contact method", "Other")),
+        ],
     )
     evidence_ref = forms.CharField(
-        label="Evidence reference",
+        label=pgettext_lazy("Certificate contact", "Evidence reference"),
         max_length=200,
-        help_text="Where the notice and any acknowledgement are kept, for example a document "
-        "number or the location in your controlled records.",
+        help_text=pgettext_lazy(
+            "Certificate contact",
+            "Where the notice and any acknowledgement are kept, for example a document "
+            "number or the location in your controlled records.",
+        ),
     )
     note = forms.CharField(
-        label="Note",
+        label=pgettext_lazy("Certificate contact", "Note"),
         required=False,
         max_length=2000,
         widget=forms.Textarea(attrs={"rows": 2}),
-        help_text="Required when the means is Other.",
+        help_text=pgettext_lazy("Certificate contact", "Required when the means is Other."),
     )
+
+    def __init__(self, *args, recipients=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        # Listed recipients, those still waiting first; the service rechecks the list.
+        self.fields["recipient"].choices = [
+            ("", pgettext_lazy("Certificate contact", "Select the recipient"))
+        ] + [(name, name) for name in recipients]
+        mark_required_when(self, "note", "means", RecipientNotification.Means.OTHER)
 
 
 class LotRecordForm(forms.Form):
@@ -239,3 +342,11 @@ class CheckForm(forms.Form):
             digest = digest_of(upload)
         cleaned["digest"] = digest
         return cleaned
+
+
+class IssuerForm(forms.Form):
+    expected_version = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    name = forms.CharField(label="Laboratory name", max_length=160)
+    address = forms.CharField(max_length=400, widget=forms.Textarea(attrs={"rows": 3}))
+    telephone = forms.CharField(label="Telephone number", max_length=60)
+    reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))

@@ -4,6 +4,7 @@ database guards and what the certificate says afterwards (synthetic data only)."
 
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -14,13 +15,14 @@ from analytical import services as analytical
 from analytical.contracts import resolve_reassessment
 from analytical.models import AnalyticalTest, Investigation
 from core.models import AuditEvent, ElectronicSignature
+from planning import figures
 from quality import dates, reassessment
 from quality.models import Lot, LotDates, Reassessment
 from reporting import services as reporting
 from tests.test_integrated_journey import PIN, dispose
 from tests.test_result_types_journey import build_world, record, review, run, submit
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 BASIS = "Retest period 12 months (SOP-SYN-QC-012); shelf life 24 months"
 SUITABLE, NOT_SUITABLE = Reassessment.Outcome.SUITABLE, Reassessment.Outcome.NOT_SUITABLE
@@ -230,8 +232,13 @@ def test_the_tests_belong_to_the_reassessment_and_the_lot_record_is_unchanged(wo
         assert "/reassess:" in test.spec.source and "synthetic-rt-spec@v1" in test.spec.source
     assigned = AuditEvent.objects.filter(action="test.assigned", after__reassessment=item.pk)
     assert assigned.count() == len(READINGS)
-    conclude(world, item, SUITABLE, today() + timedelta(days=180))
+    original_day = today()
+    next_day = original_day + timedelta(days=1)
+    with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=1)):
+        conclude(world, item, SUITABLE, next_day + timedelta(days=180))
     assert lot_record(world["lot"]) == before
+    assert list(figures.decided_lots(original_day, original_day)) == [world["lot"]]
+    assert not figures.decided_lots(next_day, next_day).exists()
 
 
 def test_a_page_opened_before_the_criteria_changed_assigns_nothing(world):
@@ -253,6 +260,7 @@ def test_a_failing_result_opens_an_investigation_that_holds_no_lot(world):
     assert investigation is not None and investigation.lot_id is None
     assert fresh(item).revision > item.revision
     assert "is open" in " ".join(reassessment.review(fresh(item)).blockers)
+    assert list(figures.oos_results(today(), today())) == [test]
 
 
 def test_a_test_not_completed_is_repeated_on_the_sample_taken_never_another(world):
@@ -471,7 +479,9 @@ def test_the_database_guards_a_reassessment(world):
         Reassessment.objects.filter(pk=done.pk).update(retest_on=today() + timedelta(days=95))
     # A reassessment's test stays with it: a linked test cannot move to the lot.
     test = AnalyticalTest.objects.filter(reassessment=done).first()
-    with pytest.raises(DatabaseError, match="reassessment of the test it follows"):
+    with pytest.raises(
+        DatabaseError, match="reassessment or cleaning sample of the test it follows"
+    ):
         with transaction.atomic():
             AnalyticalTest.objects.create(
                 pull=None,

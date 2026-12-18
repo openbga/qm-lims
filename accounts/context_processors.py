@@ -1,6 +1,16 @@
+from django.utils.translation import pgettext_lazy
+
 from core.services import AUDIT_READ_ROLES
 
 from .services import ROLES
+
+ROLE_LABELS = {
+    "admin": pgettext_lazy("Staff role", "Admin"),
+    "analyst": pgettext_lazy("Staff role", "Analyst"),
+    "auditor": pgettext_lazy("Staff role", "Auditor"),
+    "quality": pgettext_lazy("Staff role", "Quality"),
+    "reviewer": pgettext_lazy("Staff role", "Reviewer"),
+}
 
 
 def account_navigation(request):
@@ -12,5 +22,7 @@ def account_navigation(request):
         "can_view_audit": bool(roles & AUDIT_READ_ROLES),
         "can_manage_accounts": "admin" in roles,
         # The signed-in account's laboratory roles as the account pages name them (top bar).
-        "role_names": ", ".join(role.title() for role in sorted(roles)),
+        "role_names": ", ".join(str(ROLE_LABELS[role]) for role in sorted(roles)),
+        # The roles themselves, for the pages served only to one role (What's new links).
+        "account_roles": frozenset(roles),
     }

@@ -6,17 +6,21 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 """
 
 from dataclasses import dataclass, field
+from datetime import UTC, timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import BooleanField, Exists, F, OuterRef, Q, Subquery
+from django.db.models import BooleanField, Case, Exists, F, OuterRef, Q, Subquery, When
 from django.db.models.expressions import RawSQL
+from django.db.models.functions import Least, TruncMinute, TruncSecond
 from django.utils import timezone
 
-from . import growth
+from . import check_status, growth
 from .models import (
     Calibration,
     Equipment,
+    EquipmentWork,
     GrowthPromotionCheck,
+    InstrumentCheck,
     PreparationComponent,
     Qualification,
     ReagentLot,
@@ -73,11 +77,93 @@ def qualification_valid(qualification, at):
 
 
 def equipment_eligibility(equipment, at=None):
+    return equipment_findings([equipment], at)[0]
+
+
+def work_rechecks(at):
+    """Only a later measurement counts. Recording, correcting or accepting it later is
+    insufficient. One pass must cover every outstanding requirement."""
+    # At the precision entered, a reading in the same interval could predate the work.
+    # Saving the work proves it was complete, even if the clock still shows that time.
+    start = F("performed_at")
+    after = Least(
+        "recorded_at",
+        Case(
+            When(
+                performed_at=TruncMinute("performed_at", tzinfo=UTC),
+                then=start + timedelta(seconds=59, microseconds=999999),
+            ),
+            When(
+                performed_at=TruncSecond("performed_at", tzinfo=UTC),
+                then=start + timedelta(microseconds=999999),
+            ),
+            default=start,
+        ),
+    )
+    checks = (
+        InstrumentCheck.objects.filter(
+            plan__equipment_id=OuterRef("equipment_id"),
+            checked_at__gt=OuterRef("verify_after"),
+            recorded_at__lte=at,
+            passed=True,
+        )
+        .exclude(correction__recorded_at__lte=at)
+        .order_by("-checked_at", "-pk")
+    )
+    calibrations = Calibration.objects.filter(
+        equipment_id=OuterRef("equipment_id"),
+        performed_at__gt=OuterRef("verify_after"),
+        performed_at__lte=at,
+        accepted_at__lte=at,
+        state=Calibration.State.ACCEPTED,
+        outcome=Calibration.Outcome.PASS,
+    ).order_by("-performed_at", "-pk")
+    return (
+        EquipmentWork.objects.filter(requires_check=True, recorded_at__lte=at)
+        .exclude(correction__recorded_at__lte=at)
+        .alias(verify_after=after)
+        .annotate(
+            passing_check=Subquery(checks.values("pk")[:1]),
+            passing_calibration=Subquery(calibrations.values("pk")[:1]),
+        )
+        .order_by("equipment_id", "-verify_after", "-performed_at", "-pk")
+    )
+
+
+def work_refusal(kind):
+    return (
+        f"After this {kind}, record a passing instrument check or have a passing "
+        "calibration independently accepted. It must be performed after the work."
+    )
+
+
+def equipment_findings(items, at=None):
+    """Fetch check and service evidence in batches for the selected instruments."""
     at = at or timezone.now()
+    items = list(items)
+    ids = [item.pk for item in items]
+    plans = check_status.current_plans(at).filter(equipment_id__in=ids)
+    by_equipment = {plan.equipment_id: plan for plan in plans}
+    current_work = work_rechecks(at).filter(equipment_id__in=ids).distinct("equipment_id")
+    work = {entry.equipment_id: entry for entry in current_work}
+    return [
+        _equipment_finding(item, at, by_equipment.get(item.pk), work.get(item.pk)) for item in items
+    ]
+
+
+def _equipment_finding(equipment, at, plan, work):
     reasons = []
     evidence = {"asset_id": equipment.asset_id}
     if equipment.state != EQUIPMENT_STATES.IN_SERVICE:
         reasons.append("Equipment is out of service.")
+    if work:
+        evidence["equipment_work"] = {
+            "work": work.pk,
+            "check": work.passing_check,
+            "calibration": work.passing_calibration,
+        }
+        if not (work.passing_check or work.passing_calibration):
+            reasons.append(work_refusal(work.kind))
     latest = latest_calibration(equipment, at)
     if latest is None:
         reasons.append("No independently accepted calibration is on record.")
@@ -91,6 +177,15 @@ def equipment_eligibility(equipment, at=None):
         evidence["calibration_due"] = latest.due_date.isoformat()
         if _today(at) > latest.due_date:
             reasons.append(f"Calibration expired after {latest.due_date.isoformat()}.")
+    if plan:
+        evidence["instrument_check"] = {
+            "plan": plan.pk,
+            "entry": plan.last_entry,
+            "due": plan.due_on.isoformat(),
+            "blocks_use": plan.blocks_use,
+        }
+        if plan.blocks_use and plan.due_on <= _today(at):
+            reasons.append(f"Missing required instrument check, due {plan.due_on.isoformat()}.")
     if equipment.requires_qualification:
         qualified = [q for q in equipment.qualifications.all() if qualification_valid(q, at)]
         if qualified:
@@ -534,23 +629,14 @@ def check_use(*, analyst, activity, equipment=(), reagents=(), at=None):
     """All findings for one proposed piece of work; the work is allowed only if every one is ok."""
     at = at or timezone.now()
     findings = [analyst_eligibility(analyst, activity, at)]
-    findings += [equipment_eligibility(item, at) for item in equipment]
+    findings += equipment_findings(equipment, at)
     findings += [reagent_eligibility(item, at) for item in reagents]
     return findings
 
 
 def unassessed_failures(equipment):
     """Failed calibrations recorded since the last signed return to service (or ever)."""
-    from core.models import ElectronicSignature
-
-    returned = (
-        ElectronicSignature.objects.filter(
-            object_type="laboratory.equipment", object_id=str(equipment.pk), meaning="approved"
-        )
-        .order_by("-signed_at")
-        .values_list("signed_at", flat=True)
-        .first()
-    )
+    returned = check_status.last_return(equipment)
     failures = equipment.calibrations.filter(outcome=Calibration.Outcome.FAIL)
     if returned is not None:
         failures = failures.filter(recorded_at__gt=returned)
@@ -558,24 +644,28 @@ def unassessed_failures(equipment):
 
 
 def affected_uses(equipment):
-    """Uses since the last independently accepted passing calibration before the earliest
-    failure not yet assessed by a signed return to service. A later passing calibration does not
-    erase the interval: only the signed assessment closes it."""
+    """Combine the impact windows of every failure awaiting a signed assessment."""
     first = unassessed_failures(equipment).first()
-    if first is None:
+    checks = check_status.failed_checks(equipment)
+    if first is None and not checks:
         return ResourceUse.objects.none()
-    good = (
-        equipment.calibrations.filter(
-            outcome=Calibration.Outcome.PASS,
-            state=Calibration.State.ACCEPTED,
-            performed_at__lt=first.performed_at,
+    starts = []
+    if first:
+        starts.append(
+            equipment.calibrations.filter(
+                outcome=Calibration.Outcome.PASS,
+                state=Calibration.State.ACCEPTED,
+                performed_at__lt=first.performed_at,
+            )
+            .order_by("-performed_at")
+            .values_list("performed_at", flat=True)
+            .first()
         )
-        .order_by("-performed_at")
-        .first()
-    )
+    if checks:
+        starts.append(check_status.affected_since(equipment, checks))
     uses = ResourceUse.objects.filter(equipment=equipment)
-    if good:
-        uses = uses.filter(used_at__gte=good.performed_at)
+    if None not in starts:
+        uses = uses.filter(used_at__gte=min(starts))
     return uses.order_by("used_at", "pk")
 
 
@@ -597,9 +687,23 @@ def equipment_queryset(today=None):
         valid_until__gte=today,
     ).filter(Q(revoked_at__isnull=True) | Q(revoked_at__gt=now))
     return Equipment.objects.annotate(
+        pending_work=Subquery(
+            work_rechecks(now)
+            .filter(
+                equipment_id=OuterRef("pk"),
+                passing_check__isnull=True,
+                passing_calibration__isnull=True,
+            )
+            .values("kind")[:1]
+        ),
         last_outcome=Subquery(latest.values("outcome")[:1]),
         last_due=Subquery(latest.values("due_date")[:1]),
         qualified=Exists(qualified),
+        missing_check=Exists(
+            check_status.current_plans(now).filter(
+                equipment=OuterRef("pk"), blocks_use=True, due_on__lte=today
+            )
+        ),
     )
 
 
@@ -616,6 +720,10 @@ def equipment_status(equipment, today=None):
         return "Calibration overdue", "danger", "overdue"
     if equipment.requires_qualification and not equipment.qualified:
         return "Not qualified", "warning", "unfit"
+    if equipment.pending_work:
+        return f"Check after {equipment.pending_work}", "warning", "check_required"
+    if equipment.missing_check:
+        return "Check required", "warning", "check_required"
     if (equipment.last_due - today).days <= DUE_SOON_DAYS:
         return "Due soon", "warning", "due_soon"
     return "Ready", "success", "ready"
@@ -751,6 +859,14 @@ def equipment_filter(queryset, key, today=None):
     in_service = Q(state=EQUIPMENT_STATES.IN_SERVICE)
     passing = Q(last_outcome=Calibration.Outcome.PASS)
     fit_q = Q(requires_qualification=False) | Q(qualified=True)
+    if key == "check_required":
+        return queryset.filter(
+            in_service,
+            passing,
+            fit_q,
+            Q(missing_check=True) | Q(pending_work__isnull=False),
+            last_due__gte=today,
+        )
     if key == "out_of_service":
         return queryset.exclude(in_service)
     if key == "overdue":
@@ -760,6 +876,8 @@ def equipment_filter(queryset, key, today=None):
             in_service,
             passing,
             fit_q,
+            missing_check=False,
+            pending_work__isnull=True,
             last_due__gte=today,
             last_due__lte=today + timedelta(days=DUE_SOON_DAYS),
         )
@@ -768,6 +886,8 @@ def equipment_filter(queryset, key, today=None):
             in_service,
             passing,
             fit_q,
+            missing_check=False,
+            pending_work__isnull=True,
             last_due__gt=today + timedelta(days=DUE_SOON_DAYS),
         )
     if key == "unfit":

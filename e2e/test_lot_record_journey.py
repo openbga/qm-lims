@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 from django.urls import reverse
-from helpers import expect_form
+from helpers import expect_form, home_url
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import AuditEvent
@@ -49,7 +49,7 @@ def test_auditor_exports_the_record_and_an_analyst_cannot(live_server, released,
             page.get_by_label(re.compile(r"^Username\b")).fill(username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(base + "/")
+            expect(page).to_have_url(home_url(base))
 
         def shots(name):
             page.screenshot(path=str(artifacts / f"{name}-desktop.png"), full_page=True)

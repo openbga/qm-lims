@@ -30,26 +30,46 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django import template
+from django.http import QueryDict
 from django.template.base import token_kwargs
-from django.utils.html import strip_tags
+from django.utils import timezone
+from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
+from django.utils.translation import pgettext_lazy
 
-from core.grids import PageSizeForm
+from core.display import calendar_day, display_day, display_number, local_calendar_day
+from core.grids import PageSizeForm, page_params
 from core.navigation import nav_sections
 
 register = template.Library()
+register.filter(calendar_day)
+register.filter(local_calendar_day)
+register.filter(display_day)
+register.filter(display_number)
+
+
+@register.simple_tag
+def required_marker(field):
+    attrs = field.field.widget.attrs
+    required = field.field.required or attrs.get("aria-required") == "true"
+    if required or "data-vr-required-when" in attrs:
+        return format_html(
+            '<span class="vr-req" aria-hidden="true"{}>*</span>', "" if required else " hidden"
+        )
+    return ""
+
 
 # The one mapping from a status tone (includes/status.html) to a Bootstrap alert variant and the
 # label a notice opens with when the caller gives none.
 NOTICE_TONES = {
-    "neutral": ("secondary", "Note"),
-    "info": ("info", "Note"),
-    "progress": ("progress", "In progress"),
-    "success": ("success", "Done"),
-    "warning": ("warning", "Warning"),
-    "danger": ("danger", "Error"),
-    "hold": ("hold", "On hold"),
+    "neutral": ("secondary", pgettext_lazy("Staff notice", "Note")),
+    "info": ("info", pgettext_lazy("Staff notice", "Note")),
+    "progress": ("progress", pgettext_lazy("Staff notice", "In progress")),
+    "success": ("success", pgettext_lazy("Staff notice", "Done")),
+    "warning": ("warning", pgettext_lazy("Staff notice", "Warning")),
+    "danger": ("danger", pgettext_lazy("Staff notice", "Error")),
+    "hold": ("hold", pgettext_lazy("Staff notice", "On hold")),
 }
 
 # Page variables every component may read.
@@ -166,6 +186,46 @@ def list_results_values(values, body, slots, has_body):
         "has_rows": has_rows,
         "paginated": paginator is not None and values["paginate"] is not False,
     }
+
+
+def dateline_values(values, body, slots, has_body):
+    # A single laboratory day keeps the weekday, date and ISO week together at midnight.
+    return {"today": timezone.localdate()}
+
+
+def pagination_values(values, body, slots, has_body):
+    """The pager's links and the rows-per-page form's field names: the list's own parameters
+    (core.grids.page_params, from the Page's prefix), keeping every other one, so a second list
+    on the page pages on its own. Links as {% querystring %} builds them."""
+    page_obj = values["page_obj"]
+    prefix = getattr(page_obj, "page_prefix", "")
+    page_key, size_key = page_params(prefix)
+    request = values["request"]
+    query = request.GET if request else QueryDict()
+
+    def url(number):
+        params = query.copy()
+        params[page_key] = str(number)
+        return f"?{params.urlencode()}"
+
+    links = {}
+    paginator = getattr(page_obj, "paginator", None)
+    if paginator is not None:
+        if page_obj.has_previous():
+            links["first_url"] = url(1)
+            links["previous_url"] = url(page_obj.previous_page_number())
+        if page_obj.has_next():
+            links["next_url"] = url(page_obj.next_page_number())
+            links["last_url"] = url(paginator.num_pages)
+    # The rows-per-page form's hidden inputs: every other parameter, one pair per value. Taken
+    # here, not from request.GET.lists in the template, which a parameter named "lists" shadows.
+    kept = [
+        (key, value)
+        for key, values in query.lists()
+        if key not in (page_key, size_key)
+        for value in values
+    ]
+    return {"prefix": prefix, "page_key": page_key, "size_key": size_key, "kept": kept, **links}
 
 
 def notice_values(values, body, slots, has_body):
@@ -367,7 +427,7 @@ COMPONENTS = {
         I + "list_results.html",
         ("items", "noun", "filtered", "invalid", "clear_url", "paginate", "sizes", "grid",
          "empty_title", "empty_body", "action_url", "action_label", "no_results_title",
-         "no_results_body", "error_body"),
+         "no_results_body", "error_body", "pager_label"),
         body="block",
         derive=list_results_values,
     ),
@@ -458,7 +518,9 @@ COMPONENTS = {
         ("label", "asc", "desc", "first", "sort", "class", "col", "locked", "hidden", "priority"),
     ),
     "pagination": Component(
-        I + "pagination.html", ("page_obj", "noun", "filtered", "sizes", "grid"),
+        I + "pagination.html",
+        ("page_obj", "noun", "filtered", "sizes", "grid", "label"),
+        derive=pagination_values,
     ),
     "select_all": Component(I + "select_all.html", ("name", "label", "ready_label")),
     "row_select": Component(
@@ -502,7 +564,7 @@ COMPONENTS = {
     "app_footer": Component(I + "app_footer.html", ("centered",), reads=("source_code_url",)),
     "section_tabs": Component(I + "section_tabs.html", ("tabs", "label")),
     "nav": Component(I + "nav.html", reads=NAV_READS, derive=nav_values),
-    "dateline": Component(I + "dateline.html"),
+    "dateline": Component(I + "dateline.html", derive=dateline_values),
     "messages": Component(I + "messages.html", reads=("messages",)),
     "theme_menu": Component(I + "theme_menu.html"),
     "form_dialog": Component(I + "form_dialog.html"),
@@ -512,17 +574,33 @@ for _name, _spec in COMPONENTS.items():
     register.tag(_name, compile_component(_name, _spec))
 
 
-@register.simple_tag
-def page_size_field(per_page, noun):
-    """The rows-per-page select of includes/pagination.html, as a bound form field.
+def prefix_id_part(prefix):
+    """A list prefix as an id fragment, losslessly: a-z and 0-9 stay, every other character
+    becomes _<hex code point>_ ("A" → "_41_", "th-1" → "th_2d_1"). The result has no "-", so it
+    ends where the noun's slug begins. Encodes str(prefix), the text the field name and query
+    keys use (core.grids.page_params): a view may pass a number (paginate(..., prefix=42))."""
+    return "".join(
+        char if char in "abcdefghijklmnopqrstuvwxyz0123456789" else f"_{ord(char):x}_"
+        for char in str(prefix)
+    )
 
-    {% page_size_field paginator.per_page noun as field %}{{ field }}  (id "per-page-<noun>")
+
+@register.simple_tag
+def page_size_field(per_page, noun, prefix=""):
+    """The rows-per-page select of includes/pagination.html, as a bound form field; named
+    <prefix>-per_page for a prefixed list (core.grids.page_params).
+
+    {% page_size_field paginator.per_page noun prefix as field %}{{ field }}
+    Its id is "per-page-<noun slug>", or "per-page_<prefix_id_part(prefix)>-<noun slug>" for a
+    prefixed list: distinct for every distinct prefix (A and a included) and never equal to an
+    unprefixed id. The label takes its for from field.id_for_label.
     """
-    form = PageSizeForm(initial={"per_page": per_page})
+    form = PageSizeForm(prefix=prefix or None, initial={"per_page": per_page})
     widget = form.fields["per_page"].widget
+    slug = slugify(noun or "records")
     widget.attrs.update(
         {
-            "id": f"per-page-{slugify(noun or 'records')}",
+            "id": f"per-page_{prefix_id_part(prefix)}-{slug}" if prefix else f"per-page-{slug}",
             "class": "form-select form-select-sm w-auto",
             "data-vr-autosubmit": "",  # app.js submits on change; Show stays for no-JS
         }
@@ -541,38 +619,57 @@ def action_label(code):
 
 
 @register.filter
+def preserve_spaces(value):
+    """Keep a spacing-only correction visible in a reference or audit value."""
+    if isinstance(value, str) and "  " in value:
+        return format_html('<span class="vr-recorded-text">{}</span>', value)
+    return value
+
+
+@register.filter
 def when(value, style=""):
-    """A moment as the app shows it everywhere, inside <time datetime="ISO">: "2026-11-17 09:54
-    UTC" (Y-m-d H:i T, laboratory time zone), |when:"date" → "2026-11-17", |when:"seconds" →
-    seconds as in signatures and the audit trail. Takes a datetime, a date or an ISO string
-    (frozen JSON); never microseconds or "+00:00". Empty → "—"."""
+    """A local date or time with its precise ISO value. For staff records, "record"
+    (minutes) and "seconds" also show the laboratory zone and offset at that instant.
+    The default is compact, and "date" shows only the local day."""
     from datetime import date, datetime
 
     from django.utils import timezone
-    from django.utils.dateformat import format as date_format
-    from django.utils.html import format_html
 
     if value in (None, ""):
         return "—"
     if isinstance(value, str):
         try:
-            value = datetime.fromisoformat(value)
+            value = date.fromisoformat(value) if len(value) == 10 else datetime.fromisoformat(value)
         except ValueError:
             return value
-    if isinstance(value, datetime):
-        if timezone.is_aware(value):
-            value = timezone.localtime(value)
-        if style == "date":
+    aware = isinstance(value, datetime) and timezone.is_aware(value)
+    if aware:
+        value = timezone.localtime(value)
+    if style == "date" and isinstance(value, datetime):
+        value = value.date()
+    if not isinstance(value, datetime):
+        if isinstance(value, date):
+            return format_html('<time datetime="{0}">{0}</time>', value.isoformat())
+        return value
+
+    precision = "seconds" if style == "seconds" else "minutes"
+    shown = value.replace(tzinfo=None).isoformat(sep=" ", timespec=precision)
+    if aware:
+        zone = timezone.get_current_timezone_name()
+        # Django's T and O both go blank in the repeated hour. The converted
+        # instant knows which offset applies, including after the clocks go back.
+        if style in ("record", "seconds") and zone != "UTC":
+            if "/" in zone:
+                zone = format_html("{}/<wbr>{}", *zone.rsplit("/", 1))
             return format_html(
-                '<time datetime="{}">{}</time>',
-                value.date().isoformat(),
-                date_format(value, "Y-m-d"),
+                '<time datetime="{}">{} <span class="vr-time-zone">UTC{} · {}</span></time>',
+                value.isoformat(),
+                shown,
+                value.strftime("%:z"),
+                zone,
             )
-        shown = date_format(value, "Y-m-d H:i:s T" if style == "seconds" else "Y-m-d H:i T")
-        return format_html('<time datetime="{}">{}</time>', value.isoformat(), shown)
-    if isinstance(value, date):
-        return format_html('<time datetime="{0}">{0}</time>', value.isoformat())
-    return value
+        shown = f"{shown} {value.tzname()}"
+    return format_html('<time datetime="{}">{}</time>', value.isoformat(), shown)
 
 
 @register.filter(name="person")

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Change the attention thresholds. Context from planning.views.thresholds_change: page_title, crumbs, form (ThresholdForm), cancel_url.{% endcomment %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Calendar days an item may wait for a signature before the dashboards count it as waiting too long. A new threshold applies at once to everything waiting.</p>{% endblock %}
+{% block content %}
+{% form_page form=form cancel_url=cancel_url submit_label="Change thresholds" note="The change is recorded in the audit trail with your reason." %}{% endform_page %}
+{% endblock %}

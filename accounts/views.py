@@ -796,16 +796,18 @@ USER_COLUMNS = (
 @require_GET
 def user_list(request):
     from django import forms
-    from django.contrib.auth import get_user_model
     from django.core.paginator import Paginator
-    from django.db.models import Exists, OuterRef, Q
-    from django_otp.plugins.otp_totp.models import TOTPDevice
+    from django.db.models import Q
 
-    from core.models import PINCredential
     from core.services import require_role
 
-    from .models import LoginThrottle, SecurityKey
-    from .two_factor import CODE_FAILURE_LIMIT
+    from .account_lists import (
+        ATTENTION,
+        TWO_FACTOR,
+        account_states,
+        filter_attention,
+        with_two_factor,
+    )
 
     require_role(request.user, "admin")
 
@@ -821,32 +823,17 @@ def user_list(request):
         two_factor = forms.ChoiceField(
             required=False,
             label="Two-factor sign-in",
-            choices=[("", "On or off"), ("on", "On"), ("off", "Off")],
+            choices=[("", "On or off"), *TWO_FACTOR],
         )
+        attention = forms.ChoiceField(required=False, choices=[("", "Any attention"), *ATTENTION])
 
     filters = Filters(request.GET)
     for field in filters.fields.values():
         field.widget.attrs["class"] = (
             "form-select" if isinstance(field.widget, forms.Select) else "form-control"
         )
-    users = (
-        get_user_model()
-        .objects.prefetch_related("groups")
-        .annotate(
-            has_app=Exists(TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True)),
-            has_key=Exists(SecurityKey.objects.filter(user=OuterRef("pk"))),
-            # The states the account page shows: a PIN lock and a stopped second factor.
-            pin_locked=Exists(
-                PINCredential.objects.filter(user=OuterRef("pk"), locked_until__gt=timezone.now())
-            ),
-            factor_stopped=Exists(
-                LoginThrottle.objects.filter(
-                    user_id=OuterRef("pk"), code_failures__gte=CODE_FAILURE_LIMIT
-                )
-            ),
-        )
-        .order_by("username")
-    )
+    now = timezone.now()
+    users = account_states(now).defer("password").prefetch_related("groups").order_by("username")
     valid = filters.is_valid()
     if valid:
         data = filters.cleaned_data
@@ -861,10 +848,8 @@ def user_list(request):
             users = users.filter(groups__name=data["role"])
         if data["status"]:
             users = users.filter(is_active=data["status"] == "active")
-        if data["two_factor"] == "on":
-            users = users.filter(Q(has_app=True) | Q(has_key=True))
-        elif data["two_factor"] == "off":
-            users = users.filter(has_app=False, has_key=False)
+        users = with_two_factor(users, data["two_factor"])
+        users = filter_attention(users, data["attention"], now)
     else:
         users = users.none()
     params = request.GET.copy()
@@ -876,6 +861,9 @@ def user_list(request):
             "page_title": "Users and roles",
             "columns": USER_COLUMNS,
             "filters": filters,
+            "inline_filters": [filters[name] for name in ("q", "attention", "two_factor")],
+            "more_filters": [filters[name] for name in ("role", "status")],
+            "more_open": bool(request.GET.get("role") or request.GET.get("status")),
             "page": Paginator(users, 30).get_page(request.GET.get("page")),
             "query": params.urlencode(),
             "filtered": any(request.GET.get(k) for k in filters.fields),
@@ -914,6 +902,8 @@ def user_detail(request, pk):
         actions.append("reset_two_factor")
     if evidence["single_sign_on"] and target.pk != request.user.pk:
         actions.append("remove_single_sign_on")
+    if target.lab_ops_delivery:
+        actions = []
     history = (
         AuditEvent.objects.filter(object_type="accounts.user", object_id=str(pk))
         .select_related("actor", "electronicsignature")
@@ -1024,6 +1014,10 @@ def user_action(request, pk, action):
     if request.method not in {"GET", "POST"}:
         return HttpResponseNotAllowed(["GET", "POST"])
     target = get_object_or_404(get_user_model(), pk=pk)
+    if target.lab_ops_delivery:
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("The Lab Ops delivery account is read-only.")
     form = AccountChangeForm(
         request.POST or None,
         action=action,

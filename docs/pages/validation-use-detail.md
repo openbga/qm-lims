@@ -4,7 +4,7 @@ urls: validation:use_detail
 views: validation.views.use_detail
 templates: ops/record.html
 models: validation.UseAcceptance, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-11-17
+reviewed: 2026-12-14
 summary: One record of the laboratory's intended use: its content, the supported assays, the configuration its acceptance froze and, once accepted, what changed since.
 ---
 
@@ -47,6 +47,7 @@ Show one record of the laboratory's intended use: its content, the supported ass
 - **Changes since acceptance** (accepted record only): Kind, Code, Accepted, In force now, Change.
 - **Approved configuration frozen at acceptance** (once accepted or superseded) or **Approved configuration in force now** (while awaiting acceptance): Kind, Code, Version, Content hash (first 12 characters).
 - **Signatures** and **History** of the record.
+- Signature, history and **Viewed** times use the laboratory time zone. Outside UTC, the offset at each instant distinguishes repeated local times.
 
 ## Actions
 

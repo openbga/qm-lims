@@ -4,7 +4,7 @@ urls: catalog:method_version_new
 views: catalog.views.method_version_new
 templates: catalog/form.html
 models: catalog.MethodRevision, catalog.MethodQCCheck, catalog.MethodCalculationInput
-reviewed: 2026-12-07
+reviewed: 2026-12-14
 summary: Create the next draft version of a method. It starts with the calculation, inputs, file import, suitable resources, resource options and reviewer qualification of the latest version, and its QC checks when it runs in a QC batch.
 ---
 
@@ -79,7 +79,7 @@ Creates the next draft version of a method.
 - **Suitable resources**: the latest version's suitable instruments, reagents, reference standards and prepared solutions are copied, each with its use options, whatever the status of the latest version. Add or remove lines on the method record.
 - **Interval**: "The effective end must be after the start." Overlap with approved versions is worked out only at approval, where this version retires an earlier approved version whose period it overlaps (see Approve method version).
 - **Audit**: `method_revision.created` with your reason.
-- Date-time fields are labelled with the deployment time zone (setting `TIME_ZONE`, default UTC) and shown in it.
+- Enter both times in the laboratory time zone shown beside **Effective from** and **Effective until**. The date and time pickers use the same zone, which defaults to UTC.
 - **Form behaviour**: the page shows "Fields marked * are required. The change is recorded in the audit trail with your reason." An invalid or refused submission returns the form with status 422, keeps your entries and shows an error summary ("Check the highlighted field(s) below. Your entries were kept.") plus refusals from the server as form-level errors.
 
 ## Related pages

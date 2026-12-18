@@ -61,6 +61,10 @@ class SupplierQualification(models.Model):
     evidence_url = models.URLField(blank=True, max_length=500, validators=[http_url])
     valid_from = models.DateField()
     valid_until = models.DateField(help_text="Last day of validity (inclusive).")
+    # None keeps the existing date-only policy. There is no assumed testing frequency.
+    initial_lots = models.PositiveIntegerField(null=True, blank=True)
+    every_lots = models.PositiveIntegerField(null=True, blank=True)
+    every_months = models.PositiveIntegerField(null=True, blank=True)
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -73,6 +77,12 @@ class SupplierQualification(models.Model):
     class Meta:
         ordering = ["-recorded_at", "-id"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(initial_lots__gt=0)
+                & models.Q(every_lots__gt=0)
+                & models.Q(every_months__gt=0),
+                name="supplier_intervals_positive",
+            ),
             models.CheckConstraint(
                 condition=models.Q(valid_until__gte=models.F("valid_from")),
                 name="supplier_qualification_interval_ordered",
@@ -94,8 +104,105 @@ class SupplierQualification(models.Model):
         ]
 
     @property
+    def has_interval(self):
+        return bool(self.initial_lots or self.every_lots or self.every_months)
+
+    @property
     def label(self):
         return f"SQ-{self.pk}"
 
     def __str__(self):
         return f"{self.supplier.code} · {self.material.code}"
+
+
+class Reconfirmation(models.Model):
+    """An interval reached, then a signed comparison or an attributed change of receipt basis.
+
+    A call for comparison belongs to the qualification. Its counted receipts and due date
+    are frozen. Signing adds the actual lot compared, which for recovery after a failure is
+    a later lot, and the full evidence. An earlier decision is never changed.
+    """
+
+    class State(models.TextChoices):
+        DUE = "due", "Comparison due"
+        CONFIRMED = "confirmed", "Confirmed"
+        FAILED = "not_confirmed", "Not confirmed"
+        SUPERSEDED = "superseded", "Count superseded"
+
+    class Trigger(models.TextChoices):
+        INITIAL = "initial", "Initial testing"
+        LOTS = "lots", "Lot interval"
+        MONTHS = "months", "Month interval"
+        RECOVERY = "recovery", "Later lot required"
+
+    qualification = models.ForeignKey(
+        SupplierQualification, on_delete=models.PROTECT, related_name="reconfirmations"
+    )
+    trigger = models.CharField(max_length=10, choices=Trigger)
+    due_on = models.DateField()
+    basis = models.JSONField()
+    opened_at = models.DateTimeField(auto_now_add=True)
+    revision = models.PositiveIntegerField(default=1)
+    state = models.CharField(max_length=16, choices=State, default=State.DUE)
+    # NULL on past records. A signature may schedule the next comparison before its own
+    # row is saved, hence uniqueness on committing the transaction.
+    active = models.BooleanField(null=True, blank=True, default=True)
+    lot = models.ForeignKey(
+        "quality.Lot",
+        on_delete=models.PROTECT,
+        related_name="reconfirmations",
+        null=True,
+        blank=True,
+    )
+    evidence = models.JSONField(default=dict, blank=True)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["qualification", "active"],
+                deferrable=models.Deferrable.DEFERRED,
+                name="one_supplier_comparison_due",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        state__in=["due", "superseded"],
+                        lot__isnull=True,
+                        evidence={},
+                        signed_by__isnull=True,
+                        signed_at__isnull=True,
+                    )
+                    & (
+                        models.Q(
+                            state="due", active=True, active__isnull=False, revision=1, reason=""
+                        )
+                        | models.Q(state="superseded", active__isnull=True, revision=2)
+                    )
+                    | models.Q(
+                        state__in=["confirmed", "not_confirmed"],
+                        active__isnull=True,
+                        revision=2,
+                        lot__isnull=False,
+                        signed_by__isnull=False,
+                        signed_at__isnull=False,
+                    )
+                    & ~models.Q(evidence={})
+                )
+                & (models.Q(state="due") | ~models.Q(reason__regex=r"^\s*$"))
+                & ~models.Q(basis={}),
+                name="supplier_comparison_evidence",
+            ),
+        ]
+
+    @property
+    def label(self):
+        return f"RC-{self.pk}"
+
+    def __str__(self):
+        return self.label

@@ -4,7 +4,7 @@ type: changed
 impact: medium
 title: Every dashboard and overview count opens exactly the items it counts
 area: Dashboard
-link: quality:dashboard
+link: quality:flow
 ---
 Each count on the **Dashboard**, the **Stability** overview and the **Laboratory** overview now opens a list that shows exactly that many rows, and every Dashboard queue is a link. **Material lots** has a new **Queue** filter for the Dashboard's lot queues, **Sampling** a status **Awaiting quality assessment**, **Testing** a status **Retests and resamples not done**, and **Reserve samples** a status **Retention anchor not yet known**.
 

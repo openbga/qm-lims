@@ -16,10 +16,12 @@ WORKSPACE_PATHS = {
     "/lots/",
     "/sampling/",
     "/testing/",
+    "/worksheets/",
     "/planning/",
     "/stability/",
     "/trends/",
     "/monitoring/",
+    "/cleaning/",
     "/laboratory/",
     "/catalog/",
     "/suppliers/",
@@ -99,6 +101,8 @@ def test_menu_matches_destination_access(client, django_user_model, roles, staff
     for path in destinations:
         destination = client.get(path)
         if path in expected:
+            if path == "/":  # the home page opens the person's dashboard tab
+                destination = client.get(path, follow=True)
             assert destination.status_code == 200, path
         elif path in ("/", "/lots/"):  # the dashboard and the lot list send role-less accounts on
             assert destination.status_code == 302
@@ -115,10 +119,14 @@ def test_navigation_refreshes_after_role_changes(client, django_user_model):
     client.force_login(user)
     url = reverse("accounts:access")
     assert "/audit/" not in PrimaryNavigation(client.get(url)).links
+    worksheets = reverse("worksheets:list")
+    assert worksheets in PrimaryNavigation(client.get(url)).links
+    assert client.get(worksheets).status_code == 200
     user.groups.add(auditor)
     assert "/audit/" in PrimaryNavigation(client.get(url)).links
     user.groups.clear()
     assert PrimaryNavigation(client.get(url)).links == ACCOUNT_PATHS
+    assert client.get(worksheets).status_code == 403
 
 
 def test_anonymous_and_inactive_accounts_have_no_role_navigation(django_user_model):

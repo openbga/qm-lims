@@ -9,7 +9,7 @@ import re
 
 import pytest
 from django.urls import reverse
-from helpers import ACTION_TIMEOUT_MS, pick
+from helpers import ACTION_TIMEOUT_MS, home_url, pick
 from helpers import field as labelled
 from playwright.sync_api import expect, sync_playwright
 
@@ -67,7 +67,7 @@ def test_the_flora_leads_from_an_organism_to_its_isolates(
             page.get_by_label(re.compile(r"^Username\b")).fill(auditor.username)
             page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
             page.get_by_role("button", name="Sign in", exact=True).click()
-            expect(page).to_have_url(live_server.url + "/")
+            expect(page).to_have_url(home_url(live_server.url))
 
             # Trends › Flora: one row per organism, most isolates first.
             page.get_by_role("link", name="Trends", exact=True).click()

@@ -6,11 +6,12 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.translation import pgettext
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -22,6 +23,7 @@ from quality.models import Lot
 from . import certificate_data, checks, conformity, lot_record, services
 from . import evidence as ev
 from .forms import (
+    AddRecipientForm,
     AmendForm,
     CheckForm,
     IssueForm,
@@ -29,9 +31,10 @@ from .forms import (
     LotRecordForm,
     NotificationForm,
     ScopeForm,
+    StatementForm,
     WithdrawForm,
 )
-from .models import CertificateCheck, RecipientNotification, Report
+from .models import AWAITING_NOTIFICATION, CertificateCheck, RecipientList, Report, with_waiting
 from .render import RenderError
 
 logger = logging.getLogger(__name__)
@@ -58,7 +61,8 @@ STATUS_FILTERS = {
     "issued": Q(state="issued", version_count=1),
     "amended": Q(state="issued", version_count__gt=1),
     "withdrawn": Q(state="withdrawn"),
-    "awaiting_notification": Q(state="withdrawn", notified=False),
+    # Over `with_waiting()`: the one rule shared with the QC flow and the quality dashboard.
+    "awaiting_notification": AWAITING_NOTIFICATION,
 }
 
 
@@ -116,9 +120,7 @@ CERTIFICATE_COLUMNS = (
 @require_GET
 def report_list(request):
     services.require_reader(request.user)
-    reports = Report.objects.select_related("lot").annotate(
-        notified=Exists(RecipientNotification.objects.filter(report=OuterRef("pk")))
-    )
+    reports = with_waiting(Report.objects.select_related("lot"))
     query = request.GET.get("q", "").strip()
     filters = ReportFilterForm(request.GET)
     if not filters.is_valid():  # an unknown status lists every certificate
@@ -278,6 +280,21 @@ def report_detail(request, pk):
         version.signature = services.signature_for(version)
     latest = versions[0] if versions else None
     notifications = list(report.notifications.select_related("recorded_by"))
+    listed = list(report.listed_recipients.select_related("listed_by"))
+    notified_names = {n.recipient for n in notifications}
+    statements = {
+        s.object_id: s
+        for s in ElectronicSignature.objects.filter(
+            object_type="reporting.listedrecipient",
+            object_id__in=[str(r.pk) for r in listed if r.unreachable],
+            meaning="recipient_unreachable",
+        )
+    }
+    for recipient in listed:
+        recipient.notified = recipient.name in notified_names
+        recipient.waiting = not (recipient.notified or recipient.unreachable)
+        recipient.signature = statements.get(str(recipient.pk))
+    recipient_list = RecipientList.objects.filter(report=report).first()
     signatures = list(
         ElectronicSignature.objects.filter(
             object_type="reporting.report", object_id=str(report.pk)
@@ -306,7 +323,19 @@ def report_detail(request, pk):
             "snapshot": latest.snapshot if latest else None,
             "withdrawal": next((s for s in signatures if s.meaning == "withdrawn"), None),
             "notifications": notifications,
-            "awaiting_notification": report.state == "withdrawn" and not notifications,
+            "listed": listed,
+            "recipient_list": recipient_list,
+            "no_recipient_signature": ElectronicSignature.objects.filter(
+                object_type="reporting.recipientlist",
+                object_id=str(recipient_list.pk),
+                meaning="no_recipient",
+            ).first()
+            if recipient_list and recipient_list.revision > 1
+            else None,
+            "waiting": sum(r.waiting for r in listed),
+            "awaiting_notification": report.awaiting_notification,
+            "can_state_no_recipient": bool(recipient_list)
+            and not services.no_recipient_refusal(recipient_list),
             "signatures": signatures,
             "history": history,
             "can_issue": has_role(request.user, services.ISSUE_ROLE),
@@ -424,7 +453,10 @@ def withdraw(request, pk):
     services.require_role(request.user, services.ISSUE_ROLE)
     report = get_object_or_404(Report.objects.select_related("lot"), pk=pk)
     detail = reverse("reporting:detail", args=[report.pk])
-    form = WithdrawForm(request.POST or None, initial={"expected_revision": report.revision})
+    form = WithdrawForm(
+        request.POST or None,
+        initial={"expected_revision": report.revision, "recipients": report.recipient},
+    )
     context = {
         "page_title": f"Withdraw certificate · {report.number}",
         "report": report,
@@ -447,6 +479,8 @@ def withdraw(request, pk):
                     expected_revision=form.cleaned_data["expected_revision"],
                     reason=form.cleaned_data["reason"],
                     reference=form.cleaned_data["reference"],
+                    recipients=form.cleaned_data["recipient_names"],
+                    no_recipient_reason=form.cleaned_data["no_recipient_reason"],
                 )
             except PermissionDenied as exc:
                 context["denial"] = str(exc) or "This action is not permitted for you."
@@ -456,8 +490,12 @@ def withdraw(request, pk):
             else:
                 messages.success(
                     request,
-                    f"{report.number} withdrawn; every issued version is kept. Record the "
-                    "notification of its recipient.",
+                    pgettext(
+                        "Certificate contact",
+                        "%(certificate)s withdrawn; every issued version is kept. Record the "
+                        "notification of each listed recipient.",
+                    )
+                    % {"certificate": report.number},
                 )
                 return redirect(detail)
     return render(request, "reporting/withdraw.html", context, status=status)
@@ -473,26 +511,177 @@ def notify(request, pk):
     if request.method != "POST" and report.state != "withdrawn":
         messages.error(request, services.NOT_WITHDRAWN)
         return redirect(detail)
-    form = NotificationForm(request.POST or None, initial={"recipient": report.recipient})
-    if request.method == "POST" and form.is_valid():
+    listed = list(report.listed_recipients.all())
+    waiting = {r.pk for r in services.waiting_recipients(report)}
+    names = [r.name for r in listed if r.pk in waiting] + [
+        r.name for r in listed if r.pk not in waiting
+    ]
+    first = request.GET.get("recipient", "")
+    # A direct submission for a certificate that is not withdrawn is refused before the form,
+    # whose recipient choice is empty without a list, could hide the reason.
+    refused = request.method == "POST" and report.state != "withdrawn"
+    form = NotificationForm(
+        None if refused else request.POST or None,
+        recipients=names,
+        initial={"recipient": first if first in names else (names[0] if waiting else "")},
+    )
+    if refused:
+        form.cleaned_data = {}  # unbound: add_error expects it, and only the refusal shows
+        form.add_error(None, services.NOT_WITHDRAWN)
+    elif request.method == "POST" and form.is_valid():
         try:
             services.record_notification(actor=request.user, report=report, **form.cleaned_data)
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
-            messages.success(request, f"Notification of {form.cleaned_data['recipient']} recorded.")
+            messages.success(
+                request,
+                pgettext("Certificate contact", "Notification of %(recipient)s recorded.")
+                % {"recipient": form.cleaned_data["recipient"]},
+            )
             return redirect(detail)
     return render(
         request,
         "reporting/notify.html",
         {
-            "page_title": "Record notification",
+            "page_title": pgettext("Certificate contact", "Record notification"),
             "report": report,
             "withdrawal": services.withdrawal_signature(report),
             "form": form,
             "cancel_url": detail,
         },
         status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+def _withdrawn(request, pk):
+    services.require_role(request.user, services.ISSUE_ROLE)
+    report = get_object_or_404(Report.objects.select_related("lot"), pk=pk)
+    return report, reverse("reporting:detail", args=[report.pk])
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def add_recipient(request, pk):
+    """List a recipient found after the withdrawal, with a reason; no signature."""
+    report, detail = _withdrawn(request, pk)
+    if request.method != "POST" and report.state != "withdrawn":
+        messages.error(request, services.NOT_WITHDRAWN_LIST)
+        return redirect(detail)
+    form = AddRecipientForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            recipient = services.add_recipient(
+                actor=request.user, report=report, **form.cleaned_data
+            )
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(
+                request,
+                f"{recipient.name} added. The certificate awaits the notification of "
+                f"{recipient.name}.",
+            )
+            return redirect(detail)
+    return render(
+        request,
+        "reporting/recipient_add.html",
+        {
+            "page_title": "Add recipient",
+            "report": report,
+            "listed": report.listed_recipients.all(),
+            "form": form,
+            "cancel_url": detail,
+        },
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+def _statement(request, *, report, detail, target, refusal, sign, context):
+    """A signed statement about a withdrawn certificate's recipients. Opening it never signs."""
+    form = StatementForm(
+        request.POST or None, initial={"expected_revision": target.revision}, **context.pop("field")
+    )
+    context.update({"report": report, "form": form, "cancel_url": detail, "target": target})
+    # The target exists only for a withdrawn certificate (the caller answered 404 otherwise).
+    context["denial"] = refusal(target)
+    if context["denial"]:
+        return render(request, "reporting/recipient_statement.html", context, status=403)
+    status = 200
+    if request.method == "POST":
+        status = 422
+        if form.is_valid():
+            try:
+                sign(
+                    pin=form.cleaned_data["pin"],
+                    reason=form.cleaned_data["reason"],
+                    expected_revision=form.cleaned_data["expected_revision"],
+                )
+            except PermissionDenied as exc:
+                context["denial"] = str(exc) or "This action is not permitted for you."
+                return render(request, "reporting/recipient_statement.html", context, status=403)
+            except ValidationError as exc:
+                form.add_error(None, failure(exc))
+            else:
+                messages.success(request, context["done"])
+                return redirect(detail)
+    return render(request, "reporting/recipient_statement.html", context, status=status)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def unreachable(request, pk, recipient_pk):
+    """Sign that a listed recipient cannot be notified."""
+    report, detail = _withdrawn(request, pk)
+    recipient = get_object_or_404(report.listed_recipients, pk=recipient_pk)
+    return _statement(
+        request,
+        report=report,
+        detail=detail,
+        target=recipient,
+        refusal=services.unreachable_refusal,
+        sign=lambda **values: services.state_unreachable(
+            actor=request.user, recipient=recipient, **values
+        ),
+        context={
+            "page_title": f"Recipient cannot be notified · {report.number}",
+            "meaning": "recipient_unreachable",
+            "done": f"Signed: {recipient.name} cannot be notified.",
+            "field": {
+                "label": "Why the recipient cannot be notified",
+                "help_text": "For example the company has closed and no successor can be "
+                "found. Kept with your signature and shown on the certificate record.",
+            },
+        },
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def no_recipient(request, pk):
+    """Sign why no one outside the laboratory needs a notice, for a certificate withdrawn before
+    recipients were listed that names no one."""
+    report, detail = _withdrawn(request, pk)
+    recipient_list = get_object_or_404(RecipientList, report=report)
+    return _statement(
+        request,
+        report=report,
+        detail=detail,
+        target=recipient_list,
+        refusal=services.no_recipient_refusal,
+        sign=lambda **values: services.state_no_recipient(
+            actor=request.user, recipient_list=recipient_list, **values
+        ),
+        context={
+            "page_title": f"No recipient needs a notice · {report.number}",
+            "meaning": "no_recipient",
+            "done": "Signed: no recipient needs a notice of the withdrawal.",
+            "field": {
+                "label": "Why no recipient needs a notice",
+                "help_text": "For example the certificate was kept in the laboratory and never "
+                "sent. Kept with your signature and shown on the certificate record.",
+            },
+        },
     )
 
 

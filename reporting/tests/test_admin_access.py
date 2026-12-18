@@ -7,13 +7,14 @@ import pytest
 from django.urls import reverse
 
 from core.models import AuditEvent, ElectronicSignature
-from reporting import services, urls
+from reporting import issuer, services, urls
 from reporting.models import Report, ReportVersion
 from reporting.tests.conftest import PASSWORD, PIN, make_user
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("approved_issuer")]
 
 READ_ROUTES = {
+    "issuer",
     "list",
     "issue_preview",
     "detail",
@@ -22,7 +23,18 @@ READ_ROUTES = {
     "pdf",
     "data",
 }
-MUTATION_ROUTES = {"new", "issue_sign", "amend_sign", "withdraw", "notify"}
+MUTATION_ROUTES = {
+    "issuer_new",
+    "issuer_approve",
+    "new",
+    "issue_sign",
+    "amend_sign",
+    "withdraw",
+    "notify",
+    "recipient_add",
+    "recipient_unreachable",
+    "no_recipient",
+}
 # Takes a POST (the file to check) and changes no certificate; every reader may use it.
 LOOKUP_ROUTES = {"check"}
 
@@ -69,6 +81,7 @@ def state():
 
 def read_urls(report):
     return {
+        "issuer": reverse("reporting:issuer"),
         "list": reverse("reporting:list"),
         "issue_preview": reverse("reporting:issue_preview", args=[report.lot_id]),
         "detail": reverse("reporting:detail", args=[report.pk]),
@@ -82,11 +95,19 @@ def read_urls(report):
 def mutation_urls(report):
     digest = services.preview(report.lot)[1]
     return {
+        "issuer_new": reverse("reporting:issuer_new"),
+        "issuer_approve": reverse(
+            "reporting:issuer_approve", args=[issuer.IssuingLaboratory.objects.first().pk]
+        ),
         "new": reverse("reporting:new"),
         "issue_sign": reverse("reporting:issue_sign", args=[report.lot_id]) + f"?evidence={digest}",
         "amend_sign": reverse("reporting:amend_sign", args=[report.pk]) + f"?evidence={digest}",
         "withdraw": reverse("reporting:withdraw", args=[report.pk]),
         "notify": reverse("reporting:notify", args=[report.pk]),
+        "recipient_add": reverse("reporting:recipient_add", args=[report.pk]),
+        # The role is refused before the recipient is looked up.
+        "recipient_unreachable": reverse("reporting:recipient_unreachable", args=[report.pk, 1]),
+        "no_recipient": reverse("reporting:no_recipient", args=[report.pk]),
     }
 
 
@@ -175,15 +196,30 @@ def test_service_layer_also_refuses_admin_only(admins, report, people):
     assert report.versions.count() == 1
 
 
-def test_admin_with_quality_role_keeps_the_quality_actions(login, admins, report):
+def test_admin_with_quality_role_keeps_the_quality_actions(login, admins, report, people):
+    issuer.draft(
+        actor=people["quality"],
+        expected_version=1,
+        name="Synthetic Site",
+        address="Site A",
+        telephone="+1 202 555 0100",
+        reason="Move",
+    )
     client = login("adminquality")
     detail = client.get(read_urls(report)["detail"]).content.decode()
     assert "Amend certificate" in detail
     assert "New certificate of analysis" in client.get(read_urls(report)["list"]).content.decode()
     assert "Continue to signing" in client.get(read_urls(report)["amend_preview"]).content.decode()
+    # A notification and a recipient are recorded only for a withdrawn certificate (back to the
+    # record), and an issued certificate has no listed recipient or list to sign a statement on.
+    issued_only = {
+        "notify": 302,
+        "recipient_add": 302,
+        "recipient_unreachable": 404,
+        "no_recipient": 404,
+    }
     for name, url in mutation_urls(report).items():
-        # A notification is recorded only for a withdrawn certificate: back to the record.
-        assert client.get(url).status_code == (302 if name == "notify" else 200), name
+        assert client.get(url).status_code == issued_only.get(name, 200), name
     digest = services.preview(report.lot)[1]
     response = client.post(
         reverse("reporting:amend_sign", args=[report.pk]) + f"?evidence={digest}",

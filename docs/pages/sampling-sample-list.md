@@ -4,7 +4,7 @@ urls: sampling:sample_list
 views: sampling.sample_views.sample_list
 templates: ops/list.html
 models: quality.Sample, sampling.SampleAliquot, sampling.SampleReceipt, sampling.SampleCustody, stability.StorageLocation
-reviewed: 2026-12-07
+reviewed: 2026-12-10
 summary: The samples of lots with their handling in the laboratory: not received, awaiting quality assessment of the receipt, received, rejected on receipt or disposed of, and where each is kept.
 ---
 
@@ -21,7 +21,7 @@ summary: The samples of lots with their handling in the laboratory: not received
 1. Choose [[Not received]] in [[Status]] and select [[Apply]]. Open a sample and select [[Record receipt]] (analysts).
 ## Good to know
 - A sample appears here once its sampling is recorded on its lot. The page has no button to add one.
-- The [[Awaiting quality assessment]] filter lists only samples of lots still in Quarantine, the same as the Dashboard queue "Sample receipts to assess".
+- The [[Awaiting quality assessment]] filter lists only samples of lots still in Quarantine, the same as the QC flow queue "Sample receipts to assess".
 - [[Stored in]] is where the latest move took the sample, else where it was put on receipt. A disposed sample has no place.
 - Newest sampled first by default.
 
@@ -77,4 +77,4 @@ Follow every lot sample from sampling to disposal: whether it reached the labora
 - [Sampling plans](/sampling/plans/)
 - Sample record, Lot requirements and sampling
 - [Storage locations](/stability/locations/)
-- Dashboard (the queue "Sample receipts to assess")
+- [QC flow](/flow/) (the queue "Sample receipts to assess")

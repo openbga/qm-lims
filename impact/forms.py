@@ -113,15 +113,20 @@ class StartForm(forms.Form):
                 "quality_reference",
             ],
         ),
-        ("Nonconformance", [SYSTEM, NUMBER, LINK]),
+        ("Nonconformance", [SYSTEM, NUMBER, LINK, nonconformance_fields.SEVERITY]),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, offer_lab_ops=False, **kwargs):
         super().__init__(*args, **kwargs)
         nonconformance_fields.offer(self, last_system=nonconformance_fields.last_system())
+        if offer_lab_ops:
+            nonconformance_fields.offer_handoff(self)
 
     def grouped(self):
-        return [(legend, [self[name] for name in names]) for legend, names in self.groups]
+        return [
+            (legend, [self[name] for name in names if name in self.fields])
+            for legend, names in self.groups
+        ]
 
     def clean(self):
         return nonconformance_fields.clean_offered(self, super().clean())

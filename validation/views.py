@@ -3,7 +3,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,12 +11,14 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.views.decorators.http import require_http_methods
 
-from catalog.web import form_status, run
+from catalog.web import can, form_status, run
+from core.display import display_day
 from core.services import require_role
 from core.uploads import size_text
 from laboratory.forms import SigningForm
 from laboratory.ui import (
     action,
+    calendar_day,
     cell,
     day,
     external_link,
@@ -94,27 +96,7 @@ def drift(acceptance, configuration=None, release=None):
     configuration = configuration or services.configuration_in_force()
     release = services.running_release() if release is None else release
     rows = services.configuration_changes(acceptance.configuration, configuration)
-    accepted = acceptance.accepted_release
-    if not release:
-        finding = (
-            "unknown",
-            "The deployment does not state its release (set SOURCE_REVISION), so the running "
-            "release cannot be compared with the accepted one.",
-        )
-    elif not accepted:
-        finding = (
-            "unknown",
-            f"No release was stated when this record was accepted, so the running release "
-            f"({release}) cannot be compared with it.",
-        )
-    elif release != accepted:
-        finding = (
-            "changed",
-            f"The running release ({release}) is not the accepted one ({accepted}).",
-        )
-    else:
-        finding = ("", "")
-    return rows, finding
+    return rows, services.release_drift(acceptance, release)
 
 
 def _drift_text(rows, finding):
@@ -132,9 +114,8 @@ def _drift_text(rows, finding):
 
 def _acceptance_notice(acceptance, rows, finding, *, listing):
     """The notice on the list and on the accepted record: changed, not comparable or current."""
-    accepted = (
-        f"{acceptance.label} was accepted on {day(timezone.localdate(acceptance.accepted_at))}."
-    )
+    accepted_on = timezone.localdate(acceptance.accepted_at)
+    accepted = f"{acceptance.label} was accepted on {display_day(accepted_on)}."
     if rows or finding[0] == "changed":
         counted = (
             f"{len(rows)} approved version{'s' if len(rows) != 1 else ''} in force differ from "
@@ -179,7 +160,39 @@ def _acceptance_notice(acceptance, rows, finding, *, listing):
     }
 
 
-USE_STATUS = [(value, label) for value, label in UseAcceptance.State.choices]
+MY_ACCEPTANCE = ("mine", "Awaiting my acceptance")
+
+
+def with_my_acceptance(choices):
+    """``choices`` with the signed-in person's own queue (``MY_ACCEPTANCE``) right after the
+    awaiting-acceptance choice (``recorded``)."""
+    found = []
+    for value, label in choices:
+        found.append((value, label))
+        if value == "recorded":
+            found.append(MY_ACCEPTANCE)
+    return found
+
+
+USE_STATUS = with_my_acceptance(UseAcceptance.State.choices)
+
+
+def uses_to_accept(user, queryset=None):
+    """The records of the intended use of ``queryset`` (all by default) awaiting acceptance that
+    ``user`` may accept, annotated with ``waiting_since`` (a datetime: when the record was
+    recorded, ``UseAcceptance.recorded_at``).
+
+    The rule of ``services.use_person_refusal`` (accepting; signed with permission ``quality``):
+    the record awaits acceptance and ``user`` did not record it (``recorded_by``). None for an
+    inactive account or one without the quality role."""
+    queryset = UseAcceptance.objects.all() if queryset is None else queryset
+    if not can(user, services.KEEPER):
+        return queryset.none()
+    return (
+        queryset.filter(state=UseAcceptance.State.RECORDED)
+        .exclude(recorded_by=user.pk)
+        .annotate(waiting_since=F("recorded_at"))
+    )
 
 
 @login_required
@@ -190,7 +203,9 @@ def use_list(request):
     if data.get("q"):
         q = data["q"]
         queryset = queryset.filter(Q(title__icontains=q) | Q(intended_use__icontains=q))
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = uses_to_accept(request.user, queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
         request,
@@ -205,11 +220,11 @@ def use_list(request):
         label, tone = services.use_status(item)
         rows.append(
             [
-                cell(item.label, use_url(item), sub=item.title),
+                cell(item.label, use_url(item), sub=item.title, identifier=True),
                 status(label, tone),
                 person(item.recorded_by),
-                day(timezone.localdate(item.recorded_at)),
-                day(timezone.localdate(item.accepted_at)) if item.accepted_at else "",
+                calendar_day(timezone.localdate(item.recorded_at)),
+                calendar_day(timezone.localdate(item.accepted_at)) if item.accepted_at else "",
                 _drift_text(rows_now, finding) if current and item.pk == current.pk else "",
             ]
         )
@@ -430,7 +445,12 @@ def use_detail(request, pk):
         else None,
         ("Running release", _release_text(release)),
         ("Superseded", stamp(acceptance.superseded_at)),
-        ("Superseded by", cell(acceptance.superseded_by.label, use_url(acceptance.superseded_by)))
+        (
+            "Superseded by",
+            cell(
+                acceptance.superseded_by.label, use_url(acceptance.superseded_by), identifier=True
+            ),
+        )
         if acceptance.superseded_by_id
         else None,
         ("Withdrawn", stamp(acceptance.withdrawn_at)),
@@ -631,7 +651,27 @@ def rehearsal_url(rehearsal):
     return reverse("validation:rehearsal_detail", args=[rehearsal.pk])
 
 
-REHEARSAL_STATUS = [(value, label) for value, label in Rehearsal.State.choices]
+REHEARSAL_STATUS = with_my_acceptance(Rehearsal.State.choices)
+
+
+def rehearsals_awaiting_acceptance(queryset=None):
+    queryset = Rehearsal.objects.all() if queryset is None else queryset
+    return queryset.filter(state=Rehearsal.State.RECORDED)
+
+
+def rehearsals_to_accept(user, queryset=None):
+    """The rehearsals of ``queryset`` (all by default) awaiting acceptance that ``user`` may
+    accept, annotated with ``waiting_since`` (a datetime: when the rehearsal was recorded,
+    ``Rehearsal.recorded_at``).
+
+    The rule of ``services.rehearsal_person_refusal`` (accepting; signed with permission
+    ``quality``): the rehearsal awaits acceptance and ``user`` did not record it
+    (``recorded_by``). Refusals that apply to everyone (no evidence file) are not applied: the
+    record still waits. None for an inactive account or one without the quality role."""
+    queryset = rehearsals_awaiting_acceptance(queryset)
+    if not can(user, services.KEEPER):
+        return queryset.none()
+    return queryset.exclude(recorded_by=user.pk).annotate(waiting_since=F("recorded_at"))
 
 
 @login_required
@@ -644,7 +684,11 @@ def rehearsal_list(request):
         queryset = queryset.filter(
             Q(title__icontains=q) | Q(release__icontains=q) | Q(procedure_ref__icontains=q)
         )
-    if data.get("status"):
+    if data.get("status") == "mine":
+        queryset = rehearsals_to_accept(request.user, queryset)
+    elif data.get("status") == Rehearsal.State.RECORDED:
+        queryset = rehearsals_awaiting_acceptance(queryset)
+    elif data.get("status"):
         queryset = queryset.filter(state=data["status"])
     page, sort, descending = paginate(
         request,
@@ -657,9 +701,9 @@ def rehearsal_list(request):
         label, tone = services.rehearsal_status(item)
         rows.append(
             [
-                cell(item.label, rehearsal_url(item), sub=item.title),
+                cell(item.label, rehearsal_url(item), sub=item.title, identifier=True),
                 item.get_kind_display(),
-                day(item.performed_on),
+                calendar_day(item.performed_on),
                 item.release,
                 status(label, tone),
                 cell(str(item.file_count), numeric=True),
@@ -759,11 +803,11 @@ def _files_section(files):
     )
 
 
-def _rehearsal_facts(rehearsal):
+def _rehearsal_facts(rehearsal, *, date_text=day):
     facts = [
         ("Rehearsal of", rehearsal.get_kind_display()),
         ("Title", rehearsal.title),
-        ("Performed", day(rehearsal.performed_on)),
+        ("Performed", date_text(rehearsal.performed_on)),
         ("Release before", rehearsal.previous_release)
         if rehearsal.kind == Rehearsal.Kind.UPGRADE
         else None,
@@ -810,7 +854,7 @@ def rehearsal_detail(request, pk):
         crumbs=_rehearsal_crumbs((rehearsal.label, None)),
         state=status(label, tone),
         facts=[
-            *_rehearsal_facts(rehearsal),
+            *_rehearsal_facts(rehearsal, date_text=calendar_day),
             ("Recorded", stamp(rehearsal.recorded_at)),
             ("Accepted", stamp(rehearsal.accepted_at)),
             ("Withdrawn", stamp(rehearsal.withdrawn_at)),

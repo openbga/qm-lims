@@ -51,26 +51,38 @@ def _source_cell(use):
             use.aliquot.identifier,
             reverse("sampling:aliquot_detail", args=[use.aliquot_id]),
             sub="Aliquot",
+            identifier=True,
         )
     if use.sample_id:
         return cell(
             use.sample.reference,
             reverse("sampling:sample_detail", args=[use.sample_id]),
             sub="Sample",
+            identifier=True,
         )
     test = use.test
     if test.pull_id is not None:
         return cell(test.pull.label, test.subject_url, sub="Stability pull")
-    return cell(test.reassessment.sample_reference, test.subject_url, sub="Reassessment sample")
+    return cell(
+        test.reassessment.sample_reference,
+        test.subject_url,
+        sub=f"{test.reassessment.subject_name} sample",
+        identifier=True,
+    )
 
 
 def _subject_facts(test):
     """What the test belongs to, for the facts of the record and withdraw pages."""
     if test.pull_id is not None:
         return [("Stability pull", test.pull.label)]
+    if test.cleaning_sample_id is not None:
+        return [("Equipment", test.subject_number), ("Sample", test.sample_text)]
     if test.reassessment_id is not None:
         return [
-            ("Reassessment", f"{test.reassessment.label} of {test.reassessment.lot.number}"),
+            (
+                test.reassessment.subject_name,
+                f"{test.reassessment.label} of {test.reassessment.lot.number}",
+            ),
             ("Sample", test.reassessment.sample_reference),
         ]
     return [("Lot", test.lot.number), ("Sample", test.sample.reference)]
@@ -144,6 +156,7 @@ def subject_section(uses, held, *, what):
                     use.test.label,
                     reverse("analytical:test_detail", args=[use.test_id]),
                     sub=use.test.test_code,
+                    identifier=True,
                 ),
                 cell(quantity_text(use.quantity, use.quantity_unit), numeric=True),
                 cell(when(use.used_at), sub=person(use.recorded_by)),

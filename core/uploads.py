@@ -42,7 +42,7 @@ def size_text(size):
 
 def stored_bytes():
     """Bytes of every file the deployment stores: raw data of tests, evidence of rehearsals and
-    certificate files of reagent lots.
+    certificate files of reagent lots, and equipment service reports.
     ``RAW_DATA_TOTAL_MAX_BYTES`` is one ceiling for all of them."""
     from django.apps import apps
     from django.db.models import Sum
@@ -53,6 +53,7 @@ def stored_bytes():
             "analytical.RawDataFile",
             "validation.RehearsalFile",
             "laboratory.ReagentCertificate",
+            "laboratory.ServiceReport",
         )
     )
 

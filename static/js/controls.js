@@ -7,6 +7,8 @@
 //   input[data-vr-date]         typed date or date-time field with an inline calendar popover
 //   [data-vr-file]              file drop zone with the chosen file's name
 //   input[type=search]          one clear button
+//   select[data-vr-options-when] choices follow another select in the same form
+//   [data-vr-required-when]      required marker and accessible state follow a choice in the form
 //   [title]                     Bootstrap tooltip (focus and hover) instead of the native tooltip
 //   form                        novalidate: errors are server-rendered inline feedback
 (function () {
@@ -94,7 +96,7 @@
       node.focus({ preventScroll: true });
     }
     native.setAttribute("aria-hidden", "true"); // The labelled combobox is the accessible control.
-    ["aria-describedby", "aria-invalid"].forEach(function (name) {
+    ["aria-describedby", "aria-invalid", "aria-required"].forEach(function (name) {
       if (native.hasAttribute(name)) {
         node.setAttribute(name, native.getAttribute(name));
       }
@@ -359,7 +361,8 @@
     var label = labelText(select); // before Tom Select points the <label> at its own control
     var multiple = select.multiple;
     var remote = select.hasAttribute("data-vr-lookup");
-    var searchable = multiple || remote || select.options.length > LONG_LIST;
+    var searchable = multiple || remote || select.options.length > LONG_LIST ||
+      select.vrLongestList > LONG_LIST;
     var empty = Array.prototype.find.call(select.options, function (option) { return option.value === ""; });
     var plugins = {};
     if (multiple) {
@@ -663,7 +666,9 @@
     this.error = error;
     this.popover = null;
     this.calendar = null;
+    this.arrowObserver = null;
     this.time = null;
+    this.message = null;
 
     native.addEventListener("change", function () { self.commit(); });
     native.addEventListener("keydown", function (event) {
@@ -814,6 +819,11 @@
       });
       time.addEventListener("change", function () { self.applyTime(false); });
       this.time = time;
+      var message = document.createElement("div");
+      message.className = "vr-cal-message";
+      message.setAttribute("role", "alert");
+      popover.append(message);
+      this.message = message;
     }
     var shortcuts = document.createElement("div");
     shortcuts.className = "vr-cal-shortcuts";
@@ -865,6 +875,17 @@
     this.entry = { panel: popover, anchor: this.input, matchWidth: false };
   };
 
+  DateField.prototype.setPopoverMessage = function (message) {
+    // A time edit commits on blur. Moving the popover then can interrupt a click on Done.
+    if (!this.message || this.message.textContent === message) {
+      return;
+    }
+    this.message.textContent = message;
+    if (this.isOpen()) {
+      place(this.popover, this.input, false);
+    }
+  };
+
   // The time box (date-time fields): apply it to the chosen date, and close when asked.
   DateField.prototype.applyTime = function (close) {
     var date = this.parts().date || this.pending || "";
@@ -876,9 +897,14 @@
       return;
     }
     this.time.removeAttribute("aria-invalid");
-    if (date) {
-      this.set(date, time || "");
+    if (!date) {
+      if (close) {
+        this.setPopoverMessage("Pick a day in the calendar.");
+      }
+      return;
     }
+    this.setPopoverMessage("");
+    this.set(date, time || "");
     if (close) {
       this.close(true);
     }
@@ -891,6 +917,7 @@
       return;
     }
     this.pending = date;
+    this.setPopoverMessage("");
     if (time) {
       this.set(date, time);
     } else {
@@ -940,6 +967,13 @@
       },
     });
     this.calendar.init();
+    if (window.MutationObserver) {
+      this.arrowObserver = new MutationObserver(function () {
+        fillArrowIcons(self.host);
+      });
+      this.arrowObserver.observe(this.host, { childList: true });
+    }
+    this.setPopoverMessage("");
     if (this.time) {
       this.time.value = parts.time;
       this.time.removeAttribute("aria-invalid");
@@ -962,6 +996,7 @@
     if (!this.isOpen()) {
       return;
     }
+    this.setPopoverMessage("");
     this.popover.hidden = true;
     this.input.setAttribute("aria-expanded", "false");
     floating.delete(this.entry);
@@ -975,20 +1010,33 @@
   };
 
   DateField.prototype.destroy = function () {
+    if (this.arrowObserver) {
+      this.arrowObserver.disconnect();
+      this.arrowObserver = null;
+    }
     if (this.calendar) {
       this.calendar.destroy();
       this.calendar = null;
+      // Vanilla Calendar Pro's destroy() replaces mainElement with a clone of the original host.
+      this.host = this.popover.querySelector(".vr-cal-host") || this.host;
       this.host.replaceChildren();
     }
   };
 
-  // The calendar's month arrows carry Bootstrap Icons chevrons instead of its own images.
-  function arrowIcons(calendar) {
-    calendar.context.mainElement.querySelectorAll("[data-vc-arrow]").forEach(function (arrow) {
+  // The calendar's month and year arrows carry Bootstrap Icons chevrons instead of its own images.
+  function fillArrowIcons(root) {
+    if (!root) {
+      return;
+    }
+    root.querySelectorAll("[data-vc-arrow]").forEach(function (arrow) {
       if (!arrow.querySelector(".vr-icon")) {
         arrow.append(fragment(icon(arrow.getAttribute("data-vc-arrow") === "prev" ? "chevron-left" : "chevron-right")));
       }
     });
+  }
+
+  function arrowIcons(calendar) {
+    fillArrowIcons(calendar.context.mainElement);
   }
 
   function initDate(native) {
@@ -1288,16 +1336,94 @@
     }
   });
 
+  // A single select can offer a different list for each value of another select.
+  // Keep the empty choice and keep an entered value only while it is still offered.
+  var DEPENDENT_SELECT = "select[data-vr-options-when]";
+
+  function syncOptions(select) {
+    if (!select.form || settling(select)) {
+      return;
+    }
+    if (!select.vrChoices) {
+      select.vrChoices = JSON.parse(select.dataset.vrOptionsWhen);
+      select.vrLongestList = Object.values(select.vrChoices[1]).reduce(function (longest, group) {
+        return Math.max(longest, group.length + 1);
+      }, 0);
+    }
+    var rule = select.vrChoices;
+    var source = select.form.elements.namedItem(rule[0]);
+    if (!source || select.vrOptionSource === source.value) {
+      return;
+    }
+    select.vrOptionSource = source.value;
+    var options = rule[1][source.value] || [];
+    var previous = select.value;
+    var empty = select.querySelector('option[value=""]');
+    var picker = select.tomselect;
+    if (picker) {
+      picker.clear(true);
+      picker.clearOptions();
+    }
+    select.replaceChildren(empty);
+    options.forEach(function (pair) {
+      select.add(new Option(pair[1], pair[0], false, pair[0] === previous));
+    });
+    select.disabled = options.length === 0;
+    if (picker) {
+      picker.sync();
+      if (select.value !== previous) {
+        picker.trigger("change", select.value);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- conditional requirements
+
+  var CONDITIONAL_REQUIRED = "[data-vr-required-when]";
+
+  function syncRequired(field) {
+    var rule = JSON.parse(field.dataset.vrRequiredWhen);
+    var choice = field.form && field.form.elements.namedItem(rule[0]);
+    if (!choice || choice.disabled) {
+      return;
+    }
+    // A radio group has the checked value. A lone radio is returned as an input.
+    var value = choice.type === "radio" && !choice.checked ? "" : choice.value;
+    var required = rule[1].includes(value);
+    var group = field.closest(".vr-field");
+    var marker = group && group.querySelector(".vr-req");
+    if (marker) {
+      marker.hidden = !required;
+    }
+    [field, field.tomselect && field.tomselect.focus_node].filter(Boolean).forEach(function (node) {
+      if (required) {
+        node.setAttribute("aria-required", "true");
+      } else {
+        node.removeAttribute("aria-required");
+      }
+    });
+  }
+
+  document.addEventListener("change", function (event) {
+    var control = event.target;
+    if (control.matches("select, input[type=radio]") && control.form) {
+      each(control.form, DEPENDENT_SELECT, syncOptions);
+      each(control.form, CONDITIONAL_REQUIRED, syncRequired);
+    }
+  });
+
   // ---------------------------------------------------------------- init
 
   function init(scope) {
     scope = scope || document;
     each(scope, "form", function (form) { form.noValidate = true; });
+    each(scope, DEPENDENT_SELECT, syncOptions);
     each(scope, "select", initSelect);
     each(scope, "input[data-vr-suggest]", initSuggest);
     each(scope, "input[data-vr-date]", initDate);
     each(scope, "[data-vr-file]", initFile);
     each(scope, "input[type=search]", initSearch);
+    each(scope, CONDITIONAL_REQUIRED, syncRequired);
     each(scope, "[title]", initTooltip);
   }
 

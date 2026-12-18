@@ -25,7 +25,9 @@ urlpatterns = [
     path("whats-new/", include("whatsnew.urls")),
     path("", include("core.urls")),
     path("", include("quality.urls")),
+    path("manufacturing/", include("manufacturing.urls")),
     path("testing/", include("analytical.urls")),
+    path("worksheets/", include("worksheets.urls")),
     path("stability/", include("stability.urls")),
     path("sampling/", include("sampling.urls")),
     path("catalog/", include("catalog.urls")),
@@ -36,6 +38,7 @@ urlpatterns = [
     path("planning/", include("planning.urls")),
     path("trends/", include("trending.urls")),
     path("monitoring/", include("monitoring.urls")),
+    path("cleaning/", include("cleaning.urls")),
     path("", include("labels.urls")),
     path("", include("reporting.urls")),
 ]

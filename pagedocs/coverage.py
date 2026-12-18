@@ -24,10 +24,15 @@ EXEMPT_NAMES = {
     "pagedocs:doc": "The documentation endpoint itself.",
     "core:lookup": "JSON options of the remote select (core/lookups.py); renders no page.",
     "core:preference": "POST-only save of a presentation preference (core/preferences.py).",
+    "quality:dashboard": "The home address: redirects to the person's dashboard tab "
+    "(quality-analyst-dashboard.md, quality-flow.md) without rendering a page.",
+    "cleaning:sample_detail": "Redirects a cleaning sample (a scanned label) to its "
+    "verification (cleaning-verification-detail.md) without rendering a page.",
     "planning:take": "POST-only: the Assign to me button of a work list row; documented with the "
     "work list (planning-work-list.md).",
     "analytical:test_start": "POST-only: the Record testing started button of the test page; "
     "redirects back to the test; documented with the test record (analytical-test-detail.md).",
+    "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
     "analytical:instrument_read": "POST-only JSON: keeps a reading a connected balance or meter "
     "sent (analytical/readings.py); documented with the result pages that take readings.",
 }

@@ -11,12 +11,12 @@
 {% panel title="Issued record" heading_id="integrity-heading" class="mb-3" %}
   <dl class="vr-facts">
     {% fact label="Signature" %}{% if signature %}{{ signature.signer_name }} · {{ signature.meaning|meaning }} · {{ signature.signed_at|when:"seconds" }} · certificate record revision {{ signature.revision }}{% else %}Signature record not found{% endif %}{% endfact %}
-    {% if authorization %}{% fact label="Signed under" wide=True %}{% for item in authorization %}<a class="vr-id" href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}
+    {% if authorization %}{% fact label="Signed under" wide=True %}{% for item in authorization %}<a class="vr-id-link" href="{{ item.href }}">{{ item.label }}</a><small>{{ item.text }}</small>{% endfor %}{% endfact %}{% endif %}
     {% fact label="Size" %}{{ version.pdf_size }} bytes{% endfact %}
     {% fact label="PDF format" %}{% if version.pdf_format %}{{ version.pdf_format }}{% else %}Not declared (issued before certificates were written as archival PDF){% endif %}{% endfact %}
     {% fact label="Certificate data" %}{% if version.has_data %}Attached to the PDF and downloadable beside it, as JSON ({{ version.data|length }} bytes){% else %}None: issued before certificate data was produced{% endif %}{% endfact %}
-    {% if version.supersedes_id %}{% fact label="Amends" %}<a href="{% url 'reporting:version' report.pk version.supersedes.number %}">Version {{ version.supersedes.number }}</a>{% endfact %}{% endif %}
-    {% if version.superseded_by %}{% fact label="Superseded by" critical="info" %}{% status label="Superseded" tone="info" %}<small><a href="{% url 'reporting:version' report.pk version.superseded_by.number %}">Version {{ version.superseded_by.number }}</a></small>{% endfact %}{% endif %}
+    {% if version.supersedes_id %}{% fact label="Amends" %}<a class="vr-id-link" href="{% url 'reporting:version' report.pk version.supersedes.number %}">Version {{ version.supersedes.number }}</a>{% endfact %}{% endif %}
+    {% if version.superseded_by %}{% fact label="Superseded by" critical="info" %}{% status label="Superseded" tone="info" %}<small><a class="vr-id-link" href="{% url 'reporting:version' report.pk version.superseded_by.number %}">Version {{ version.superseded_by.number }}</a></small>{% endfact %}{% endif %}
   </dl>
   <p class="small mt-3 mb-1 text-break">PDF SHA-256 <span class="vr-id text-wrap text-break">{{ version.pdf_sha256 }}</span></p>
   {% if version.has_data %}<p class="small mb-1 text-break">Certificate data SHA-256 <span class="vr-id text-wrap text-break">{{ version.data_sha256 }}</span></p>{% endif %}

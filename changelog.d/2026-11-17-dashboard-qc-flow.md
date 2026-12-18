@@ -4,7 +4,7 @@ type: added
 impact: medium
 title: Dashboard shows the QC flow with counts
 area: Dashboard
-link: quality:dashboard
+link: quality:flow
 pr: 46
 ---
 The **Dashboard** shows the QC flow from lot to sample, result, review, disposition and certificate of analysis, with the number of items waiting at each stage and the date of the oldest. Each count opens the list it counts.

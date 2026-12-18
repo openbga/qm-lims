@@ -6,6 +6,10 @@ A restore rehearsal takes a backup with its manifest (`backup_manifest`), restor
 
 Use a fixture that exercises every populated workflow you rely on: approved native specifications, analytical observations, QC and OOS records, laboratory resources and qualifications, stability records and issued PDFs. Test negative trigger mutations, point-in-time recovery, encrypted off-machine backups, runtime-role separation, identity recovery and file media restoration separately. A rehearsal that uses the trusted service channel does not exercise interactive username/PIN signing. A rehearsal alone does not establish RPO/RTO or production recovery acceptance.
 
+## Laboratory time
+
+`TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, audit events, histories and records of sampling, test work, QC checks, investigations and supplier certificates show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Account activity, dashboard times and retirement notices use the zone abbreviation at the recorded instant. Check local date boundaries and filters before changing the zone. The audit CSV and timestamps on issued certificates remain in UTC.
+
 ## Bootstrap account access
 
 In the intended instance's application shell, after migrations, create the individual bootstrap account and explicitly assign its laboratory role:
@@ -19,7 +23,11 @@ Replace both occurrences of `admin` that identify the account if using another u
 
 `createsuperuser` alone grants no laboratory role. The laboratory `admin` role permits reading every area (including audit export and CoA PDF) and account administration, not scientific mutation; those still require explicit roles and independent actors. It does not grant Django `is_staff` or superuser status. The signed-in **Account access** page explains missing roles and links authorized staff administrators to the existing read-only Django account view. Explicit admins also see **Users and roles**, the signed web management interface. A superuser without the explicit role sees bootstrap guidance but cannot use that interface. Users without a role should ask their organization's account administrator; the access page and sign-out remain available.
 
-For an authorized synthetic demonstration in `DEBUG=true`, run `python manage.py seed_demo --actor admin --journey` only after the bootstrap sequence. The command accepts a superuser actor without the `admin` role but warns that the actor still lacks it; it never assigns roles to that actor. Seeding is deliberate and is not part of deployment or regulated production setup. `--publish-accounts` additionally writes the seeded non-administrator accounts, their shared password and their PIN into the sign-in announcement, signed by `demo_admin`, whose own credentials must differ (`DEMO_ADMIN_PASSWORD`, `DEMO_ADMIN_PIN`). Use it only on an instance meant to be open to anyone who can reach it. The published accounts can no longer change their own password or PIN or set up two-factor sign-in; an administrator's forced password reset or PIN re-enrollment ends that for an account.
+For an authorized synthetic demonstration in `DEBUG=true`, run `python manage.py seed_demo --actor admin --journey` only after the bootstrap sequence. `--journey` has `demo_quality` approve the seeded configuration and then seeds the [demonstration laboratory](#demonstration-laboratory). The command accepts a superuser actor without the `admin` role but warns that the actor still lacks it; it never assigns roles to that actor. Seeding is deliberate and is not part of deployment or regulated production setup. `--publish-accounts` additionally writes the seeded non-administrator accounts, their shared password and their PIN into the sign-in announcement, signed by `demo_admin`, whose own credentials must differ (`DEMO_ADMIN_PASSWORD`, `DEMO_ADMIN_PIN`). Use it only on an instance meant to be open to anyone who can reach it. The published accounts can no longer change their own password or PIN or set up two-factor sign-in; an administrator's forced password reset or PIN re-enrollment ends that for an account.
+
+## Issuing laboratory at installation or upgrade
+
+Reporting migration 0007 leaves the laboratory details empty. Before the next certificate issue or amendment, have one quality person record the laboratory’s name, address and telephone number under **Certificates → Issuing laboratory**. A different quality person must check and sign the version. Allow time for both steps when upgrading. Existing issued files remain available. A later draft leaves the last signed version in force until its successor is approved.
 
 ## Signed account administration
 
@@ -39,6 +47,117 @@ Enroll the administrator's own PIN at `/signature-pin/` by confirming the login 
 | Change sign-in announcement | Enter or edit the title and text, choose whether the sign-in page shows it, give a reason and sign. The text is public before sign-in and its earlier versions stay in the audit trail |
 
 Every administrative web change signs the account revision with meaning `account_authorized` and records safe before/after values. A sign-in announcement change signs the announcement revision with meaning `announcement_authorized` and records the previous and new text. The account detail history shows this evidence; no password, PIN or credential hash is exposed. All account-management changes revoke existing target sessions on their next request; signatures additionally check revocation inside their transaction. Self-administration signs out the actor immediately. A stale page must be reloaded and reviewed before signing. Trusted `create_staff`/`assign_roles` operator commands remain audited but unsigned; restrict application-shell access and document its use under the recovery procedure.
+
+## Deliver nonconformances to OpenBGA Lab Ops
+
+Apply the application migrations before enabling the connection. In Lab Ops, register this
+deployment as an external system and set its HTTPS origin. Enable the nonconformance module and
+issue a scoped token with `nc.open` and `nc.read`. Store the token through the deployment's secret settings.
+
+| Setting | Value |
+|---|---|
+| `LAB_OPS_BASE_URL` | HTTPS origin of the Lab Ops deployment that issued the token |
+| `LAB_OPS_TOKEN` | Full bearer token with `nc.open` for requests and `nc.read` for checks |
+| `LAB_OPS_QM_BASE_URL` | This deployment's HTTPS origin as registered in Lab Ops, including any non-default port |
+
+Use origins without a path prefix, query or fragment. Set the same connection values on the
+web service and both scheduled processes. At the request steps, QM LIMS checks the
+connection's capabilities and offers the request when the module and scope are available. Pages
+reuse the last answer for one minute in each web process, so after the module, the scope or the
+connection changes, the offer follows within a minute. Saving a request always asks Lab Ops
+again. Staff can type a reference when the connection is absent or unavailable. The synthetic
+demo leaves the connection unset.
+
+Run the following from the same release and against the same database as the web service.
+Schedule it every minute. Each run handles up to 50 due requests. Overlapping runs skip locked
+records, and Lab Ops recognizes retries by the request's original key and body.
+
+```sh
+python manage.py deliver_lab_ops_requests
+```
+
+Each delivery attempt is recorded in the investigation or assessment history by the reserved
+inactive account `system.lab_ops_delivery`. Leave this account inactive, without usable
+credentials, roles, staff status or permissions: the command refuses to run otherwise. The
+command creates it on the first delivery run with due work. Users and roles shows this account
+read-only. The username is reserved when creating staff accounts. Resolve any pre-existing
+name collision before enabling delivery. The worker refuses to use a staff identity.
+Check waiting records for
+connection, token, scope, module, rate limit or transport failures. A waiting request is retried
+after one minute, then after two, four and so on up to one hour between attempts, so after a
+long outage or a token rotation delivery resumes within an hour without action. A timeout can
+occur after Lab Ops has created the record; the retry sends the same key and receives the same
+number. Use the original Lab Ops deployment and connection when rotating a token so receipts
+remain available. If the recorded Lab Ops address changes, delivery waits for the original
+address.
+
+If an attempt cannot be recorded here (a database or audit failure), the run logs the request id
+and the error type, postpones that request and continues with the others. The command then exits
+with an error after its count, so the scheduler reports it. The request shows "A delivery attempt
+could not be recorded here. Delivery will be retried."
+
+A request that is waiting for delivery, or delivered, counts at conclusion. Later delivery
+displays the returned number and link without editing signed evidence. Quality can cancel an
+undelivered request while the source record is open. Cancel any undelivered request before withdrawing
+an assessment started in error. The command stops any request still queued on a withdrawn
+assessment without sending it and records why. A delivered reference stays on the assessment.
+
+### When delivery of a request stops
+
+A conflict (409) or another refusal that a retry cannot change (for example 400 for invalid
+input, such as a link-back host that is not the one registered in Lab Ops, or 413 or 415) stops
+delivery. The record
+shows "Lab Ops delivery stopped." with the reason, and the command sends nothing more for it.
+The saved request cannot be edited or sent again, so correcting the registration afterwards
+does not deliver it.
+
+| Record | What to do |
+|---|---|
+| Open | The stopped request does not count at conclusion: the conclusion page and the signature are refused until it is cancelled. Check in Lab Ops whether a nonconformance exists for the record (a timeout before the refusal can hide one). Quality then selects **Cancel Lab Ops request**, gives the reason, and enters the reference by hand with **Record nonconformance**: the existing Lab Ops number, or the number of one raised in Lab Ops by hand. One request is kept per record, so a second request cannot be made. Correct the cause (usually the registered origin or the token's scope) before the next request. |
+| Closed | Only a request that was still waiting when the conclusion was signed can stop afterwards. The signed conclusion keeps that request and cannot change, and the request can no longer be cancelled. Raise the nonconformance in Lab Ops by hand, naming the QM LIMS record (for example INV-12) in it, and keep the cross-reference under your quality procedure. The record here keeps showing that delivery stopped, with the reason; the product review data and the lot record export state the same. |
+
+To find stopped requests, filter the audit trail by the action `nonconformance.lab_ops_delivery`:
+the event of a stopped request records the outcome `stopped` and the reason.
+
+### Check Lab Ops status
+
+After migrating, schedule the following command alongside delivery. A token previously issued
+with only `nc.open` needs replacement on the same connection to add `nc.read`. Delivery can
+continue while reads are unavailable.
+
+```sh
+python manage.py refresh_lab_ops_statuses
+```
+
+Start with one run a minute. Each run checks up to five delivered references from the configured
+Lab Ops address, rotating from the least recently attempted. A round over 100 references
+therefore takes about 20 minutes at that cadence. Choose a schedule that leaves room for
+delivery and capability checks within the shared 60 requests per token per UTC minute. Check
+the command's success and failure counts. If failures persist, check the token, scope, module,
+connectivity and request volume. The next round retries failed checks.
+
+Only a successful read of the matching number updates the displayed status and check time.
+Until then the record shows that no check has succeeded. After a failure, an earlier status
+stays visible with its original time and a warning. The quality dashboard and follow-up list
+include concluded records with a last known open status. Manual references and requests without
+a successful check stay off the list. With the connection removed, the status and queue are
+hidden. Opening a record or queue sends no status request.
+
+The delivery account records the first observation, status changes, failures and recoveries as
+`nonconformance.lab_ops_status` events on the status record. Repeated checks with the same
+outcome update the check times without adding events. These observations never change a signed
+conclusion and stay out of lot exports and product reviews.
+
+### Rolling back
+
+Do not migrate `nonconformances` back past `0003_labopsrequest` once requests exist. Reversing it
+drops the table with every saved request, including requests that signed conclusions kept.
+
+Reversing `0005_lab_ops_status` loses the cached observations and check times. It leaves the
+requests and signed evidence intact.
+
+The [OpenBGA Lab Ops inbound API](https://github.com/openbga/lab-ops/blob/main/docs/inbound-api.md)
+describes the connection, retries, refusals and status checks (accessed 2026-12-14).
 
 ## Responsibilities and recovery decisions
 
@@ -144,9 +263,10 @@ For an incident, preserve the original service/database, record the requested re
 
 ```sh
 umask 077
+mkdir -p backups/archives
 uv run python manage.py archive_records --operator a.quality \
   --purpose "Yearly archive of 2026 records" \
-  --output "archives/qm-lims-records-$(date -u +%Y%m%dT%H%M%SZ)"
+  --output "backups/archives/qm-lims-records-$(date -u +%Y%m%dT%H%M%SZ)"
 ```
 
 `--operator` is the username of an active account with the quality, auditor or admin role; each lot's export is recorded in its audit trail under that account with the purpose given. Without `--lot NUMBER` or `--state STATE` (both repeatable; states are `quarantine`, `released`, `rejected` and `cancelled`) every lot is archived. The output folder must not exist. The command exports one lot after another, writes the index (`archive.json`) last with `SHA256SUMS`, then runs the check and exits nonzero if it fails; a run that stops part way says how many lots were exported and leaves a folder without an index: remove it and run again. Each lot's package is built as the lot page's export builds it, rendering a PDF per lot, so archiving many lots takes a while and the folder grows with the raw-data files and certificates it copies. Run it where the folder can be kept: on Render, not on the web service's disk, which is not kept; use a machine that reaches the database with the release's code, as for the restore check.
@@ -154,7 +274,7 @@ uv run python manage.py archive_records --operator a.quality \
 Check an archive from inside it, or name it, with any Python 3.10 or later and nothing else:
 
 ```sh
-cd archives/qm-lims-records-20261210T030000Z
+cd backups/archives/qm-lims-records-20261210T030000Z
 python3 verify_archive.py . --report ../check-20261210.json
 # or, with the application: uv run python manage.py verify_archive <folder> --report <file>
 ```
@@ -170,7 +290,76 @@ python3 verify_archive.py . --report ../check-20261210.json
 
 With `--earlier <folder>` it also checks an earlier archive and compares the two, as across an upgrade: `retained` fails if a lot, a record of a lot, a field of such a record, a signature, an audit event, an audit review or a stored file (found by the record holding it and its SHA-256) of the earlier archive is missing from this one, or if a signature, an audit event, an audit review or a file differs. `changed values` lists for review every value of a lot's records that changed (a lot's state and revision as work continues, for one) and configuration that changed or is no longer referenced, since configuration is exported as it stands at each export. Archive immediately before and after an upgrade, with no work in between, and there should be none. The command exits 0 when every check passes, 2 when nothing failed but a check is marked *review*, and 1 when a check failed. The report (`--report`, a new file outside the archive, readable by its owner only) lists every check with all its problems; the printed summary shows the first 50 of each. Keep the report, with the SHA-256 printed, as the evidence of the check. A report never replaces a file.
 
-The check proves that the archive is complete and unchanged since it was written, not that every page reads as intended, and a matching checksum shows consistency with the lists, not resistance to someone rewriting both a file and the lists: also open a sample of `record.pdf` files and certificates in a PDF reader and record that in the laboratory's procedure. An archive holds the lots' records with people's names: keep it restricted, in more than one place, as the laboratory's records procedure says. Records that belong to no lot (environmental monitoring, equipment, training and validation records) are not archived here; the database backup and its restore check keep them. Before retiring the system, archive every lot, check the archive, take a last backup with its manifest and keep both.
+The check proves that the archive is complete and unchanged since it was written, not that every page reads as intended, and a matching checksum shows consistency with the lists, not resistance to someone rewriting both a file and the lists: also open a sample of `record.pdf` files and certificates in a PDF reader and record that in the laboratory's procedure. An archive holds the lots' records with people's names: keep it restricted, in more than one place, as the laboratory's records procedure says.
+
+## Archive of laboratory records
+
+Use a separate folder for records kept independently of a lot. This works even when the laboratory has no lots. Run the command as a trusted operator with the same access and file protections as for a lot archive. Use a restricted parent directory and the username of the active quality, auditor or administrator account responsible for the export.
+
+```sh
+umask 077
+mkdir -p backups/archives
+folder="backups/archives/qm-lims-laboratory-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run python manage.py archive_records --laboratory --operator a.quality \
+  --purpose "Synthetic retirement rehearsal" --output "$folder"
+python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
+```
+
+The command reads one PostgreSQL snapshot and writes a private staging folder (`.qm-lims-archive-…`) beside the destination. It rechecks the operator's access and records the export before publishing the folder, with `archive.json` last. The default laboratory index uses `oq.laboratory-archive/5`; the checker also reads versions 1 to 4. A destination without an index is incomplete, even if an export event exists. If interrupted, protect any partial files and repeat into a new folder. The selection covers all the following records. The lot filters `--lot` and `--state` do not apply.
+
+| Area | Records |
+|---|---|
+| Equipment and training | Equipment, device connections, calibrations, check versions, checks, original readings, maintenance, repairs, service reports, training and qualifications for people and equipment |
+| Environmental and utility monitoring | Points, versions of limits and their parameters, schedules, missed periods, routes and stops, samples and readings including corrections, isolates and identifications, investigations and the readings and trend findings they cover |
+| Cleaning verification | Plans for production equipment, their versions with the sampling locations and residue limits of approved versions (a draft's lines can still be removed), verifications with their samples, visual inspection and conclusion. A concluded verification keeps the results and investigations its conclusion froze; the tests themselves are testing records. |
+| Validation | Intended use, rehearsals and their original attachments, periodic reviews, findings and access decisions |
+| History | Audit events and signatures on these records and the reviews of those events. A review that also covered other areas lists only the events in this archive. |
+
+Read `records.txt` in a UTF-8 text editor. Find a record by its type and id, then look for that type and id in the audit events and signatures. Signatures preserve the signer's name at signing. The directory lists names at export. For analysis, each `records/*.jsonl` file holds one JSON object per line. The index gives field labels, choices, reference types and counts. The records keep the units as entered. Treat service reports and rehearsal files as untrusted uploads. Keep external evidence separately. A link to another area, such as an impact assessment, identifies that record and does not copy it. A lot archive keeps the uses on that lot.
+
+Find **Equipment log** and the asset ID in `records.txt`. Each entry gives the time, type, source record and ID. Follow the work record to see the performer, original report, and any correction and reason. The same index in `equipment-log.jsonl` groups entries by equipment ID, newest first. By default each use gives only a dated reference.
+
+To keep the details of all equipment uses, including work outside lots, add `--equipment-uses` to `--laboratory`. The index uses `oq.laboratory-archive/6`. The option requires a laboratory archive and cannot take lot filters.
+
+```sh
+folder="backups/archives/qm-lims-laboratory-uses-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run python manage.py archive_records --laboratory --equipment-uses --operator a.quality \
+  --purpose "Synthetic equipment history check" --output "$folder"
+python3 "$folder/verify_archive.py" "$folder" --report "$folder-check.json"
+```
+
+The extra table keeps the equipment, time, user, activity and eligibility evidence for each use. It includes uses that also appear in lot archives so that a batch gaining its first lot later cannot remove a use from the next laboratory archive. The work type and ID identify the source. Keep the original work separately.
+
+One bench event on the first equipment use lists all uses for that operation. Reagent use IDs in a mixed event remain references. The archive omits reagent use rows and their separate events. A chamber use recorded directly on a stability pull retains the pull reference. The pull event stays with the lot.
+
+The standalone check needs Python 3.10 or later. Run only a trusted copy. In **Audit trail**, filter **Action** by `laboratory.records_archived`. Open **Inspect values** for the operator's event and match the archive id and index SHA-256 to the report's `archive_id` and `index_sha256`. The **Laboratory.resourceuse** count (`laboratory.resourceuse` in the CSV) appears only when equipment uses were selected, even if it is zero. Keep the digest independently of the archive. Self-contained checksums alone cannot establish who created a copy. Inspect the text and a sample of the originals as part of the laboratory's procedure.
+
+Before and after an upgrade, pause work and create both kinds of archive. Compare each pair separately using the later checker and a new report file outside both folders. The checker reads versions 1 to 4. Use the same selection on each side of an upgrade. Compare version 1 with 3 for the default selection and version 2 with 4 for the full equipment uses. A review may now list additional events for newly included records. The checker still requires all links to earlier events. Older checkers cannot read the new versions. A comparison across selections or back to an older format fails.
+
+```sh
+python3 "$later/verify_archive.py" "$later" --earlier "$earlier" --report "$later-check.json"
+```
+
+Missing records, fields, files or references within the selection fail the check, as do changed signatures, audit entries, audit reviews, approved check plans, instrument checks, original device readings, maintenance, repairs, equipment uses and attachments across archives. The checker compares each log entry with its source in the selection, checks approved plans against their signatures and compares work, checks and readings with their attributed events. A missing bench event fails the check. A difference in user, work reference or activity between an equipment use and its event needs review. The checker also flags a calibration or qualification belonging to a different instrument or person. It checks references as recorded and does not reassess eligibility. Other changed field values need review, for example when an instrument left service between exports. The check also recomputes hashes for frozen monitoring records, intended use, periodic review evidence, signatures and rehearsal files. A mismatch already present at export needs investigation. The same exit statuses apply to both archive types.
+
+The checker compares frozen monitoring limits, sample and investigation records, accepted configurations and lists of rehearsal files with their own signatures. Superseded limits and configurations keep the evidence accepted at the time. A missing signature fails the check. A difference between the frozen fields and the signed copy requires review, even if the stored checksum matches the fields.
+
+Each concluded periodic review must have its own signed conclusion. A difference in any signed field, including the outcome, summary, revision or evidence checksum, requires review. For the conclusion time the comparison uses the precision of the signature. The archive retains the full timestamp. The checker compares the frozen evidence with the signature even without an earlier archive. It does not recreate the evidence from current records. Closing a finding later changes the finding and leaves the signed review intact.
+
+Before retirement, verify both archives, take a final database backup with its manifest, check its restoration in isolation and retain all copies and results under the laboratory's policy.
+
+### Capacity planning
+
+Budget space for both archives, the final backup and the retained copies. Neither archive command limits the number of records. Stored attachments contribute their full size. A test or rehearsal accepts up to 20 files. The per-file limit defaults to 10 MiB and can be set up to 50 MiB. The optional shared storage ceiling also applies when files are attached. See [Raw-data files](#raw-data-files).
+
+The laboratory archive writes its text copy and tables incrementally and reads one attachment at a time. Verification keeps record ids, reference sets, instrument log keys and times, signed-event details and the revisions and checksums of concluded reviews in memory. With equipment uses selected, it also keeps the subject IDs of calibrations and qualifications and a digest of each bench use until it reads the matching event. The lot archive renders a PDF per lot and its checker holds all the electronic record copies for a comparison. Where needed, split lot archives by lot number and use the same selections after the upgrade. Measure elapsed time, disk use and peak memory on a representative isolated copy before planning a maintenance window.
+
+On 14 December 2026, both archives below passed the export check and the standalone check on an isolated PostgreSQL 17 installation with synthetic data. The folder sizes include all files in each archive. These measurements illustrate the space used by these samples only.
+
+| Archive | Synthetic records | File contents | Folder size |
+|---|---|---|---|
+| Laboratory | 1,000 instruments, 10,000 training records, one qualification, five rehearsals, 11,107 audit events and one signature | 100 rehearsal attachments of 2 MiB each | 222.8 MiB |
+| Lot | One lot with a sample and assigned tests | 20 raw files of 10 MiB each on one test | 200.2 MiB |
 
 ## Demonstration deployment from `develop`
 
@@ -194,14 +383,39 @@ It asks for confirmation unless `--noinput` is given, never asks for credentials
 | `DEMO_PASSWORD`, `DEMO_PIN`, `DEMO_ADMIN_PASSWORD` and `DEMO_ADMIN_PIN` are set, both PINs have 8–32 digits, and `demo_admin`'s pair differs from the published pair | After a reset `demo_admin` is the only administrator, so nothing published may open it |
 | The database is empty, or holds the `demo_admin` account that `seed_demo` created | A laboratory's database is never erased |
 | No migration is pending and none is unknown to the release | A job from another release than the web service would seed the wrong schema |
-| `--journey` is given only with `DEBUG=true` | The journey's result uses the development-only entry path |
 
 A run has two parts:
 
-1. One transaction erases the tables, creates `demo_admin` (the admin role only, no staff or superuser status) with its private password and PIN, and runs `seed_demo` for the other accounts and the draft rules and catalog/sampling profiles. If any of it fails, the transaction rolls back and nothing changes. Requests that arrive meanwhile wait, then see the fresh demonstration; everyone is signed out.
-2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. With `--publish-accounts` the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`. With `--journey` the chemical rule is approved and the result awaiting review is created. If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step until the next run.
+1. One transaction erases the tables, creates `demo_admin` (the admin role only, no staff or superuser status) with its private password and PIN, and runs `seed_demo` for the other accounts, the draft rules and catalog/sampling profiles, and the register's two synthetic suppliers. If any of it fails, the transaction rolls back and nothing changes. Requests that arrive meanwhile wait, then see the fresh demonstration; everyone is signed out.
+2. The signed steps follow in transactions of their own, because signing never runs inside an enclosing transaction. With `--publish-accounts` the listed accounts' credentials are locked and the announcement is published, signed by `demo_admin`; then the [demonstration laboratory](#demonstration-laboratory) is seeded (`--accounts-only` leaves it out). If a signed step fails, the command fails and says so: the demonstration is seeded but lacks that step, or the rest of the laboratory, until the next run. The accounts are locked before the laboratory starts, so a laboratory that stops part way never leaves published credentials open to change.
 
-`ALLOW_DEMO_RESET=true` also lets `seed_demo` run without `DEBUG`, without `--journey`. `DEMO_RESET_NOTE`, if set, ends the announcement, for example with the time of the reset.
+`ALLOW_DEMO_RESET=true` also lets `seed_demo` run without `DEBUG`. `DEMO_RESET_NOTE`, if set, ends the announcement, for example with the time of the reset.
+
+### Demonstration laboratory
+
+So that the queues and lists have something in them after a reset, `seed_demo --journey` (which `reset_demo` runs) has `demo_quality` approve the five segment rule sets and every seeded method, specification and sampling plan that `demo_config_author` drafted, then creates synthetic work through the same services the pages call. Each step is made by the demonstration account whose role allows it, and nothing is signed by the account that recorded it. Dates are set for the day of the seed, so a daily reset shows the same work overdue, due today or due later each day; between midnight and the next reset everything is a day older.
+
+| Records (the identifiers the seed chooses start with `SYNTHETIC-`) | Where they wait |
+|---|---|
+| Lot 0001 received; lot 0002 with its requirements assigned | Requirements not assigned; Awaiting sampling |
+| Balances SYNTHETIC-BAL-A and SYNTHETIC-BAL-B | Open the equipment log on A and filter to repairs. B has a failed check and a signed return. Use an open test on lot 0003 to check the refusal before a required pass. |
+| Lot 0003: three open tests, one for `demo_analyst` overdue by two days, one due today, one for nobody | Work list, Tests overdue |
+| Lot 0004: a test returned by `demo_reviewer` for correction and two awaiting review | Tests, Awaiting review |
+| Lot 0005 (supplement profile): a total aerobic count whose 24-hour sample holding time runs from the seed | Work list holding times |
+| Food lots UNITS-A and UNITS-B with numbered sample units | Compare the two signed count criteria and the separate detection result on each lot. |
+| Lot 0006: three tests awaiting review, one out of specification with its investigation open | Awaiting review, investigations, Blocked by an investigation |
+| Lot 0007 with every result reviewed; lot 0008 released with an issued certificate; lot 0009 released without one; lot 0010 rejected on receipt | All results reviewed; Certificates to issue |
+| A reserve withdrawal on lot 0008 for complaint `SYNTHETIC-COMPLAINT-216` | Open additional testing from the released lot. Compare the original certificate with its download after conclusion. |
+| Six months of synthetic lot decisions and submitted tensile-force failures, including invalidated, confirmed and open investigations | Planning, Lots and investigations |
+| Supplier `sup-syn-002` and device lots RC-1 through RC-4 under a separate signed rule that keeps identity in-house | `demo_reviewer` can accept results on RC-1 and RC-2. On RC-3, `demo_quality` can confirm the comparison to let `demo_analyst` propose a result on RC-4. The older qualification cannot bypass this hold. |
+| A separate solvent qualification of `sup-syn-002` with an elapsed two-month interval | Reminders, Supplier reconfirmation |
+| A stability study on lot 0009: a pull due now and a pull tested and reviewed, awaiting acceptance | Pulls due now, Pulls awaiting acceptance |
+| Approved contact details for Synthetic Quality Laboratory and a receipt naming both manufacturer and supplier on lot 0009 | Issue a certificate as `demo_quality` and compare the PDF and the certificate data. |
+| A monitoring point with approved limits, a weekly schedule, a sample awaiting review with a reading beyond its alert level | Monitoring samples, excursions |
+| A balance whose calibration runs out in 20 days, a pH meter calibration awaiting acceptance, a reagent lot awaiting release, a released lot that expires in 20 days, a training record awaiting `demo_analyst`'s acknowledgement and `demo_analyst`'s qualification for tensile testing that runs out in 25 days | Equipment, Reagents and standards, Training, Qualifications, Reminders |
+| An access review opened by `demo_auditor` with an open finding | Periodic reviews |
+
+The seed runs once: when the laboratory is complete it leaves the database unchanged, and it refuses a database where the laboratory stopped part way (run the reset again) or where lot 0001 was received by anyone but `demo_analyst`. It approves only the drafts the seed wrote. The signed steps take most of the seed time, mostly checking PINs. Lots and investigations uses six 30-day windows of synthetic history. The seed receives and tests the history lots and signs their decisions and investigation conclusions during the reset, with the configuration and qualifications then in force. Separate attributed audit events record the scenario day of each historical decision and failing submission. The figures and lists label those dates as synthetic. The source records retain the actual signing and submission times. Historical receipt days are entered as synthetic receipt details.
 
 On Render the schedule is `render.demo.yaml`, a Blueprint separate from `render.yaml`. In the workspace that already runs the demonstration from `render.yaml`:
 
@@ -230,7 +444,7 @@ For an exceptional operator-run migration, stop competing deployment attempts fi
 
 Each laboratory validates the system for its own intended use. The validation pack is supplier evidence for that work: it shows which automated tests give evidence for each product requirement and how they ended on one commit. It does not validate the system for a laboratory's intended use, configuration or infrastructure, and it does not state compliance with any regulation.
 
-CI builds a pack for every pull request and every push to `develop`, after the application suite, the browser suite and the container smoke test pass (which also runs the [acceptance journeys](#acceptance-journeys) with the application image), and keeps it as the workflow artifact `validation-pack-<commit>` for 90 days. The `validation-pack` job is a check of the commit like the others: an incomplete pack fails it (and is kept, with its reasons), and the demonstration deploys a `develop` commit only after all of its checks pass. A release merges a `develop` commit into `main` with the same tree, so the pack of a release is the one of that `develop` commit: download it from the commit's `checks` run on `develop` and keep it with the release record before the artifact expires.
+The promotion PR from `develop` into `main` tests its merge candidate. Require successful application, browser, container, `release-source` and `validation-pack` jobs on that revision before merging. The container job includes backup restoration and the [acceptance journeys](#acceptance-journeys). A missing or incomplete pack blocks release. Download `validation-pack-<commit>` from the candidate’s `checks` run within 90 days. Keep the pack, candidate SHA and released SHA with the release record. Compare their Git trees before publishing. If they differ, repeat full verification on the release revision. Manual runs also produce a pack. The synthetic demonstration follows the secret scan on pushes to `develop`.
 
 | File | Holds |
 |---|---|
@@ -299,7 +513,7 @@ The command refuses to run when the database it is connected to is not the one `
 | `<journey>/<certificate>-v<n>.pdf` | Each certificate version issued, as stored |
 | `SHA256SUMS` | The SHA-256 of every other file. Check with `sha256sum -c SHA256SUMS` |
 
-CI runs the journeys with the application image of every commit in a new database, and the [validation pack](#validation-pack-of-a-release) keeps their evidence under `acceptance/`.
+Full CI runs the journeys with the candidate image in a new database, and the [validation pack](#validation-pack-of-a-release) keeps their evidence under `acceptance/`.
 
 The run is evidence that the release behaves as these journeys expect in the environment it ran in. It uses synthetic configuration: it does not test the laboratory's rule sets, specifications, methods, procedures or intended use, nor the pages in a browser, which the browser suite of the validation pack covers. Assess it as a test tool for the purpose the laboratory uses it for, and record that assessment, the issues found and the conclusion in the report's review section or in the validation report. Run it when accepting a release and in the [upgrade rehearsal](#validation-records-of-the-laboratory), and attach `report.html` and `SHA256SUMS` to the rehearsal record. The same five journeys, performed through the pages with the laboratory's own configuration and each lot's record exported, are a starting point for its own acceptance tests.
 
@@ -321,7 +535,7 @@ The laboratory keeps two kinds of validation record in the system, under **Valid
 |---|---|---|
 | Recovery from backup | Take a backup with `backup_manifest`, restore it into a new database and run `verify_restore` ([backup](#backup-with-a-manifest), [restore check](#restore-check-in-a-new-local-database)); bring the application up on the copy and check sign-in, reading and a certificate download; measure the recovery time and the work that would be lost against the laboratory's RTO and RPO | The restore check report and the manifest (both hold no record content), the times measured |
 | Downtime and reconciliation | Follow the laboratory's downtime procedure: work on paper or another approved means while the system is unavailable, then enter or attach those records in the system and reconcile them | The reconciliation record: each record made during the downtime and where it now is in the system |
-| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), [archive the lots' records](#archive-of-lot-records) before and after and check the later archive with `--earlier`, run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the archive check report, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
+| Upgrade | On a copy of the production data, apply the new release's migrations with no application connected, compare row counts before and after (the restore check report of the copy and a fresh manifest), archive [lots](#archive-of-lot-records) and [laboratory records](#archive-of-laboratory-records) before and after and check each later archive with `--earlier`, run the [acceptance journeys](#acceptance-journeys) with the new release in a new database, and repeat the laboratory's acceptance tests on the new release | Row counts or manifests before and after, the archive check report, the acceptance journeys' `report.html` and `SHA256SUMS`, the laboratory's test results; name the release before and after |
 
 Files are stored unchanged with their SHA-256 and the same size limit as raw-data files; a download checks the checksum again, and the restore check verifies it with the other stored files. Do not attach database archives, credentials or real personal data. How often to rehearse, the RTO and RPO, and which records to reconcile are the laboratory's decisions.
 
@@ -411,6 +625,8 @@ Receipt details are corrected only while the lot is in quarantine, by a new reco
 
 For a lot received from a supplier, an analyst can record what the supplier's certificate of analysis states once the lot has approved requirements, from **Record supplier certificate** on the lot record. Each stated result is compared with the lot's specification and kept apart from the laboratory's own tests: recording it answers no requirement, and the tests the lot needs do not change unless a stated result is accepted in place of a test. A result that does not meet the specification is shown on the lot record and on the disposition page and does not hold the lot; place a hold when it must be resolved first. A record made in error is withdrawn, not deleted. The certificate itself is not uploaded: the record names where it is kept. Whoever records, corrects or withdraws a supplier certificate cannot sign that lot's disposition, so have someone other than the quality signer transcribe it.
 
+For a [local exchange of ERP files](erp-files.md), an analyst can import one goods receipt or production order into quarantine. Quality can export the signed decision with its lot and receipt references. The guide covers operator access, file formats, checksums and retries.
+
 The demonstration seed adds two synthetic suppliers.
 
 ## Relying on a supplier's results
@@ -429,7 +645,9 @@ An acceptance is not updated when something underneath it changes. If the certif
 
 Revoking a qualification (any quality person, signed) stops further reliance at once; proposals not yet accepted are shown as no longer standing and are withdrawn. Acceptances already signed stay, are named where the disposition is signed and are listed on the qualification. The software records no assessment of them and holds no lot; decide under your procedure whether a lot needs a hold. How often a supplier is confirmed again is yours to set through the last day of each qualification: the software does not count lots, schedule full testing or compare a supplier's results with yours across lots.
 
-A deployment that replaced the testing adapters: `ANALYTICAL_SUPPLIER_RESULTS` names the class the lot gate asks for accepted supplier results (`lot`, `standing`, `standing_by_lot`). Without the setting no supplier result answers a requirement.
+`ANALYTICAL_SUPPLIER_RESULTS` names the adapter for accepted supplier results. The three-method contract is `lot`, `standing` and `standing_by_lot`. The decision queues apply their filters before calling `standing_by_lot` for the candidate lots. A source with the three methods supplies evidence through `lot` for each candidate with standing supplier evidence. Without the setting, supplier results answer no requirements.
+
+The default supplier-result source batches the queue read through the optional `lot_answers_by_lot(lots, current)` method. `current` maps each candidate lot ID to its current requirement hashes by test code. The method returns one entry per supplied lot ID with the `standing` and `accepted` maps used by `lot`. The default `ANALYTICAL_REQUIREMENT_PROVIDER` batches current requirements through its optional `requirements_by_lot(lots)` method, which returns the same payloads as `requirements(lot)` keyed by lot ID, with an empty map for a lot under a requirement hold. Providers without the batch method use `requirements(lot)`. To opt in, define the batch method on the concrete adapter class. Signing reads the current evidence for one lot under its lock.
 
 ## Revising a specification, a method, a sampling plan or a rule set
 
@@ -505,7 +723,7 @@ A calculation is approved with the method version: the formula, its named inputs
 
 ## Raw-data files
 
-Raw-data files attached to tests are stored in the PostgreSQL database, so they are included in database backups and count toward database size. `RAW_DATA_MAX_BYTES` sets the largest accepted file (default 10 MiB, at most 50 MiB); a test holds at most 20 files. Files are kept exactly as received and never changed. The software reads a file only when an analyst imports results from it, as delimited text through the method's file import, and never executes or converts it; files are not scanned for malware: handle downloaded files under the organization's own controls. Reading an export at the size limit takes a moment on each import, and again each time a test record, submission or review checks the replicates imported from it. A file cannot be removed once attached. `RAW_DATA_TOTAL_MAX_BYTES` sets an optional ceiling on all raw-data files and rehearsal evidence files together (0, the default, sets none); once it is reached further files are refused. On a public demonstration set a small file limit and a ceiling, as the demonstration blueprint does. A file above the limit is refused in the browser before it is sent. The server refuses an upload that declares more than the file limit plus 1 MiB with status 413 before reading its body, and closes the connection; a file that is over the limit by less is stopped while it arrives. This relies on the server closing the connection after an unread request, as the Gunicorn command in the image does; a different server or a proxy that buffers uploads may still receive the whole request.
+Raw-data files attached to tests are stored in the PostgreSQL database, so they are included in database backups and count toward database size. `RAW_DATA_MAX_BYTES` sets the largest accepted file (default 10 MiB, at most 50 MiB); a test holds at most 20 files. Files are kept exactly as received and never changed. The software reads a file only when an analyst imports results from it, as delimited text through the method's file import, and never executes or converts it; files are not scanned for malware: handle downloaded files under the organization's own controls. Reading an export at the size limit takes a moment on each import, and again each time a test record, submission or review checks the replicates imported from it. A file cannot be removed once attached. `RAW_DATA_TOTAL_MAX_BYTES` sets a shared ceiling on raw data, rehearsal evidence, reagent certificates and service reports. The default of 0 leaves the total unrestricted. A file that would exceed a configured ceiling is refused. On a public demonstration set a small file limit and a ceiling, as the demonstration blueprint does. A file above the limit is refused in the browser before it is sent. The server refuses an upload that declares more than the file limit plus 1 MiB with status 413 before reading its body, and closes the connection; a file that is over the limit by less is stopped while it arrives. This relies on the server closing the connection after an unread request, as the Gunicorn command in the image does; a different server or a proxy that buffers uploads may still receive the whole request.
 
 ## Readings from balances and meters
 
@@ -519,11 +737,65 @@ Every reading is kept on its test with the server's time, whether or not a repli
 
 ## Planning and turnaround targets
 
-After an upgrade that brings Planning no turnaround target exists, so open tests have no due date. A quality person sets the targets (Planning, Turnaround targets, Change targets) from the laboratory's procedure, with the reason; they apply to tests assigned from then on, and planners give the tests already open a due date on the work list (Plan selected tests, at most 100 at once). Reviewers and quality plan; analysts take unassigned tests. Who plans and how assignments are agreed is the laboratory's procedure: an assignment does not stop another qualified analyst from recording a test, and planning checks neither qualifications nor calibrations (result entry does).
+After an upgrade that brings Planning no turnaround target exists, so open tests have no due date. A quality person sets the targets (Planning, Targets and thresholds, Change targets) from the laboratory's procedure, with the reason; they apply to tests assigned from then on, and planners give the tests already open a due date on the work list (Plan selected tests, at most 100 at once). Reviewers and quality plan; analysts take unassigned tests. No attention threshold exists after the upgrade either, so the dashboards show only how long items have waited until quality sets one (Change thresholds), from the laboratory's own expectations: no source read sets a time for review. Who plans and how assignments are agreed is the laboratory's procedure: an assignment does not stop another qualified analyst from recording a test, and planning checks neither qualifications nor calibrations (result entry does).
 
-Reminders are worked out when the page is opened from the equipment, qualification, reagent lot, stability pull, proficiency testing, trend chart and monitoring sample records; nothing is sent and no scheduled job runs. The work list, the workload and the dashboard's overdue count compute each test's due date in the database query, so their cost follows the number of open tests, not of all tests.
+Reminders are worked out when the page is opened from the equipment, qualification, reagent lot, stability pull, proficiency testing, trend chart and monitoring sample records; nothing is sent and no scheduled job runs. The work list, the workload, QC flow's overdue count and the analyst's and reviewer's dashboards compute each test's due date in the database query, so their cost follows the number of open tests, not of all tests.
 
 The figures (Planning, Figures and Reviewed tests) are worked out from the review signatures, the audit trail and the test records each time the page is opened; nothing is stored or scheduled. Each page reads the review signatures once to find the period's tests, then the records of those tests only, so its cost follows the number of signatures kept and of tests reviewed in the period (at most 366 days); the CSV export is sent row by row. Reviewers, quality, auditors and admins read them; analysts do not, because the figures name each analyst; whether that suits the laboratory's own rules on staff data, and what the figures are used for, is the laboratory's decision. No target level is set by the software.
+
+### Staff display formats
+
+Choose either or both settings for the whole installation. Run `python manage.py check` after
+changing them. The default is an ISO date and a decimal point with no digit grouping.
+
+| Setting | Default | Other choices |
+|---|---|---|
+| `DISPLAY_DATE_FORMAT` | `iso` gives 2026-03-04 | `day-month-year` gives 4 Mar 2026. `month-day-year` gives Mar 4, 2026. |
+| `DISPLAY_NUMBER_FORMAT` | `plain` gives 1234.50 | `grouped-point` gives 1,234.50. `grouped-comma` gives 1.234,50. |
+
+These choices apply to read-only period and table dates, counts and elapsed days in **Figures**,
+**Reviewed tests**, **Lots and investigations**, **Decided lots**, **Out-of-specification results**,
+**Work list**, **Plan selected tests** and **Workload**. They also apply in these places.
+
+| Where | What follows the laboratory's settings |
+|---|---|
+| Role dashboards and **QC flow** | Calendar dates, queue counts, waiting days and the Quality tab's figure comparison |
+| **Audit trail** | Matching event count |
+| **Laboratory operations** and **Stability and retention** | Queue counts |
+| **Material lots** and individual lots | Receipt, retest and expiry dates, reassessment sampling and new retest dates, retention anchors and dates |
+| **Product review** and **Export review data** | Period dates and counts of lots, results and file rows. Reported values, statistics, filters and downloaded files keep their existing formats. |
+| **What’s new** | Entry dates, monthly date ranges and monthly and unread counts |
+| **Periodic reviews** | Number of open actions |
+| Contract laboratories and supplier qualifications | Method and approval counts, linked result totals and counts in revocation notices |
+| Certificate records | Counts of checks, recipient notifications and electronic signatures |
+| Individual methods | Completion dates of evidence records, due dates and total number of participations |
+| **Reminders** | The cutoff, calendar dates, day counts and the count of expired lots |
+| Shared page heading and list footer | Today's date, row ranges, totals and page numbers |
+
+The date setting also applies to these calendar dates on staff lists and records.
+
+| Where | Dates shown in the chosen format |
+|---|---|
+| **Validation** | Review periods and due dates, finding due dates, intended-use list dates and rehearsal days |
+| **Laboratory** | Calibration due dates, qualification and contract approval periods, contract report dates, training completion, stock receipt, preparation, opening, expiry and last days of use, including confirmations and pending requalification notices |
+| **Materials** and **Suppliers** | Local day each record was created |
+| **Two-factor sign-in** and account details | Start date, app and key setup dates and the day organization sign-in was linked |
+| **Methods**, method evidence and proficiency testing | Completion, review, due, receipt and report dates, including overdue results |
+| **Rule sets** | Local days of the effective start and end. The end instant remains exclusive. |
+| Supplier records | Qualification periods, lot receipt dates and certificate issue dates on the lot and supplier certificate record |
+| **Impact assessments** and lot reassessments | Date found and period of concern, sampling and new retest dates |
+| **Monitoring** | Schedule periods, including start and due dates on schedule, point and route records |
+| **Quality events** | The cutoff and dates in the due list, and the current due date on lot and test records |
+| **Worksheets** | Planned dates on entries and the list of plans |
+| **Stability** | Full dates of manufacture, study starts and approval days on the protocol list, study start and pull calendars, retention and examination dates |
+
+Browser printing uses the same values. Month names are in English. A change of number format
+retains every decimal place. The calendar day still comes from `TIME_ZONE`.
+
+Keep entering dates as YYYY-MM-DD. Filters, sorting, links, identifiers, timestamps, CSV files
+and signed evidence keep their existing formats. Signing summaries and dates inside frozen
+evidence keep YYYY-MM-DD. A result or stock quantity already shown with
+its units in a reminder keeps the format used by the source record.
 
 ## Accounts, sessions and signing
 
