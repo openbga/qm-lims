@@ -1,6 +1,6 @@
 # Can an assistant read a lot on a user's behalf?
 
-This is a feasibility study for the [public roadmap](../website/roadmap.html#explore-mcp).
+This is a feasibility study for the [public roadmap](../website/roadmap.html#assistant-access).
 OpenBGA QM LIMS has no Model Context Protocol (MCP) server. No assistant receives records.
 The study leaves every change, review and signature in the staff application.
 
@@ -31,6 +31,10 @@ An existing browser sign-in establishes who is using this application. It does n
 which assistant the person has authorized or which information may leave the laboratory.
 
 ## Decisions before an implementation
+
+The [roadmap card](../website/roadmap.html#assistant-access) records the default the project
+applies to each decision and the points still open. A default can change before its increment
+is built.
 
 1. **Who authorizes the connection?** Choose an issuer and clients the laboratory will trust.
    Specify how a named person approves a limited lookup and disconnects it. Keep shared
