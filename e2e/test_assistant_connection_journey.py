@@ -325,8 +325,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         }
         page.goto(tested["url"])
         expect(page.get_by_role("heading", name=re.compile(tested["identifier"]))).to_be_visible()
-        expect(page.get_by_text("Open", exact=True).first).to_be_visible()
-        expect(page.get_by_text("LOT-TEST-001").first).to_be_visible()
+        header = page.locator(".vr-page-meta")
+        expect(header.get_by_text("Open", exact=True)).to_be_visible()
+        expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-test-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")

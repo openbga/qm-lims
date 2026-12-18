@@ -64,6 +64,9 @@ TEST_PREFIX = "T-"  # analytical.AnalyticalTest.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 TEST_IDENTIFIER_LENGTH = len(TEST_PREFIX) + 18
 TEST_NOT_FOUND = "Not found: no test you may open has this exact identifier."
+# The status of an open test whose requirement a supplier's result stands for, as the staff test
+# page shows it (analytical/_test_status.html): the test takes no work while that stands.
+TEST_SUPPLIER_RESULT = "Not tested · supplier result"
 
 FIND_LOT = {
     "name": "find_lot",
@@ -276,13 +279,16 @@ FIND_TEST = {
         "Look up one analytical test by its exact identifier (T- and a number) and return the "
         "identifier, its test code, its kind (Original, Retest, Resample, Rerun after QC "
         "failure, Repeat under replaced requirements or Repeat of a test not completed), its "
-        "state in testing (Open, Awaiting review, Reviewed, Invalidated, Superseded or Not "
-        "completed), the number of the lot the tested material comes from and the address of "
-        "its staff page, where the person signs in to see the result, whether it conforms, its "
-        "observations and its investigation before acting. For a test of a stability pull or a "
-        "reassessment the lot is the one studied or reassessed, and the test is not part of "
-        "that lot's record; for a test of a cleaning sample, taken from production equipment, "
-        "the lot number is null. No result is returned. Read only: nothing is changed or signed."
+        "state in testing (Open; Not tested · supplier result, an open test whose requirement "
+        "a supplier's certificate result is proposed or accepted for; Awaiting review, "
+        "Reviewed, Invalidated, Superseded or Not completed), the number of the lot the tested "
+        "material comes from and the address of its staff page, where the person signs in to "
+        "see the result, whether it conforms, its observations and its investigation before "
+        "acting. For a test of a stability pull or a reassessment (including additional "
+        "testing of a released lot) the lot is the one studied or reassessed, and the test is "
+        "not part of that lot's record; for a test of a cleaning sample, taken from production "
+        "equipment, the lot number is null. No result is returned. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -548,6 +554,7 @@ def find_test(call, arguments):
         "test identifier",
         TEST_NOT_FOUND,
     )
+    from analytical import contracts
     from analytical import views as staff_pages
     from analytical.models import AnalyticalTest
     from laboratory.ui import CANONICAL_ID
@@ -576,12 +583,18 @@ def find_test(call, arguments):
     )
     if test is None:
         raise mcp.NotFound(TEST_NOT_FOUND)
+    state = test.get_state_display()
+    # As the staff test page shows it (analytical.views.test_detail): an open test of a lot
+    # whose requirement a supplier's result stands for takes no work while that stands.
+    if test.state == AnalyticalTest.State.OPEN and test.lot_id is not None:
+        if test.test_code in contracts.supplier_standing(test.lot):
+            state = TEST_SUPPLIER_RESULT
     lot = test.source_lot  # the lot under test, studied or reassessed; None for cleaning
     return {
         "identifier": test.label,
         "test_code": test.test_code,
         "kind": test.get_kind_display(),
-        "state": test.get_state_display(),
+        "state": state,
         "lot_number": lot.number if lot else None,
         "url": call.site + reverse("analytical:test_detail", args=[test.pk]),
     }

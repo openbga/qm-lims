@@ -11,8 +11,10 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import connection as db
+from django.template.loader import render_to_string
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import strip_tags
 
 from accounts.services import ROLES, assign_roles
 from analytical import fixtures
@@ -26,32 +28,63 @@ from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from cleaning.tests import conftest as cleaning
+from config.integrations import AcceptedSupplierResults
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.tests.conftest import people as people  # noqa: F401
 from laboratory.tests.helpers import PIN, make_lot, make_sample
 from quality.models import Lot
 from stability.tests import helpers as stability
+from tests import test_reassessment as reassessment
+from tests.issuer_setup import approved_issuer as approved_issuer  # noqa: F401
 
 pytestmark = pytest.mark.django_db(transaction=True)
 LOT_NUMBER = "SYN-LOT-0089"
 STUDIED_LOT = "SYN-STB-LOT-1"  # stability.tests.helpers.lot_of
+SUPPLIED_LOT = "SYN-LOT-0092"
 # Each test of the fixture: its kind, state and lot number as the look-up returns them.
 TESTS = {
     "open": ("Original", "Open", LOT_NUMBER),
     "awaiting review": ("Original", "Awaiting review", "SYN-LOT-0090"),
     "reviewed": ("Original", "Reviewed", "SYN-LOT-0091"),
+    "supplier result": ("Original", lookups.TEST_SUPPLIER_RESULT, SUPPLIED_LOT),
     "repeat": ("Repeat under replaced requirements", "Open", LOT_NUMBER),
     "stability": ("Original", "Open", STUDIED_LOT),
     "cleaning": ("Original", "Open", None),
 }
 
 
-@pytest.fixture(autouse=True)
+# The lot numbers a supplier's result stands for, as if proposed after the lot's tests were
+# assigned (assigning skips a requirement a supplier's result already stands for).
+STANDING = set()
+
+
+class SyntheticSupplierResults(AcceptedSupplierResults):
+    """The deployment's source of supplier results, with a supplier's result standing for the
+    identity requirement of each lot in STANDING: its test takes no work while that stands."""
+
+    def standing(self, lot):
+        if lot.number in STANDING:
+            return {"identity": "SYN-SUP-COA-0001"}
+        return super().standing(lot)
+
+    def standing_by_lot(self, lot_ids):
+        standing = super().standing_by_lot(lot_ids)
+        for lot in Lot.objects.filter(pk__in=lot_ids, number__in=STANDING):
+            standing[(lot.pk, "identity")] = "SYN-SUP-COA-0001"
+        return standing
+
+
+@pytest.fixture
 def synthetic_testing(settings):
-    """Synthetic requirements and bench are explicit test overrides, never deployment defaults."""
+    """Synthetic requirements, bench and supplier results are explicit test overrides, never
+    deployment defaults."""
     settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
     settings.ANALYTICAL_BENCH = "analytical.fixtures.SyntheticBench"
+    settings.ANALYTICAL_SUPPLIER_RESULTS = f"{__name__}.SyntheticSupplierResults"
+    STANDING.clear()
+    yield
+    STANDING.clear()
     fixtures.BENCH_LOG.clear()
     fixtures.UNQUALIFIED.clear()
 
@@ -70,13 +103,14 @@ def fresh(test):
 
 
 @pytest.fixture
-def tests(people, django_user_model):
-    """Keyed as TESTS: tests of three lots in three states, a repeat, a test of a stability pull
+def tests(synthetic_testing, people, django_user_model):
+    """Keyed as TESTS: tests of four lots in four states, a repeat, a test of a stability pull
     and one of a cleaning sample."""
     found = {
         key: lot_test(people, TESTS[key][2], f"SYN-SMP-{index}")
-        for index, key in enumerate(("open", "awaiting review", "reviewed"))
+        for index, key in enumerate(("open", "awaiting review", "reviewed", "supplier result"))
     }
+    STANDING.add(SUPPLIED_LOT)
     for key in ("awaiting review", "reviewed"):
         test = found[key]
         analytical.record_observation(
@@ -274,17 +308,43 @@ def test_each_role_allowed_reads_only_what_its_test_page_shows(client, users, te
         }, key
         page = client.get(facts["url"])
         assert page.status_code == 200, key
-        # The page shows the same test, with the kind and state the look-up gave, its code and
-        # its lot; it names the kind only when the test is not an original.
+        # The page shows the same test, with the kind the look-up gave, a status that begins
+        # with its state (the page may add whether the result conforms), its code and its lot;
+        # it names the kind only when the test is not an original.
         shown = page.context["test"]
-        assert shown.pk == test.pk, key
-        assert (shown.get_kind_display(), shown.get_state_display()) == (kind, state), key
+        assert shown.pk == test.pk and shown.get_kind_display() == kind, key
+        status = " ".join(
+            strip_tags(render_to_string("analytical/_test_status.html", {"test": shown})).split()
+        )
+        assert status == state or status.startswith(f"{state} · "), (key, status)
         content = page.content.decode()
+        assert status in " ".join(strip_tags(content).split()), key
         assert test.label in content and test.test_code in content, key
         if kind != "Original":
             assert kind in content, key
         if lot_number:
             assert lot_number in content, key
+
+
+def test_a_reassessment_test_names_the_lot_reassessed(
+    client, users, test_lookups, django_user_model, approved_issuer
+):
+    world = reassessment.released_world(django_user_model)
+    item = reassessment.begin(world)
+    test = next(iter(reassessment.assign(world, item).values()))
+    token = connect(client, users["quality"])["access_token"]
+    facts = find_test(client, token, {"identifier": test.label}).json()["result"]
+    assert facts["structuredContent"] == {
+        "identifier": test.label,
+        "test_code": test.test_code,
+        "kind": "Original",
+        "state": "Open",
+        "lot_number": world["lot"].number,
+        "url": staff_link(test),
+    }
+    client.force_login(users["quality"])
+    page = client.get(staff_link(test)).content.decode()
+    assert item.label in page and world["lot"].number in page
 
 
 @pytest.mark.parametrize(
