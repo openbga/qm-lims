@@ -8,7 +8,9 @@ proposed: with the Lots group switched on, an exact lot number returns the numbe
 and the link to the staff page. The Samples group returns the reference, handling state, lot
 number and staff link of a lot sample named by its exact reference. The Aliquots group returns
 the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
-named by its exact identifier.
+named by its exact identifier. The Sampling plans group returns the code, material code, stage,
+approval status, whether a draft is pending and staff link of a sampling plan named by its exact
+code.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

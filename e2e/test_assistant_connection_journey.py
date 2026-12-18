@@ -1,6 +1,6 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
-and looks up a lot by its exact number, and the person ends the connection under Account access
-(website/roadmap.html#assistant-access).
+and looks up a lot, a sample, an aliquot and a sampling plan by their exact identifiers, and the
+person ends the connection under Account access (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -23,10 +23,12 @@ from playwright.sync_api import expect, sync_playwright
 
 from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
+from catalog.services import create_material
 from core.models import RuleSet
 from core.services import set_pin
 from quality.models import Lot, Sample
 from sampling.models import ReceiptStatus, SampleAliquot, SampleReceipt
+from sampling.services import create_plan
 from stability.models import StorageLocation
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
@@ -76,7 +78,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots", "samples", "aliquots"],
+        lookups=["lots", "samples", "aliquots", "sampling_plans"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -123,6 +125,27 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         taken_at=timezone.now(),
         taken_by=admin,
     )
+    plan, _draft = create_plan(
+        actor=person,
+        code="plan-test-001",
+        title="Synthetic sampling plan",
+        material=create_material(
+            actor=person,
+            code="mat-test-001",
+            name="Synthetic material",
+            kind="raw_material",
+            reason="Synthetic browser journey",
+        ),
+        stage="incoming",
+        reason="Synthetic browser journey",
+        basis="sqrt_plus_one",
+        minimum_quantity=Decimal("50"),
+        quantity_unit="g",
+        instructions="Synthetic instructions.",
+        rationale="Synthetic rationale.",
+        effective_from=timezone.now() - timedelta(days=1),
+        effective_until=timezone.now() + timedelta(days=365),
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -152,6 +175,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["lots"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["samples"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["aliquots"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["sampling_plans"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -217,6 +241,28 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         expect(page.get_by_text("Stored", exact=True).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-aliquot-page.png"), full_page=True)
+        planned = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_sampling_plan", "arguments": {"code": plan.code}},
+        ).json()["result"]["structuredContent"]
+        assert planned == {
+            "code": "plan-test-001",
+            "material_code": "mat-test-001",
+            "stage": "Incoming material",
+            "status": "No approved version",
+            "draft_pending": True,
+            "url": base + reverse("sampling:plan", args=[plan.pk]),
+        }
+        page.goto(planned["url"])
+        expect(page.get_by_role("heading", name="plan-test-001")).to_be_visible()
+        expect(page.get_by_text("Incoming material").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-plan-page.png"), full_page=True)
+        page.goto(base + reverse("sampling:plans") + "?q=plan-test-001")
+        row = page.get_by_role("row").filter(has_text="plan-test-001")
+        expect(row.get_by_text("No approved version")).to_be_visible()
+        expect(row.get_by_text("Draft pending")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

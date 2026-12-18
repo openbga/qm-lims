@@ -13,11 +13,9 @@ summary: Allow or stop AI assistant connections, choose the roles, assistants an
 1. Check [[Allow assistant connections]] and the roles under [[Roles allowed to connect]].
 2. Add a line to [[Assistants allowed]]: client ID, name and redirect addresses, separated by |.
 3. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then select [[Sign and save assistant access]].
-### Let assistants look up lots, samples or aliquots
-1. Under [[Look-ups allowed]], check [[Lots: the number, QC state and staff page of a lot named by its exact number]] for lots.
-2. Check [[Samples: the reference, handling state, lot number and staff page of a lot sample named by its exact reference]] for samples.
-3. Check [[Aliquots: the identifier, handling state, sample reference, lot number and staff page of a sample aliquot named by its exact identifier]] for aliquots.
-4. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then sign.
+### Let assistants look up lots, samples, aliquots or sampling plans
+1. Under [[Look-ups allowed]], check each group assistants may use: **Lots**, **Samples**, **Aliquots** or **Sampling plans**. Each label says what its look-up returns.
+2. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then sign.
 ### Stop every assistant
 1. Uncheck [[Allow assistant connections]] and sign with a reason.
 ### Leave without saving
@@ -56,7 +54,7 @@ The signature card shows the meaning **assistant access authorized**, the revisi
 | Allow assistant connections | `AssistantAccess.enabled` | Checkbox | No | Unchecked: the server answers as not found and open connections end. |
 | Roles allowed to connect | `AssistantAccess.roles` | Checkboxes | No | Admin, Analyst, Auditor, Quality, Reviewer. |
 | Require a second factor to connect | `AssistantAccess.second_factor_required` | Checkbox | No | The person must have a second factor and have used it, or a passkey, to sign in before approving. |
-| Look-ups allowed | `AssistantAccess.lookups` | Checkboxes | No | **Lots: the number, QC state and staff page of a lot named by its exact number.** **Samples: the reference, handling state, lot number and staff page of a lot sample named by its exact reference.** **Aliquots: the identifier, handling state, sample reference, lot number and staff page of a sample aliquot named by its exact identifier.** None at the start: an assistant can then only ask whom it acts for. |
+| Look-ups allowed | `AssistantAccess.lookups` | Checkboxes | No | **Lots: the number, QC state and staff page of a lot named by its exact number.** **Samples: the reference, handling state, lot number and staff page of a lot sample named by its exact reference.** **Aliquots: the identifier, handling state, sample reference, lot number and staff page of a sample aliquot named by its exact identifier.** **Sampling plans: the code, material code, stage, approval status, whether a draft is pending and staff page of a sampling plan named by its exact code.** None at the start: an assistant can then only ask whom it acts for. |
 | Assistants allowed | `AssistantAccess.clients` | Text, one assistant per line | No | `client ID | name | redirect addresses` separated by spaces. At most 20 assistants and 5 addresses each. |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Saved in the settings history and in the end reason of connections it ends. |
 | Signing username | — | Text | Yes | Your own sign-in username, typed again. |
