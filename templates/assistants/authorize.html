@@ -13,7 +13,7 @@
   <ul>
     <li>your username, your name and your laboratory roles ({% for role in roles %}{{ role }}{% if not forloop.last %}, {% endif %}{% endfor %}).</li>
   </ul>
-  <p>It cannot change or sign anything, and it never receives your password or signature PIN. Each call is checked against your account at that moment. You can end the connection at any time under Account access.</p>
+  <p>It cannot change or sign anything, and it never receives your password or signature PIN. Each call is checked against your account at that moment. You can end the connection at any time under Account access. Approving replaces any connection you already have to this assistant, for example on another computer.</p>
 {% endpanel %}
 <form method="post" action="{{ request.get_full_path }}" class="vr-form" novalidate>{% csrf_token %}
   {% form_actions submit_label="Approve" name="decision" value="approve" %}<button class="btn btn-outline-secondary" type="submit" name="decision" value="decline">Decline</button>{% endform_actions %}

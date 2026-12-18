@@ -13,7 +13,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -130,7 +130,19 @@ def authorize(request):
         # Approving opens the connection with its audit event (oauth.CodeGrant); declining
         # sends the assistant back with access_denied and records nothing.
         user = request.user if decision == "approve" else None
-        return server.create_authorization_response(request, grant_user=user, grant=grant)
+        try:
+            return server.create_authorization_response(request, grant_user=user, grant=grant)
+        except IntegrityError:
+            # Approved at the same moment in another window: that approval stands.
+            return render(
+                request,
+                "assistants/authorize_error.html",
+                {
+                    "page_title": "Assistant connection not possible",
+                    "error": "this assistant was approved in another window at the same moment.",
+                },
+                status=409,
+            )
     return render(
         request,
         "assistants/authorize.html",

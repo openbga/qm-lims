@@ -23,7 +23,7 @@ summary: See whether people may connect an AI assistant, which roles and assista
 - Connections start [[Off]] with no role and no assistant listed. While off, every server address answers as not found.
 - An assistant reads only what the person can see and can change or sign nothing. Its first tool only names whom it acts for.
 - Each call is checked as the person stands at that moment: a removed role, a deactivation or a new password requirement stops the next call.
-- [[Stopped: account security changed]] marks a connection that a later account change has stopped. The person must approve the assistant again.
+- [[Stopped: account security changed]] marks a connection that a later account change has stopped, and [[Expired: approve again]] one past its 30 days. The person must approve the assistant again.
 
 ## Purpose
 

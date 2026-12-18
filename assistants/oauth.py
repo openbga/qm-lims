@@ -188,6 +188,8 @@ class RefreshGrant(grants.RefreshTokenGrant):
         if found is None:
             return None
         connection = services.lock_connection(found[1])
+        if connection.client_id != self.request.client.client_id:
+            return None  # Another assistant's token: refused without naming this connection.
         self.server.pending = (connection, "token.refresh")
         token = AssistantToken.objects.select_for_update().get(pk=found[0])
         token.connection = connection

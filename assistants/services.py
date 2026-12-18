@@ -22,7 +22,13 @@ from accounts.services import ROLES
 from core.audit import record_event
 from core.services import require_role, sign_transition
 
-from .models import AssistantAccess, AssistantCall, AssistantConnection, AssistantToken
+from .models import (
+    CONNECTION_DAYS,
+    AssistantAccess,
+    AssistantCall,
+    AssistantConnection,
+    AssistantToken,
+)
 
 MEANING = "assistant_access_authorized"
 SCOPE = "read"
@@ -383,5 +389,3 @@ def store_tokens(connection, token, now=None):
 ACCESS_SECONDS = 15 * 60
 REFRESH_SECONDS = 8 * 60 * 60
 CODE_SECONDS = 2 * 60
-# However often it refreshes, an assistant needs the person's approval again after this.
-CONNECTION_DAYS = 30

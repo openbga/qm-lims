@@ -14,7 +14,7 @@ from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -878,3 +878,40 @@ def test_the_protocol_module_reads_and_writes_nothing():
         for name, value in vars(mcp).items()
         if getattr(value, "__module__", "").startswith("assistants")
     )
+
+
+def test_another_listed_assistant_cannot_use_a_refresh_token_or_be_recorded_against_it(
+    client, users, enabled
+):
+    second = {"client_id": "second", "name": "Second", "redirect_uris": [REDIRECT]}
+    sign(users["admin"], clients=[CLIENT, second])
+    tokens = connect(client, users["quality"])
+    before = AssistantCall.objects.count()
+    stolen = refresh(client, tokens["refresh_token"], client_id="second")
+    assert stolen.json()["error"] == "invalid_grant"
+    assert AssistantCall.objects.count() == before
+    assert refresh(client, tokens["refresh_token"]).status_code == 200
+
+
+def test_one_open_connection_per_person_and_assistant(users, enabled):
+    from assistants.services import approve as open_connection
+
+    with transaction.atomic():
+        open_connection(user=users["quality"], client=CLIENT, scope="read", account_epoch=1)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        AssistantConnection.objects.create(
+            user=users["quality"],
+            client_id=CLIENT_ID,
+            client_name="Copy",
+            scope="read",
+            account_epoch=1,
+        )
+
+
+def test_a_connection_past_thirty_days_is_shown_as_expired(client, users, enabled):
+    connect(client, users["quality"])
+    AssistantConnection.objects.update(approved_at=timezone.now() - timedelta(days=31))
+    client.force_login(users["quality"])
+    assert "Expired: approve again" in client.get(reverse("accounts:access")).content.decode()
+    client.force_login(users["admin"])
+    assert "Expired: approve again" in client.get(reverse("assistants:access")).content.decode()

@@ -6,6 +6,8 @@ values themselves are given once to the assistant and never kept. The record of 
 append-only (migration 0002) and never holds the content of a request or of an answer.
 """
 
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -39,6 +41,10 @@ class AssistantAccess(models.Model):
         return next((c for c in self.clients if c.get("client_id") == client_id), None)
 
 
+# However often it refreshes, an assistant needs the person's approval again after this.
+CONNECTION_DAYS = 30
+
+
 class AssistantConnection(models.Model):
     """One person's approval of one listed assistant, until it is ended.
 
@@ -70,6 +76,12 @@ class AssistantConnection(models.Model):
     class Meta:
         indexes = [models.Index(fields=["user", "ended_at"])]
         constraints = [
+            # One open connection per person and assistant; a new approval replaces it.
+            models.UniqueConstraint(
+                fields=["user", "client_id"],
+                condition=models.Q(ended_at__isnull=True),
+                name="assistant_connection_open_once",
+            ),
             models.CheckConstraint(
                 condition=models.Q(ended_by__isnull=True) | models.Q(ended_at__isnull=False),
                 name="assistant_connection_ended_by_when_ended",
@@ -82,6 +94,11 @@ class AssistantConnection(models.Model):
     @property
     def open(self):
         return self.ended_at is None
+
+    @property
+    def lapsed(self):
+        """Past its 30 days: no refresh is issued any more; the person must approve again."""
+        return self.approved_at + timedelta(days=CONNECTION_DAYS) <= timezone.now()
 
 
 class AssistantGrantCode(models.Model):
