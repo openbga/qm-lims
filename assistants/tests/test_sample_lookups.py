@@ -27,7 +27,7 @@ from assistants.tests.test_connections import users as users  # noqa: F401
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature, RuleSet
 from quality.models import Lot, Sample
-from sampling.models import ReceiptStatus, SampleReceipt
+from sampling.models import ReceiptStatus, SampleCustody, SampleReceipt
 from stability.models import StorageLocation
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -61,27 +61,51 @@ def samples(users):
             created_by=users["analyst"],
         )
 
-    waiting, received = sample(REFERENCE), sample("SYN-SMP-0042-B")
     location = StorageLocation.objects.create(
         code="SYN-FRIDGE-A",
         name="Synthetic refrigerator",
         condition="2–8 °C",
         created_by=users["analyst"],
     )
-    SampleReceipt.objects.create(
-        sample=received,
-        received_at=timezone.now() - timedelta(hours=1),
-        received_by=users["analyst"],
-        quantity=Decimal("10"),
-        quantity_unit="g",
-        identity_ok=True,
-        container_ok=True,
-        quantity_ok=True,
-        condition="kept",
-        location=location,
-        status=ReceiptStatus.ACCEPTED,
+
+    def received(reference, status):
+        held = sample(reference)
+        SampleReceipt.objects.create(
+            sample=held,
+            received_at=timezone.now() - timedelta(hours=1),
+            received_by=users["analyst"],
+            quantity=Decimal("10"),
+            quantity_unit="g",
+            identity_ok=True,
+            container_ok=status == ReceiptStatus.ACCEPTED,
+            quantity_ok=True,
+            condition="kept",
+            observations="" if status == ReceiptStatus.ACCEPTED else "Cap loose (synthetic).",
+            location=location,
+            status=ReceiptStatus.PENDING if status == ReceiptStatus.REJECTED else status,
+        )
+        if status == ReceiptStatus.REJECTED:  # only an assessment decides a pending receipt
+            SampleReceipt.objects.filter(sample=held).update(
+                status=status, revision=2, decided_by=users["quality"], decided_at=timezone.now()
+            )
+        return held
+
+    disposed = received("SYN-SMP-0042-E", ReceiptStatus.ACCEPTED)
+    SampleCustody.objects.create(
+        sample=disposed,
+        kind=SampleCustody.Kind.DISPOSED,
+        method="Synthetic incineration",
+        reason="Lot decided (synthetic)",
+        recorded_by=users["analyst"],
     )
-    return {"not_received": waiting, "received": received}
+    # Each handling state the staff sample page shows, keyed by its label there.
+    return {
+        "Not received": sample(REFERENCE),
+        "Received": received("SYN-SMP-0042-B", ReceiptStatus.ACCEPTED),
+        "Awaiting quality assessment": received("SYN-SMP-0042-C", ReceiptStatus.PENDING),
+        "Rejected on receipt": received("SYN-SMP-0042-D", ReceiptStatus.REJECTED),
+        "Disposed of": disposed,
+    }
 
 
 @pytest.fixture
@@ -107,7 +131,10 @@ def staff_link(sample):
 def test_an_administrator_signs_the_samples_group_on_its_own(client, users, enabled):
     sign(users["admin"], lookups=["samples"])
     assert current_access().lookups == ["samples"]
-    event = AuditEvent.objects.filter(action="signed.assistant_access_authorized").latest("pk")
+    event = AuditEvent.objects.get(
+        action="signed.assistant_access_authorized",
+        electronicsignature__revision=current_access().revision,
+    )
     assert (event.before["lookups"], event.after["lookups"]) == ([], ["samples"])
 
     client.force_login(users["admin"])
@@ -145,15 +172,13 @@ def test_a_quality_person_finds_a_sample_by_its_exact_reference(
         "reference": REFERENCE,
         "state": "Not received",
         "lot_number": LOT_NUMBER,
-        "url": staff_link(samples["not_received"]),
+        "url": staff_link(samples["Not received"]),
     }
     assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
-    received = find_sample(client, token, {"reference": "SYN-SMP-0042-B"}).json()["result"]
-    assert received["structuredContent"]["state"] == "Received"
 
     # The link opens the staff page, which asks for the usual sign-in.
     client.logout()
-    assert client.get(staff_link(samples["not_received"])).status_code == 302
+    assert client.get(staff_link(samples["Not received"])).status_code == 302
 
 
 @pytest.mark.parametrize(
@@ -182,7 +207,8 @@ def test_a_sample_the_person_may_not_open_answers_exactly_as_not_found(
     def refused(request):
         raise PermissionDenied
 
-    # The rule the staff sample page applies (sampling.sample_views.sample_detail).
+    # The rule the staff sample page applies (sampling.sample_views.sample_detail). Every
+    # laboratory role passes it today, so the refusal is simulated.
     monkeypatch.setattr("catalog.web.read_access", refused)
     hidden = find_sample(client, token, {"reference": REFERENCE}).json()["result"]
     assert hidden == unknown
@@ -193,16 +219,24 @@ def test_each_role_allowed_reads_only_what_its_sample_page_shows(client, users, 
     sign(users["admin"], enabled=True, roles=[role], clients=[CLIENT], lookups=["samples"])
     person = users[role]
     token = connect(client, person)["access_token"]
-    for reference in (REFERENCE, "SYN-SMP-0042-B"):
-        result = find_sample(client, token, {"reference": reference}).json()["result"]
+    client.force_login(person)
+    for label, sample in samples.items():
+        result = find_sample(client, token, {"reference": sample.reference}).json()["result"]
         facts = result["structuredContent"]
-        assert set(facts) == {"reference", "state", "lot_number", "url"}
-
-        client.force_login(person)
+        assert facts == {
+            "reference": sample.reference,
+            "state": label,
+            "lot_number": LOT_NUMBER,
+            "url": staff_link(sample),
+        }
         page = client.get(facts["url"])
         assert page.status_code == 200
-        shown = page.content.decode()
-        assert all(facts[key] in shown for key in ("reference", "state", "lot_number"))
+        # The state label of the page itself, not merely the word somewhere on it.
+        assert (page.context["identifier"], page.context["state"]["text"]) == (
+            facts["reference"],
+            facts["state"],
+        )
+        assert facts["lot_number"] in page.content.decode()
 
 
 @pytest.mark.parametrize(
@@ -264,7 +298,7 @@ def test_the_sample_look_up_only_reads(client, users, sample_lookups, samples):
     before = [snapshot(s) for s in samples.values()]
     signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
     with CaptureQueriesContext(db) as queries:
-        for reference in (REFERENCE, "SYN-SMP-0042-B", "SYN-SMP-9999"):
+        for reference in [s.reference for s in samples.values()] + ["SYN-SMP-9999"]:
             assert find_sample(client, token, {"reference": reference}).status_code == 200
     writes = [
         q["sql"]

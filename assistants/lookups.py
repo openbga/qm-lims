@@ -182,7 +182,9 @@ def find_sample(call, arguments):
     from sampling import receipts
 
     try:
-        staff_pages.read_access(call)  # the rule of the staff sample page; it reads call.user
+        # The rule of the staff sample page, given the call in place of a request: it reads
+        # only .user. Should it ever read more, the call fails loudly rather than skip a check.
+        staff_pages.read_access(call)
     except PermissionDenied:
         raise mcp.NotFound(SAMPLE_NOT_FOUND) from None
     sample = (

@@ -5,8 +5,8 @@ Since the first increment, OpenBGA QM LIMS has a Model Context Protocol (MCP) se
 connections (Assistant access, `assistants` app). Without a look-up group its only tool names
 whom the assistant acts for. The first look-up of the second increment is the one this study
 proposed: with the Lots group switched on, an exact lot number returns the number, the QC state
-and the link to the staff page. The Samples group does the same for a lot sample named by its
-exact reference.
+and the link to the staff page. The Samples group returns the reference, handling state, lot number and
+staff link of a lot sample named by its exact reference.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
