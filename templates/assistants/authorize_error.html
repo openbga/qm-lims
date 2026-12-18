@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}An authorization request that cannot go back to the assistant: an unknown assistant or redirect address. Context: error.{% endcomment %}
+{% block content %}
+{% notice tone="danger" label="Request refused" blocking=True %}<p>This connection request cannot be completed: {{ error|default:"the request is not valid" }}</p><p class="mb-0">Check that the assistant is one your laboratory allows and that it uses the client ID and redirect address your administrator listed.</p>{% endnotice %}
+{% endblock %}

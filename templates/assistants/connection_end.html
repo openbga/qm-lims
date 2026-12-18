@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}End one assistant connection: its owner, or an administrator with a reason. Context: connection, own, form, cancel_url.{% endcomment %}
+{% block breadcrumbs %}{% if own %}{% url 'accounts:access' as back_url %}{% breadcrumbs section="Account access" section_url=back_url %}{% else %}{% url 'assistants:access' as back_url %}{% breadcrumbs section="Assistant access" section_url=back_url %}{% endif %}{% endblock %}
+{% block content %}
+{% panel title="Connection" heading_id="connection-facts" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Assistant" value=connection.client_name %}
+    {% fact label="Acts for" %}{{ connection.user|person }}{% endfact %}
+    {% fact label="Approved" %}{{ connection.approved_at|when }}{% endfact %}
+    {% fact label="Status" %}{% if connection.ended_at %}{% status label="Ended" tone="neutral" plain=True %}{% else %}{% status label="Open" tone="success" plain=True %}{% endif %}{% endfact %}
+  </dl>
+  <p class="mb-0">Ending the connection stops the assistant's next call at once. To use the assistant again, the person approves it again.</p>
+{% endpanel %}
+{% form_page form=form cancel_url=cancel_url submit_label="End connection" destructive=True %}{% endform_page %}
+{% endblock %}

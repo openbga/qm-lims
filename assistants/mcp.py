@@ -1,0 +1,245 @@
+"""The MCP endpoint: Streamable HTTP of protocol revision 2026-07-28, stateless and read only.
+
+Each POST carries one JSON-RPC request with its protocol version in the body's ``_meta`` and the
+mirrored headers (https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/
+streamable-http). There is no session and no initialize handshake: a client of an earlier,
+handshake-based revision receives the list of supported versions and nothing else. The first
+increment offers one tool, ``who_am_i``; nothing it can reach signs or changes a record.
+"""
+
+import base64
+import binascii
+import json
+from importlib import metadata
+
+from django.http import HttpResponse, JsonResponse
+
+PROTOCOL_VERSION = "2026-07-28"
+SUPPORTED_VERSIONS = [PROTOCOL_VERSION]
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+
+PARSE_ERROR = -32700
+INVALID_REQUEST = -32600
+METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
+HEADER_MISMATCH = -32020
+UNSUPPORTED_VERSION = -32022
+
+WHO_AM_I = {
+    "name": "who_am_i",
+    "title": "Who am I",
+    "description": (
+        "Name the OpenBGA QM LIMS account this assistant acts for and its laboratory roles. "
+        "Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {"type": "object", "additionalProperties": False},
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "username": {"type": "string"},
+            "name": {"type": "string"},
+            "roles": {"type": "array", "items": {"type": "string"}},
+            "assistant": {"type": "string"},
+        },
+        "required": ["username", "name", "roles", "assistant"],
+        "additionalProperties": False,
+    },
+    "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+}
+TOOLS = {WHO_AM_I["name"]: WHO_AM_I}
+
+
+def _version():
+    try:
+        return metadata.version("openbga-qm-lims")
+    except metadata.PackageNotFoundError:
+        return "0"
+
+
+class Refused(Exception):
+    """A request the endpoint answers with an error, and the refusal it records."""
+
+    def __init__(self, status, code, message, refusal, *, data=None, request_id=None):
+        super().__init__(message)
+        self.status, self.code, self.refusal, self.data = status, code, refusal, data
+        self.request_id = request_id
+
+    def response(self):
+        error = {"code": self.code, "message": str(self)}
+        if self.data is not None:
+            error["data"] = self.data
+        body = {"jsonrpc": "2.0", "error": error}
+        if self.request_id is not None:
+            body["id"] = self.request_id
+        return reply(body, status=self.status)
+
+
+def reply(body, status=200):
+    response = JsonResponse(body, status=status)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def header_value(raw):
+    """A mirrored header value, decoded from the Base64 sentinel form when it uses it."""
+    if raw.startswith("=?base64?") and raw.endswith("?=") and len(raw) >= 11:
+        try:
+            return base64.b64decode(raw[9:-2], validate=True).decode()
+        except binascii.Error, UnicodeDecodeError:
+            return None
+    return raw
+
+
+def parse(request):
+    """The JSON-RPC message, checked against the mirrored headers. Raises Refused."""
+    try:
+        message = json.loads(request.body)
+    except ValueError, UnicodeDecodeError:
+        raise Refused(400, PARSE_ERROR, "Parse error", "invalid_request") from None
+    if (
+        not isinstance(message, dict)
+        or message.get("jsonrpc") != "2.0"
+        or not isinstance(message.get("method"), str)
+        or not isinstance(message.get("params", {}), dict)
+    ):
+        raise Refused(400, INVALID_REQUEST, "Invalid request", "invalid_request")
+    request_id = message.get("id")
+    if request_id is not None and (
+        isinstance(request_id, bool) or not isinstance(request_id, (str, int))
+    ):
+        raise Refused(400, INVALID_REQUEST, "Invalid request id", "invalid_request")
+    method = message["method"]
+    params = message.get("params", {})
+    if method == "initialize":
+        # A client of a handshake-based revision: name the versions this server speaks.
+        raise Refused(
+            400,
+            UNSUPPORTED_VERSION,
+            "Unsupported protocol version",
+            "unsupported_version",
+            data={
+                "supported": SUPPORTED_VERSIONS,
+                "requested": str(params.get("protocolVersion") or ""),
+            },
+            request_id=request_id,
+        )
+    header = request.headers.get("MCP-Protocol-Version")
+    if not header:
+        raise Refused(
+            400,
+            HEADER_MISMATCH,
+            "Header mismatch: MCP-Protocol-Version header is missing",
+            "invalid_request",
+            request_id=request_id,
+        )
+    if header not in SUPPORTED_VERSIONS:
+        raise Refused(
+            400,
+            UNSUPPORTED_VERSION,
+            "Unsupported protocol version",
+            "unsupported_version",
+            data={"supported": SUPPORTED_VERSIONS, "requested": header},
+            request_id=request_id,
+        )
+    meta = params.get("_meta")
+    body_version = meta.get(META_VERSION) if isinstance(meta, dict) else None
+    if body_version != header:
+        raise Refused(
+            400,
+            HEADER_MISMATCH,
+            "Header mismatch: MCP-Protocol-Version header does not match the body",
+            "invalid_request",
+            request_id=request_id,
+        )
+    if request.headers.get("Mcp-Method") != method:
+        raise Refused(
+            400,
+            HEADER_MISMATCH,
+            "Header mismatch: Mcp-Method header does not match the body",
+            "invalid_request",
+            request_id=request_id,
+        )
+    if method == "tools/call":
+        raw = request.headers.get("Mcp-Name")
+        if raw is None or header_value(raw) != params.get("name"):
+            raise Refused(
+                400,
+                HEADER_MISMATCH,
+                "Header mismatch: Mcp-Name header does not match the body",
+                "invalid_request",
+                request_id=request_id,
+            )
+    return message
+
+
+def operation_of(message):
+    method = message.get("method", "")
+    if method == "tools/call":
+        name = message.get("params", {}).get("name")
+        return f"tools/call {name}" if isinstance(name, str) else method
+    return method
+
+
+def answer(message, connection, roles):
+    """The result of one valid request, or Refused for an unknown method or tool. ``roles``:
+    the person's laboratory roles, read by the caller; this module reads and writes nothing."""
+    method, params, request_id = message["method"], message.get("params", {}), message.get("id")
+    if method == "server/discover":
+        result = {
+            "resultType": "complete",
+            "supportedVersions": SUPPORTED_VERSIONS,
+            "capabilities": {"tools": {}},
+            "_meta": {
+                "io.modelcontextprotocol/serverInfo": {
+                    "name": "openbga-qm-lims",
+                    "title": "OpenBGA QM LIMS",
+                    "version": _version(),
+                }
+            },
+            "instructions": (
+                "Read only access to OpenBGA QM LIMS as the person who connected you. Nothing "
+                "is changed or signed through this server."
+            ),
+        }
+    elif method == "tools/list":
+        result = {"resultType": "complete", "tools": list(TOOLS.values())}
+    elif method == "tools/call":
+        name = params.get("name")
+        if name not in TOOLS:
+            raise Refused(
+                200,
+                INVALID_PARAMS,
+                f"Unknown tool: {name}",
+                "unknown_method",
+                request_id=request_id,
+            )
+        if params.get("arguments") not in (None, {}):
+            raise Refused(
+                200,
+                INVALID_PARAMS,
+                "who_am_i takes no arguments",
+                "invalid_request",
+                request_id=request_id,
+            )
+        user = connection.user
+        facts = {
+            "username": user.get_username(),
+            "name": user.get_full_name() or user.get_username(),
+            "roles": sorted(roles),
+            "assistant": connection.client_name,
+        }
+        result = {
+            "resultType": "complete",
+            "content": [{"type": "text", "text": json.dumps(facts)}],
+            "structuredContent": facts,
+            "isError": False,
+        }
+    else:
+        raise Refused(
+            404, METHOD_NOT_FOUND, "Method not found", "unknown_method", request_id=request_id
+        )
+    return reply({"jsonrpc": "2.0", "id": request_id, "result": result})
+
+
+def accepted():
+    return HttpResponse(status=202)

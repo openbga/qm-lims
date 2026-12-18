@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}A listed assistant the person may not connect now, and why. Context: assistant, refusal, reason.{% endcomment %}
+{% block content %}
+{% notice tone="warning" label="Not allowed" blocking=True %}<p><strong>{{ assistant }}</strong> cannot connect as you: {{ reason }}.</p>
+{% if refusal == "second_factor_not_used" %}<p class="mb-0">Sign out, sign in again with your second factor or a passkey, then start the connection from the assistant again.</p>
+{% elif refusal == "second_factor_missing" %}<p class="mb-0"><a href="{% url 'accounts:two_factor' %}">Set up two-factor sign-in</a>, then start the connection from the assistant again.</p>
+{% elif refusal == "password_change_required" %}<p class="mb-0"><a href="{% url 'accounts:password_change' %}">Change your password</a>, then start again.</p>
+{% else %}<p class="mb-0">Ask your account administrator if you need this assistant.</p>{% endif %}
+{% endnotice %}
+{% endblock %}

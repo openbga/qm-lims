@@ -25,6 +25,7 @@ NOT_A_LIST = {
     "laboratory/templates/ops/record.html": "rows of one record",
     "sampling/templates/sampling/lot_detail.html": "records of one lot",
     "suppliers/templates/suppliers/detail.html": "lots of one supplier record",
+    "templates/assistants/access.html": "open connections on a settings page",
 }
 # Lists still to move onto {% grid_table %} (their owner removes each entry as it lands).
 PENDING: set[str] = set()

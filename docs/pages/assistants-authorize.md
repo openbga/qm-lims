@@ -1,0 +1,61 @@
+---
+title: Connect an assistant
+urls: assistants:authorize
+views: assistants.views.authorize
+templates: assistants/authorize.html, assistants/authorize_refused.html, assistants/authorize_error.html
+models: assistants.AssistantAccess, assistants.AssistantConnection, assistants.AssistantGrantCode, assistants.AssistantCall, core.AuditEvent
+reviewed: 2026-12-17
+summary: Approve or decline an AI assistant that asks to act as you. It reads only what you can see and cannot change or sign anything.
+---
+
+## Common tasks
+### Approve an assistant
+1. Check the [[Assistant]] and where it [[Returns to]].
+2. Select [[Approve]]. You return to the assistant.
+### Decline
+1. Select [[Decline]]. The assistant is told you declined.
+### Fix a refusal
+1. Follow the advice under [[Not allowed]], then start again from the assistant.
+
+## Good to know
+- The assistant never receives your password or signature PIN, and nothing is signed or changed through it.
+- Each call is checked against your account at that moment; you can end the connection under Account access.
+- When the laboratory requires a second factor, you must have signed in with it, or with a passkey, before approving.
+- A connection lasts at most 30 days; then the assistant asks you to approve it again.
+
+## Purpose
+
+The OAuth authorization page: the signed-in person approves or declines an assistant that their laboratory listed.
+
+## Who can use it
+
+Any signed-in, active account; a visitor is sent to sign in first and returns here. The approval itself is allowed only when connections are on, the assistant is listed, the person holds a role allowed to connect, is not a shared demonstration account, needs no new password and meets the second-factor setting. Otherwise **Assistant connection not allowed** explains why (403).
+
+## Layout
+
+**Requested access** names the assistant, its client ID and the address it returns to, what it will be able to read (your username, name and roles) and what it cannot do. **Approve** and **Decline** follow. A request from an unlisted assistant or to an unlisted address shows **Assistant connection not possible** (400) and does not return to the assistant.
+
+## Actions
+
+| Action | Result |
+|---|---|
+| Approve | Opens the connection (audit event `assistant.connection_approved`) and returns to the assistant with a one-time code. |
+| Decline | Returns to the assistant with `access_denied`; nothing is recorded. |
+| Set up two-factor sign-in / Change your password | Shown with the matching refusal. |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Assistant | `AssistantAccess.clients` | Text | — | The name the administrator listed. |
+| Client ID | — | Text | — | The assistant's listed identifier. |
+| Returns to | `AssistantGrantCode.redirect_uri` | Address | — | One of the assistant's listed redirect addresses, matched exactly, except that a listed http address on 127.0.0.1, [::1] or localhost accepts any port. |
+
+## Rules and hidden logic
+
+While connections are off this address answers 404. The request must be an OAuth authorization code request with a PKCE S256 challenge and this server's MCP address as its resource; otherwise the assistant receives an error. Every refusal of a person is recorded in Assistant calls with its reason. The one-time code expires after 2 minutes and is bound to the assistant, the address, the challenge and the resource. Tokens last 15 minutes; a refresh token lasts 8 hours and is used once, and no refresh reaches beyond 30 days after the approval, when the person must approve again. Approving again replaces the person's open connection to the same assistant (one open connection per person and assistant); two approvals at the same moment keep the first and answer the second with 409. A code or refresh token presented twice ends the connection automatically (audit event `assistant.connection_revoked`).
+
+## Related pages
+
+- [Account access](/accounts/access/)
+- [Two-factor sign-in](/accounts/two-factor/)

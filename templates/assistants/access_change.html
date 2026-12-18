@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Signed change of the assistant access settings. Context: access, meaning, form, unavailable.{% endcomment %}
+{% block breadcrumbs %}{% url 'assistants:access' as access_url %}{% breadcrumbs section="Assistant access" section_url=access_url %}{% endblock %}
+{% block content %}
+{% url 'assistants:access' as cancel_url %}
+{% signature_card title=page_title heading_id="assistant-access-change" %}
+  {% fill summary %}
+    <p>Your signature records <strong>{{ meaning|meaning }}</strong> with your reason. Reviewing revision {{ access.revision }}. The signature binds revision {{ access.revision|add:"1" }}.</p>
+    <p>Switching connections off ends every open connection. Removing an assistant from the list ends its connections.</p>
+    <p>Signer: <strong>{{ user|person }}</strong>. <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>
+  {% endfill %}
+  {% if unavailable %}{% notice tone="info" %}{{ unavailable }}{% endnotice %}<a class="btn btn-link" href="{{ cancel_url }}">Return without changes</a>{% else %}
+  {% form_page form=form cancel_url=cancel_url submit_label="Sign and save assistant access" submit_icon="vector-pen" autocomplete_off=True %}{% endform_page %}
+  {% endif %}
+{% endsignature_card %}
+{% endblock %}

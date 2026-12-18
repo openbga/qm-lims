@@ -37,6 +37,7 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Stability",
             "Trends",
             "Monitoring",
+            "Cleaning",
             "Laboratory",
             "Scan",
             "Specifications",
@@ -45,11 +46,15 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             "Certificates",
             "Impact assessments",
             "Validation",
-            *(["Audit trail"] if set(roles) & {"admin", "quality", "auditor"} else []),
+            *(
+                ["Audit trail", "Assistant calls"]
+                if set(roles) & {"admin", "quality", "auditor"}
+                else []
+            ),
             *expected,
         ]
     if "admin" in roles:
-        expected += ["Users and roles", "Sign-in announcement"]
+        expected += ["Users and roles", "Assistant access", "Sign-in announcement"]
 
     with sync_playwright() as p:
         browser = p.chromium.launch()

@@ -3,8 +3,8 @@ title: Account access
 urls: accounts:access
 views: accounts.views.access
 templates: accounts/access.html
-models: accounts.User
-reviewed: 2026-12-06
+models: accounts.User, assistants.AssistantConnection
+reviewed: 2026-12-17
 summary: Your laboratory roles, links to your own sign-in settings, and the next step when you have no role yet. Account administrators also see how roles are managed.
 ---
 
@@ -18,6 +18,8 @@ summary: Your laboratory roles, links to your own sign-in settings, and the next
 ### Ask for a laboratory role
 1. If the page says your account has no laboratory role, give your username to your organization's account administrator.
 2. Select [[Sign out]] in the top bar while access is arranged.
+### End an assistant connection
+1. Under [[Assistant connections]], select [[End connection]] beside the assistant.
 ### Manage users and roles
 1. With the admin role, select [[Manage users and roles]] to open the account list.
 ## Good to know
@@ -37,9 +39,9 @@ Any signed-in user, including an account with no laboratory role. A required pas
 
 ## Layout
 
-The heading is **No laboratory role assigned** when none is present, otherwise **Account access**. With a role, the **Assigned laboratory roles** card shows your username, your roles and **Open workspace**; without one, a "No role" notice gives your username and the access-request guidance. The **Sign-in** card links **Password**, **Two-factor sign-in** and, when the deployment configures single sign-on, **Organization sign-in**. Administrators also see the **Account and role management** card: the read-only Django admin link (bootstrap administrators), the **Manage users and roles** button (admin role) and the command guidance.
+The heading is **No laboratory role assigned** when none is present, otherwise **Account access**. With a role, the **Assigned laboratory roles** card shows your username, your roles and **Open workspace**; without one, a "No role" notice gives your username and the access-request guidance. The **Sign-in** card links **Password**, **Two-factor sign-in** and, when the deployment configures single sign-on, **Organization sign-in**. While the laboratory allows assistant connections, or while you have one open, the **Assistant connections** card lists your open connections (assistant, approved, last call) with **End connection**, marking one stopped by an account security change or past its 30 days; with none open it says **No assistant connected**. Administrators also see the **Account and role management** card: the read-only Django admin link (bootstrap administrators), the **Manage users and roles** button (admin role) and the command guidance.
 
-The shared menu shows destinations your assigned roles can open. All five roles can read the laboratory areas under **Work**, **Configuration** and **Records**. **Audit trail** appears only for admin, quality or auditor; **Users and roles** and **Sign-in announcement** appear only for admin. Without a recognized role, only the **Account** section remains, with **Signature PIN** and **Account access**. No empty laboratory sections are shown.
+The shared menu shows destinations your assigned roles can open. All five roles can read the laboratory areas under **Work**, **Configuration** and **Records**. **Audit trail** and **Assistant calls** appear only for admin, quality or auditor; **Users and roles**, **Assistant access** and **Sign-in announcement** appear only for admin. Without a recognized role, only the **Account** section remains, with **Signature PIN** and **Account access**. No empty laboratory sections are shown.
 
 ## Actions
 
@@ -51,6 +53,7 @@ The shared menu shows destinations your assigned roles can open. All five roles 
 | View accounts in Django admin | Account administrator with staff status and user view/change permission | Opens the read-only Django account list |
 | Two-factor sign-in | Always | Opens your own two-factor sign-in settings |
 | Organization sign-in | The deployment configures single sign-on | Opens your link to the organization's identity provider |
+| End connection | You have an open assistant connection | Opens End assistant connection for it |
 | Sign out | Shared top bar | Ends this session and returns to sign-in |
 
 ## Fields
@@ -61,6 +64,7 @@ The shared menu shows destinations your assigned roles can open. All five roles 
 | Assigned laboratory roles | `User.groups` | Sorted recognized names | — | admin, analyst, auditor, quality or reviewer; unrelated groups do not grant laboratory access |
 | Account-administrator guidance | `User.is_active`, `is_superuser`, `groups` | Conditional section | — | Distinguishes operator/bootstrap capability from explicit web management authority |
 | Django account link | `User.is_staff`, user permissions | Conditional link | — | Existing staff/user permissions are required; this page grants none |
+| Assistant connections | `AssistantConnection` | List | — | Your open connections: assistant name, approval time and last call |
 | Bootstrap command | `User.username` | Shell-quoted text | — | Displayed to a roleless account administrator for operator-assisted initial setup |
 
 ## Rules and hidden logic
@@ -81,3 +85,4 @@ The operator's `assign_roles` command replaces the complete role set. Include ev
 - [Two-factor sign-in](/accounts/two-factor/)
 - [Organization sign-in](/accounts/single-sign-on/), when configured.
 - [Read-only Django account administration](/admin/accounts/user/)
+- End assistant connection, from a row of Assistant connections.
