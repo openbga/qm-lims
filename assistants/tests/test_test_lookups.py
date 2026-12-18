@@ -48,6 +48,8 @@ TESTS = {
     "awaiting review": ("Original", "Awaiting review", "SYN-LOT-0090"),
     "reviewed": ("Original", "Reviewed", "SYN-LOT-0091"),
     "supplier result": ("Original", lookups.TEST_SUPPLIER_RESULT, SUPPLIED_LOT),
+    # Out of specification: the page says so, the look-up gives only the state.
+    "out of specification": ("Original", "Awaiting review", "SYN-LOT-0093"),
     "repeat": ("Repeat under replaced requirements", "Open", LOT_NUMBER),
     "stability": ("Original", "Open", STUDIED_LOT),
     "cleaning": ("Original", "Open", None),
@@ -83,6 +85,8 @@ def synthetic_testing(settings):
     settings.ANALYTICAL_BENCH = "analytical.fixtures.SyntheticBench"
     settings.ANALYTICAL_SUPPLIER_RESULTS = f"{__name__}.SyntheticSupplierResults"
     STANDING.clear()
+    fixtures.BENCH_LOG.clear()
+    fixtures.UNQUALIFIED.clear()
     yield
     STANDING.clear()
     fixtures.BENCH_LOG.clear()
@@ -104,17 +108,24 @@ def fresh(test):
 
 @pytest.fixture
 def tests(synthetic_testing, people, django_user_model):
-    """Keyed as TESTS: tests of four lots in four states, a repeat, a test of a stability pull
-    and one of a cleaning sample."""
+    """Keyed as TESTS: tests of five lots (open, awaiting review, reviewed, with a supplier's
+    result standing and out of specification), a repeat, a test of a stability pull and one of
+    a cleaning sample."""
     found = {
         key: lot_test(people, TESTS[key][2], f"SYN-SMP-{index}")
-        for index, key in enumerate(("open", "awaiting review", "reviewed", "supplier result"))
+        for index, key in enumerate(
+            ("open", "awaiting review", "reviewed", "supplier result", "out of specification")
+        )
     }
     STANDING.add(SUPPLIED_LOT)
-    for key in ("awaiting review", "reviewed"):
+    for key, value in (
+        ("awaiting review", "1.00"),
+        ("reviewed", "1.00"),
+        ("out of specification", "1.50"),  # the identity limits are 0.90 to 1.10
+    ):
         test = found[key]
         analytical.record_observation(
-            actor=people["analyst"], test=test, value=Decimal("1.00"), raw_reference="NB-MCP p1"
+            actor=people["analyst"], test=test, value=Decimal(value), raw_reference="NB-MCP p1"
         )
         test = fresh(test)
         analytical.submit_test(
@@ -316,7 +327,10 @@ def test_each_role_allowed_reads_only_what_its_test_page_shows(client, users, te
         status = " ".join(
             strip_tags(render_to_string("analytical/_test_status.html", {"test": shown})).split()
         )
-        assert status == state or status.startswith(f"{state} · "), (key, status)
+        if key == "out of specification":
+            assert status == "Out of specification · awaiting review", status
+        else:
+            assert status == state or status.startswith(f"{state} · "), (key, status)
         content = page.content.decode()
         assert status in " ".join(strip_tags(content).split()), key
         assert test.label in content and test.test_code in content, key
