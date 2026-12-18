@@ -28,8 +28,8 @@ GROUPS = {
         "of a sample aliquot named by its exact identifier"
     ),
     "sampling_plans": (
-        "Sampling plans: the code, material code, stage, approval status and staff page of a "
-        "sampling plan named by its exact code"
+        "Sampling plans: the code, material code, stage, approval status, whether a draft is "
+        "pending and staff page of a sampling plan named by its exact code"
     ),
 }
 

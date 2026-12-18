@@ -13,6 +13,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.services import ROLES, assign_roles
 from assistants import lookups
@@ -39,6 +40,9 @@ PLANS = {
     "syn-plan-draft": ("In-process", "No approved version", True),
     "syn-plan-revising": ("Finished product", "Has approved version", True),
     "syn-plan-withdrawn": ("Stability", "No approved version", False),
+    # An approved version keeps counting once it has expired or been superseded, as on the list.
+    "syn-plan-expired": ("Incoming material", "Has approved version", False),
+    "syn-plan-superseded": ("In-process", "Has approved version", False),
 }
 
 
@@ -49,12 +53,12 @@ def plans():
     mat = material(author, code=MATERIAL)
     start, end = window()
 
-    def plan(code, stage):
+    def plan(code, stage, of=mat, start=start, end=end):
         return sampling_services.create_plan(
             actor=author,
             code=code,
             title="Synthetic plan",
-            material=mat,
+            material=of,
             stage=stage,
             reason="Synthetic plan",
             basis="sqrt_plus_one",
@@ -88,7 +92,28 @@ def plans():
     catalog_services.withdraw_revision(
         actor=author, revision=first, expected_revision=first.revision, reason="Synthetic"
     )
-    return {p.code: p for p in (approved, draft, revising, withdrawn)}
+    other = material(author, code="syn-mat-0078")
+    expired, first = plan("syn-plan-expired", "incoming", other, *window(-30, -1))
+    approve(first, approver)
+    superseded, first = plan("syn-plan-superseded", "in_process", other)
+    approve(first, approver)
+    second = sampling_services.new_plan_revision(
+        actor=author,
+        plan=superseded,
+        basis="all",
+        minimum_quantity=Decimal("60"),
+        quantity_unit="g",
+        instructions="Synthetic instructions, version 2.",
+        rationale="Synthetic rationale, version 2.",
+        effective_from=start,
+        effective_until=end,
+        reason="Synthetic revision",
+    )
+    approve(second, approver)
+    first.refresh_from_db()
+    assert first.superseded_by == second
+    assert not SamplingPlanRevision.objects.filter(plan=expired).get().is_effective(timezone.now())
+    return {p.code: p for p in (approved, draft, revising, withdrawn, expired, superseded)}
 
 
 @pytest.fixture
@@ -182,6 +207,7 @@ def test_a_quality_person_finds_a_plan_by_its_exact_code(client, users, plan_loo
     [
         "syn-plan-none",
         "SYN-PLAN-APPROVED",
+        "syn-plan-approve",
         f" {CODE}",
         f"{CODE} ",
         "syn-plan",
@@ -216,6 +242,9 @@ def test_a_plan_the_person_may_not_open_answers_exactly_as_not_found(
     monkeypatch.setattr("catalog.web.read_access", refused)
     hidden = find_plan(client, token, {"code": CODE}).json()["result"]
     assert hidden == unknown
+    # The record of calls cannot tell them apart either.
+    recorded = AssistantCall.objects.filter(operation="tools/call find_sampling_plan")
+    assert [(c.outcome, c.refusal) for c in recorded] == [(AssistantCall.ANSWERED, "")] * 2
 
 
 @pytest.mark.parametrize("role", sorted(ROLES))
@@ -231,7 +260,7 @@ def test_each_role_allowed_reads_only_what_its_plan_pages_show(client, users, pl
         facts = result["structuredContent"]
         assert facts == {
             "code": code,
-            "material_code": MATERIAL,
+            "material_code": plan.material.code,
             "stage": stage,
             "status": status,
             "draft_pending": draft_pending,
@@ -245,7 +274,8 @@ def test_each_role_allowed_reads_only_what_its_plan_pages_show(client, users, pl
         # The status as the plan list's own row shows it.
         listing = client.get(reverse("sampling:plans"), {"q": code})
         assert [p.code for p in listing.context["page_obj"]] == [code]
-        row = listing.content.decode().split(f">{code}<", 1)[1].split("</tr>", 1)[0]
+        link = f'href="{reverse("sampling:plan", args=[plan.pk])}"'
+        row = listing.content.decode().split(link, 1)[1].split("</tr>", 1)[0]
         assert status in row
         assert ("Draft pending" in row) is draft_pending
 
