@@ -12,6 +12,8 @@ named by its exact identifier. The Sampling plans group returns the code, materi
 approval status, whether a draft is pending and staff link of a sampling plan named by its exact
 code. The Preparations group returns the identifier, status, sample reference, aliquot
 identifier, lot number and staff link of a sample preparation named by its exact identifier.
+The Tests group returns the identifier, test code, kind, state, lot number and staff link of an
+analytical test named by its exact identifier, without its result.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

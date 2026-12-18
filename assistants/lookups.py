@@ -35,6 +35,10 @@ GROUPS = {
         "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
         "and staff page of a sample preparation named by its exact identifier"
     ),
+    "tests": (
+        "Tests: the identifier, test code, kind, state, lot number and staff page of an "
+        "analytical test named by its exact identifier, without its result"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -56,6 +60,10 @@ PREPARATION_NOT_FOUND = "Not found: no preparation you may open has this exact i
 PREPARATION_CURRENT = "Current"
 PREPARATION_SUPERSEDED = "Superseded"
 PREPARATION_WITHDRAWN = "Withdrawn"
+TEST_PREFIX = "T-"  # analytical.AnalyticalTest.label
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+TEST_IDENTIFIER_LENGTH = len(TEST_PREFIX) + 18
+TEST_NOT_FOUND = "Not found: no test you may open has this exact identifier."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -255,6 +263,51 @@ FIND_PREPARATION = {
             "lot_number",
             "url",
         ],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_TEST = {
+    "name": "find_test",
+    "title": "Find a test",
+    "description": (
+        "Look up one analytical test by its exact identifier (T- and a number) and return the "
+        "identifier, its test code, its kind (Original, Retest, Resample, Rerun after QC "
+        "failure, Repeat under replaced requirements or Repeat of a test not completed), its "
+        "state in testing (Open, Awaiting review, Reviewed, Invalidated, Superseded or Not "
+        "completed), the number of the lot the tested material comes from and the address of "
+        "its staff page, where the person signs in to see the result, whether it conforms, its "
+        "observations and its investigation before acting. For a test of a stability pull or a "
+        "reassessment the lot is the one studied or reassessed, and the test is not part of "
+        "that lot's record; for a test of a cleaning sample, taken from production equipment, "
+        "the lot number is null. No result is returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": TEST_IDENTIFIER_LENGTH,
+                "description": "The exact test identifier, such as T-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "test_code": {"type": "string"},
+            "kind": {"type": "string"},
+            "state": {"type": "string"},
+            "lot_number": {"type": ["string", "null"]},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "test_code", "kind", "state", "lot_number", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -486,6 +539,54 @@ def find_preparation(call, arguments):
     }
 
 
+def find_test(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_test",
+        "identifier",
+        TEST_IDENTIFIER_LENGTH,
+        "test identifier",
+        TEST_NOT_FOUND,
+    )
+    from analytical import views as staff_pages
+    from analytical.models import AnalyticalTest
+    from laboratory.ui import CANONICAL_ID
+
+    try:
+        staff_pages.access(call.user)  # the rule of the staff test page (test_detail)
+    except PermissionDenied:
+        raise mcp.NotFound(TEST_NOT_FOUND) from None
+    number = identifier.removeprefix(TEST_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(TEST_NOT_FOUND)  # not an identifier a test can have
+    test = (
+        AnalyticalTest.objects.filter(pk=int(number))
+        .select_related("lot", "pull__study__lot", "reassessment__lot")
+        .only(
+            "pk",
+            "test_code",
+            "kind",
+            "state",
+            "cleaning_sample",
+            "lot__number",
+            "pull__study__lot__number",
+            "reassessment__lot__number",
+        )
+        .first()
+    )
+    if test is None:
+        raise mcp.NotFound(TEST_NOT_FOUND)
+    lot = test.source_lot  # the lot under test, studied or reassessed; None for cleaning
+    return {
+        "identifier": test.label,
+        "test_code": test.test_code,
+        "kind": test.get_kind_display(),
+        "state": test.get_state_display(),
+        "lot_number": lot.number if lot else None,
+        "url": call.site + reverse("analytical:test_detail", args=[test.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -495,6 +596,7 @@ TOOLS = {
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(FIND_PREPARATION, "preparations", find_preparation),
+        Tool(FIND_TEST, "tests", find_test),
     )
 }
 
