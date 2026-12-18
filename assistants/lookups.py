@@ -27,6 +27,10 @@ GROUPS = {
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
         "of a sample aliquot named by its exact identifier"
     ),
+    "sampling_plans": (
+        "Sampling plans: the code, material code, stage, approval status and staff page of a "
+        "sampling plan named by its exact code"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -35,6 +39,11 @@ SAMPLE_REFERENCE_LENGTH = 80  # quality.Sample.reference
 SAMPLE_NOT_FOUND = "Not found: no sample you may open has this exact reference."
 ALIQUOT_IDENTIFIER_LENGTH = 120  # sampling.SampleAliquot.identifier
 ALIQUOT_NOT_FOUND = "Not found: no aliquot you may open has this exact identifier."
+PLAN_CODE_LENGTH = 60  # sampling.SamplingPlan.code
+PLAN_NOT_FOUND = "Not found: no sampling plan you may open has this exact code."
+# The Status column of the staff sampling plan list (sampling/plan_list.html).
+PLAN_APPROVED = "Has approved version"
+PLAN_NOT_APPROVED = "No approved version"
 
 FIND_LOT = {
     "name": "find_lot",
@@ -143,6 +152,47 @@ FIND_ALIQUOT = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "state", "sample_reference", "lot_number", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_SAMPLING_PLAN = {
+    "name": "find_sampling_plan",
+    "title": "Find a sampling plan",
+    "description": (
+        "Look up one sampling plan by its exact code and return the code, the code of its "
+        "material, the stage it covers, its status on the staff plan list (Has approved version "
+        "or No approved version), whether a draft version is pending and the address of its "
+        "staff page, where the person signs in to see each version's sampling instructions and "
+        "effective dates before acting. An approved version may have expired or been "
+        "superseded. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": PLAN_CODE_LENGTH,
+                "description": "The exact sampling plan code, as the plan list shows it.",
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string"},
+            "material_code": {"type": "string"},
+            "stage": {"type": "string"},
+            "status": {"type": "string"},
+            "draft_pending": {"type": "boolean"},
+            "url": {"type": "string"},
+        },
+        "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -286,6 +336,45 @@ def find_aliquot(call, arguments):
     }
 
 
+def find_sampling_plan(call, arguments):
+    code = exact(
+        arguments, "find_sampling_plan", "code", PLAN_CODE_LENGTH, "plan code", PLAN_NOT_FOUND
+    )
+    from django.db.models import Exists, OuterRef
+
+    from catalog import web as staff_pages
+    from catalog.models import RevisionStatus
+    from sampling.models import SamplingPlan, SamplingPlanRevision
+
+    try:
+        # The rule of the staff plan list and plan page (sampling.views.plan_list and
+        # plan_detail), given the call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(PLAN_NOT_FOUND) from None
+
+    def having(status):
+        return Exists(SamplingPlanRevision.objects.filter(plan=OuterRef("pk"), status=status))
+
+    plan = (
+        SamplingPlan.objects.filter(code=code)
+        .select_related("material")
+        .only("pk", "code", "stage", "material__code")
+        .annotate(approved=having(RevisionStatus.APPROVED), drafts=having(RevisionStatus.DRAFT))
+        .first()
+    )
+    if plan is None:
+        raise mcp.NotFound(PLAN_NOT_FOUND)
+    return {
+        "code": plan.code,
+        "material_code": plan.material.code,
+        "stage": plan.get_stage_display(),
+        "status": PLAN_APPROVED if plan.approved else PLAN_NOT_APPROVED,
+        "draft_pending": plan.drafts,
+        "url": call.site + reverse("sampling:plan", args=[plan.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -293,6 +382,7 @@ TOOLS = {
         Tool(FIND_LOT, "lots", find_lot),
         Tool(FIND_SAMPLE, "samples", find_sample),
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
+        Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
     )
 }
 
