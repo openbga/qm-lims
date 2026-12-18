@@ -5,6 +5,7 @@ impact: medium
 title: A connected AI assistant can look up a sampling plan by its exact code, once an administrator allows it
 area: Account access
 link: assistants:access
+pr: 240
 ---
 **Assistant access** has a fourth look-up, **Sampling plans**, off until an administrator signs it on. A connected assistant gives an exact plan code and receives the code, the material code, the stage, the plan's status as the sampling plan list shows it (**Has approved version** or **No approved version**), whether a draft version is pending and the link to the plan's page, and nothing else: no title, instructions, rationale or version content. It reads only what the person's own plan pages show, an unknown plan and one the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the code asked for.
 

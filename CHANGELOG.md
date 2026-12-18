@@ -911,7 +911,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tool `find_sample` (argument `reference`, 1 to 80 characters, matched exactly; structured result `reference`, `state`, `lot_number`, `url`), listed by `tools/list` only while the **Samples** group (`samples` in `AssistantAccess.lookups`) is on. Not-found answers, schema errors and the record of calls (`tools/call find_sample`) behave as for `find_lot`. No migration: the group is a new allowed value of the existing setting.
 
-- **Added**: A connected AI assistant can look up a sampling plan by its exact code, once an administrator allows it · Account access · 2026-12-18
+- **Added**: A connected AI assistant can look up a sampling plan by its exact code, once an administrator allows it · Account access · 2026-12-18 · [#240](https://github.com/openbga/qm-lims/pull/240)
 
   **Assistant access** has a fourth look-up, **Sampling plans**, off until an administrator signs it on. A connected assistant gives an exact plan code and receives the code, the material code, the stage, the plan's status as the sampling plan list shows it (**Has approved version** or **No approved version**), whether a draft version is pending and the link to the plan's page, and nothing else: no title, instructions, rationale or version content. It reads only what the person's own plan pages show, an unknown plan and one the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the code asked for.
 
