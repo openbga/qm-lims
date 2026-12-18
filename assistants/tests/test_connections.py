@@ -21,7 +21,7 @@ from django.utils import timezone
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from accounts.services import assign_roles
-from assistants import mcp
+from assistants import lookups, mcp
 from assistants.models import (
     AssistantCall,
     AssistantConnection,
@@ -83,6 +83,7 @@ def sign(admin, **values):
         "roles": current.roles,
         "clients": current.clients,
         "second_factor_required": current.second_factor_required,
+        "lookups": current.lookups,
     }
     settings.update(values)
     return change_access(
@@ -253,6 +254,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             roles=[],
             clients=[],
             second_factor_required=True,
+            lookups=[],
             reason="Not an administrator",
         )
     with pytest.raises(ValidationError):
@@ -264,6 +266,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             roles=[],
             clients=[],
             second_factor_required=True,
+            lookups=[],
             reason="Wrong PIN",
         )
     assert PINCredential.objects.get(user=users["admin"]).failures == 1
@@ -277,6 +280,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             roles=[],
             clients=[],
             second_factor_required=True,
+            lookups=[],
             reason="Stale",
         )
     with pytest.raises(ValidationError, match="already have these values"):
@@ -741,13 +745,14 @@ def test_admin_quality_and_auditor_read_the_record_of_calls(client, users, enabl
 
 
 def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, users, enabled):
+    """The protocol module itself; each look-up is checked in test_lookups.py."""
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
     events = AuditEvent.objects.count()
-    for tool in mcp.TOOLS:
-        response = call(client, token, "tools/call", {"name": tool, "arguments": {}})
+    for tool in lookups.TOOLS.values():
+        response = call(client, token, "tools/call", {"name": tool.definition["name"]})
         assert response.status_code == 200
-        assert mcp.TOOLS[tool]["annotations"]["readOnlyHint"] is True
+        assert tool.definition["annotations"]["readOnlyHint"] is True
     for method in ("server/discover", "tools/list"):
         assert call(client, token, method).status_code == 200
     assert ElectronicSignature.objects.count() == signatures
@@ -765,7 +770,6 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "analytical.",
     ):
         assert forbidden not in source, forbidden
-    assert set(mcp.TOOLS) == {"who_am_i"}
 
 
 def test_the_connection_lifetimes_are_short(client, users, enabled):

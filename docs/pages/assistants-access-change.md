@@ -4,8 +4,8 @@ urls: assistants:access_change
 views: assistants.views.access_change
 templates: assistants/access_change.html
 models: assistants.AssistantAccess, assistants.AssistantConnection, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-17
-summary: Allow or stop AI assistant connections, choose the roles and assistants allowed and whether a second factor is required, with a reason and a fresh signature.
+reviewed: 2026-12-18
+summary: Allow or stop AI assistant connections, choose the roles, assistants and look-ups allowed and whether a second factor is required, with a reason and a fresh signature.
 ---
 
 ## Common tasks
@@ -13,6 +13,9 @@ summary: Allow or stop AI assistant connections, choose the roles and assistants
 1. Check [[Allow assistant connections]] and the roles under [[Roles allowed to connect]].
 2. Add a line to [[Assistants allowed]]: client ID, name and redirect addresses, separated by |.
 3. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then select [[Sign and save assistant access]].
+### Let assistants look up lots
+1. Check [[Lots: the number, QC state and staff page of a lot named by its exact number]] under [[Look-ups allowed]].
+2. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then sign.
 ### Stop every assistant
 1. Uncheck [[Allow assistant connections]] and sign with a reason.
 ### Leave without saving
@@ -21,7 +24,7 @@ summary: Allow or stop AI assistant connections, choose the roles and assistants
 ## Good to know
 - Switching connections off ends every open connection at once. Removing an assistant from the list ends its connections.
 - Redirect addresses use https, or http to 127.0.0.1, [::1] or localhost, and must match exactly; an http loopback address accepts any port.
-- Removing a role or requiring a second factor does not end connections; it stops the next call of anyone it affects.
+- Removing a role or requiring a second factor does not end connections; it stops the next call of anyone it affects. Unchecking a look-up removes it from the next call.
 - If another administrator saved first, reload and review before signing again. A wrong PIN still counts toward lockout.
 
 ## Purpose
@@ -51,6 +54,7 @@ The signature card shows the meaning **assistant access authorized**, the revisi
 | Allow assistant connections | `AssistantAccess.enabled` | Checkbox | No | Unchecked: the server answers as not found and open connections end. |
 | Roles allowed to connect | `AssistantAccess.roles` | Checkboxes | No | Admin, Analyst, Auditor, Quality, Reviewer. |
 | Require a second factor to connect | `AssistantAccess.second_factor_required` | Checkbox | No | The person must have a second factor and have used it, or a passkey, to sign in before approving. |
+| Look-ups allowed | `AssistantAccess.lookups` | Checkboxes | No | **Lots: the number, QC state and staff page of a lot named by its exact number.** None at the start: an assistant can then only ask whom it acts for. |
 | Assistants allowed | `AssistantAccess.clients` | Text, one assistant per line | No | `client ID | name | redirect addresses` separated by spaces. At most 20 assistants and 5 addresses each. |
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Saved in the settings history and in the end reason of connections it ends. |
 | Signing username | — | Text | Yes | Your own sign-in username, typed again. |
@@ -59,7 +63,7 @@ The signature card shows the meaning **assistant access authorized**, the revisi
 
 ## Rules and hidden logic
 
-The server checks your active admin role, your PIN and the revision you reviewed. The new values, the next revision, the `signed.assistant_access_authorized` audit event, the bound signature and the ending of affected connections (each with an `assistant.connection_ended` event) commit together. A client ID is 1 to 255 visible characters without spaces and is listed once; a name has at most 80 characters. Unchanged values, a stale revision, an unknown role and an invalid line are refused with the reason shown; validation errors return 422. Failed PIN attempts count even when the change is refused.
+The server checks your active admin role, your PIN and the revision you reviewed. The new values, the next revision, the `signed.assistant_access_authorized` audit event, the bound signature and the ending of affected connections (each with an `assistant.connection_ended` event) commit together. A client ID is 1 to 255 visible characters without spaces and is listed once; a name has at most 80 characters. Unchanged values, a stale revision, an unknown role or look-up group and an invalid line are refused with the reason shown; validation errors return 422. Failed PIN attempts count even when the change is refused.
 
 ## Related pages
 

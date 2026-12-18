@@ -2,8 +2,10 @@
 
 This is a feasibility study for the [public roadmap](../website/roadmap.html#assistant-access).
 Since the first increment, OpenBGA QM LIMS has a Model Context Protocol (MCP) server for
-connections (Assistant access, `assistants` app). Its only tool names whom the assistant acts
-for: no assistant receives records until the look-ups of the second increment.
+connections (Assistant access, `assistants` app). Without a look-up group its only tool names
+whom the assistant acts for. The first look-up of the second increment is the one this study
+proposed: with the Lots group switched on, an exact lot number returns the number, the QC state
+and the link to the staff page.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

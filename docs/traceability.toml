@@ -34,6 +34,7 @@
 ]
 "OQ-002" = [
     "assistants/tests/test_connections.py",
+    "assistants/tests/test_lookups.py",
     "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
@@ -78,6 +79,7 @@
 ]
 "OQ-003" = [
     "assistants/tests/test_connections.py",
+    "assistants/tests/test_lookups.py",
     "accounts/tests/test_administration.py",
     "accounts/tests/test_announcement.py",
     "analytical/tests/test_isolate_review_filter.py",
@@ -138,6 +140,7 @@
 "OQ-004" = [
     "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
+    "assistants/tests/test_lookups.py",
     "planning/tests/test_period_measures.py::test_measure_lists_require_roles_and_reject_bad_filters",
     "tests/test_lot_read_access.py",
     "analytical/tests/test_large_unit_disintegration.py",
@@ -770,6 +773,7 @@
 "OQ-016" = [
     "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
+    "assistants/tests/test_lookups.py",
     "accounts/tests/test_database_defaults.py",
     "accounts/tests/test_passkey_sign_in.py",
     "accounts/tests/test_security_keys.py",

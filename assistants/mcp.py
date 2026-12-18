@@ -3,8 +3,9 @@
 Each POST carries one JSON-RPC request with its protocol version in the body's ``_meta`` and the
 mirrored headers (https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/
 streamable-http). There is no session and no initialize handshake: a client of an earlier,
-handshake-based revision receives the list of supported versions and nothing else. The first
-increment offers one tool, ``who_am_i``; nothing it can reach signs or changes a record.
+handshake-based revision receives the list of supported versions and nothing else. The tools
+themselves (assistants.lookups) are given to ``answer`` for each call; this module reads and
+writes nothing.
 """
 
 import base64
@@ -46,7 +47,21 @@ WHO_AM_I = {
     },
     "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
 }
-TOOLS = {WHO_AM_I["name"]: WHO_AM_I}
+
+
+class Offered:
+    """A tool offered on one call: its definition and run(arguments) -> structured facts."""
+
+    def __init__(self, definition, run):
+        self.definition, self.run = definition, run
+
+
+class BadArguments(Exception):
+    """The arguments of a tool call do not match its input schema."""
+
+
+class NotFound(Exception):
+    """The record asked for does not exist or the person may not open it: one answer for both."""
 
 
 def _version():
@@ -180,9 +195,9 @@ def operation_of(message):
     return method
 
 
-def answer(message, connection, roles):
-    """The result of one valid request, or Refused for an unknown method or tool. ``roles``:
-    the person's laboratory roles, read by the caller; this module reads and writes nothing."""
+def answer(message, tools):
+    """The result of one valid request, or Refused for an unknown method or tool. ``tools``: the
+    tools offered on this call (name -> Offered), bound to the person by the caller."""
     method, params, request_id = message["method"], message.get("params", {}), message.get("id")
     if method == "server/discover":
         result = {
@@ -202,10 +217,10 @@ def answer(message, connection, roles):
             ),
         }
     elif method == "tools/list":
-        result = {"resultType": "complete", "tools": list(TOOLS.values())}
+        result = {"resultType": "complete", "tools": [t.definition for t in tools.values()]}
     elif method == "tools/call":
         name = params.get("name")
-        if name not in TOOLS:
+        if name not in tools:
             raise Refused(
                 200,
                 INVALID_PARAMS,
@@ -213,27 +228,29 @@ def answer(message, connection, roles):
                 "unknown_method",
                 request_id=request_id,
             )
-        if params.get("arguments") not in (None, {}):
+        arguments = params.get("arguments")
+        arguments = {} if arguments is None else arguments
+        try:
+            if not isinstance(arguments, dict):
+                raise BadArguments(f"{name} takes its arguments as an object")
+            facts = tools[name].run(arguments)
+        except BadArguments as error:
             raise Refused(
-                200,
-                INVALID_PARAMS,
-                "who_am_i takes no arguments",
-                "invalid_request",
-                request_id=request_id,
-            )
-        user = connection.user
-        facts = {
-            "username": user.get_username(),
-            "name": user.get_full_name() or user.get_username(),
-            "roles": sorted(roles),
-            "assistant": connection.client_name,
-        }
-        result = {
-            "resultType": "complete",
-            "content": [{"type": "text", "text": json.dumps(facts)}],
-            "structuredContent": facts,
-            "isError": False,
-        }
+                200, INVALID_PARAMS, str(error), "invalid_request", request_id=request_id
+            ) from None
+        except NotFound as error:
+            result = {
+                "resultType": "complete",
+                "content": [{"type": "text", "text": str(error)}],
+                "isError": True,
+            }
+        else:
+            result = {
+                "resultType": "complete",
+                "content": [{"type": "text", "text": json.dumps(facts)}],
+                "structuredContent": facts,
+                "isError": False,
+            }
     else:
         raise Refused(
             404, METHOD_NOT_FOUND, "Method not found", "unknown_method", request_id=request_id
