@@ -1,5 +1,6 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
-and looks up a lot, a sample, an aliquot and a sampling plan by their exact identifiers, and the
+and looks up a lot, a sample, an aliquot, a sampling plan and a preparation by their exact
+identifiers, and the
 person ends the connection under Account access (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
@@ -27,7 +28,7 @@ from catalog.services import create_material
 from core.models import RuleSet
 from core.services import set_pin
 from quality.models import Lot, Sample
-from sampling.models import ReceiptStatus, SampleAliquot, SampleReceipt
+from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability.models import StorageLocation
 
@@ -78,7 +79,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots", "samples", "aliquots", "sampling_plans"],
+        lookups=["lots", "samples", "aliquots", "sampling_plans", "preparations"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -124,6 +125,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         location=fridge,
         taken_at=timezone.now(),
         taken_by=admin,
+    )
+    preparation = SamplePreparation.objects.create(
+        sample=portioned,
+        aliquot=aliquot,
+        procedure="SYN-PROC-GRIND",
+        procedure_version="2",
+        work="Synthetic grinding of the portion.",
+        prepared_at=timezone.now(),
+        prepared_by=admin,
+        recorded_by=admin,
+        reason="Synthetic browser journey",
     )
     plan, _draft = create_plan(
         actor=person,
@@ -176,6 +188,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["samples"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["aliquots"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["sampling_plans"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["preparations"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -263,6 +276,26 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="plan-test-001")
         expect(row.get_by_text("No approved version")).to_be_visible()
         expect(row.get_by_text("Draft pending")).to_be_visible()
+        prepared = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_preparation", "arguments": {"identifier": preparation.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert prepared == {
+            "identifier": f"PREP-{preparation.pk}",
+            "status": "Current",
+            "sample_reference": "SMP-TEST-002",
+            "aliquot_identifier": "SMP-TEST-002-A1",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("sampling:preparation_detail", args=[preparation.pk]),
+        }
+        page.goto(prepared["url"])
+        expect(page.get_by_role("heading", name="Sample preparation")).to_be_visible()
+        expect(page.get_by_text(prepared["identifier"], exact=True).first).to_be_visible()
+        expect(page.get_by_text("Current", exact=True).first).to_be_visible()
+        expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

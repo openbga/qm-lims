@@ -10,7 +10,8 @@ number and staff link of a lot sample named by its exact reference. The Aliquots
 the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
 named by its exact identifier. The Sampling plans group returns the code, material code, stage,
 approval status, whether a draft is pending and staff link of a sampling plan named by its exact
-code.
+code. The Preparations group returns the identifier, status, sample reference, aliquot
+identifier, lot number and staff link of a sample preparation named by its exact identifier.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

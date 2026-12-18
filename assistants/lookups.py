@@ -31,6 +31,10 @@ GROUPS = {
         "Sampling plans: the code, material code, stage, approval status, whether a draft is "
         "pending and staff page of a sampling plan named by its exact code"
     ),
+    "preparations": (
+        "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
+        "and staff page of a sample preparation named by its exact identifier"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -44,6 +48,14 @@ PLAN_NOT_FOUND = "Not found: no sampling plan you may open has this exact code."
 # The Status column of the staff sampling plan list (sampling/plan_list.html).
 PLAN_APPROVED = "Has approved version"
 PLAN_NOT_APPROVED = "No approved version"
+PREPARATION_PREFIX = "PREP-"  # sampling.SamplePreparation.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+PREPARATION_IDENTIFIER_LENGTH = len(PREPARATION_PREFIX) + 18
+PREPARATION_NOT_FOUND = "Not found: no preparation you may open has this exact identifier."
+# The status label of the staff preparation page (sampling.preparation_views._status).
+PREPARATION_CURRENT = "Current"
+PREPARATION_SUPERSEDED = "Superseded"
+PREPARATION_WITHDRAWN = "Withdrawn"
 
 FIND_LOT = {
     "name": "find_lot",
@@ -193,6 +205,56 @@ FIND_SAMPLING_PLAN = {
             "url": {"type": "string"},
         },
         "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_PREPARATION = {
+    "name": "find_preparation",
+    "title": "Find a sample preparation",
+    "description": (
+        "Look up one sample preparation record by its exact identifier (PREP- and a number) and "
+        "return the identifier, its status on its staff page (Current; Superseded once a "
+        "correction or a withdrawal follows it; or Withdrawn, the record that withdraws an "
+        "earlier one), the reference of the sample prepared, the identifier of the aliquot "
+        "prepared or null when the work was on the sample itself, the number of its lot and the "
+        "address of its staff page, where the person signs in to see the procedure, the work "
+        "performed and the chain of corrections before acting. Read only: nothing is changed or "
+        "signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": PREPARATION_IDENTIFIER_LENGTH,
+                "description": "The exact preparation identifier, such as PREP-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "status": {"type": "string"},
+            "sample_reference": {"type": "string"},
+            "aliquot_identifier": {"type": ["string", "null"]},
+            "lot_number": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": [
+            "identifier",
+            "status",
+            "sample_reference",
+            "aliquot_identifier",
+            "lot_number",
+            "url",
+        ],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -375,6 +437,55 @@ def find_sampling_plan(call, arguments):
     }
 
 
+def find_preparation(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_preparation",
+        "identifier",
+        PREPARATION_IDENTIFIER_LENGTH,
+        "preparation identifier",
+        PREPARATION_NOT_FOUND,
+    )
+    from django.db.models import Exists, OuterRef
+
+    from catalog import web as staff_pages
+    from laboratory.ui import CANONICAL_ID
+    from sampling.models import SamplePreparation
+
+    try:
+        # The rule of the staff preparation page (sampling.preparation_views.preparation_detail),
+        # given the call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(PREPARATION_NOT_FOUND) from None
+    number = identifier.removeprefix(PREPARATION_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(PREPARATION_NOT_FOUND)  # not an identifier a preparation can have
+    item = (
+        SamplePreparation.objects.filter(pk=int(number))
+        .select_related("sample__lot", "aliquot")
+        .only("pk", "withdrawn", "sample__reference", "sample__lot__number", "aliquot__identifier")
+        .annotate(superseded=Exists(SamplePreparation.objects.filter(corrects=OuterRef("pk"))))
+        .first()
+    )
+    if item is None:
+        raise mcp.NotFound(PREPARATION_NOT_FOUND)
+    if item.withdrawn:
+        state = PREPARATION_WITHDRAWN
+    elif item.superseded:
+        state = PREPARATION_SUPERSEDED
+    else:
+        state = PREPARATION_CURRENT
+    return {
+        "identifier": item.identifier,
+        "status": state,
+        "sample_reference": item.sample.reference,
+        "aliquot_identifier": item.aliquot.identifier if item.aliquot else None,
+        "lot_number": item.sample.lot.number,
+        "url": call.site + reverse("sampling:preparation_detail", args=[item.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -383,6 +494,7 @@ TOOLS = {
         Tool(FIND_SAMPLE, "samples", find_sample),
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
+        Tool(FIND_PREPARATION, "preparations", find_preparation),
     )
 }
 
