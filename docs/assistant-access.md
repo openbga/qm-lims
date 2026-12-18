@@ -33,7 +33,8 @@ which assistant the person has authorized or which information may leave the lab
 ## Decisions before an implementation
 
 The [roadmap card](../website/roadmap.html#assistant-access) records the default the project
-applies to each decision. A default can change before its increment is built.
+applies to each decision and the points still open. A default can change before its increment
+is built.
 
 1. **Who authorizes the connection?** Choose an issuer and clients the laboratory will trust.
    Specify how a named person approves a limited lookup and disconnects it. Keep shared
