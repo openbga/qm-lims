@@ -1,7 +1,7 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
-and looks up a lot, a sample, an aliquot, a sampling plan and a preparation by their exact
-identifiers, and the
-person ends the connection under Account access (website/roadmap.html#assistant-access).
+and looks up a lot, a sample, an aliquot, a sampling plan, a preparation and a test by their
+exact identifiers, and the person ends the connection under Account access
+(website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -22,6 +22,9 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
+from analytical.contracts import canonical_hash
+from analytical.fixtures import requirement_payload
+from analytical.models import AnalyticalTest
 from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
 from catalog.services import create_material
@@ -79,7 +82,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots", "samples", "aliquots", "sampling_plans", "preparations"],
+        lookups=["lots", "samples", "aliquots", "sampling_plans", "preparations", "tests"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -137,6 +140,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         recorded_by=admin,
         reason="Synthetic browser journey",
     )
+    payload = requirement_payload("assay")
+    test = AnalyticalTest.objects.create(
+        lot=lot,
+        sample=sample,
+        test_code="assay",
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        created_by=admin,
+    )
     plan, _draft = create_plan(
         actor=person,
         code="plan-test-001",
@@ -189,6 +201,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["aliquots"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["sampling_plans"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["preparations"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["tests"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -296,6 +309,26 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("Current", exact=True).first).to_be_visible()
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
+        tested = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_test", "arguments": {"identifier": test.label}},
+        ).json()["result"]["structuredContent"]
+        assert tested == {
+            "identifier": f"T-{test.pk}",
+            "test_code": "assay",
+            "kind": "Original",
+            "state": "Open",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("analytical:test_detail", args=[test.pk]),
+        }
+        page.goto(tested["url"])
+        expect(page.get_by_role("heading", name=re.compile(tested["identifier"]))).to_be_visible()
+        header = page.locator(".vr-page-meta")
+        expect(header.get_by_text("Open", exact=True)).to_be_visible()
+        expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-test-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
