@@ -5,6 +5,7 @@ server were not there. The staff pages stay available so that an administrator c
 """
 
 from functools import wraps
+from urllib.parse import urlsplit
 
 from authlib.oauth2.rfc6749.errors import OAuth2Error
 from django import forms
@@ -143,7 +144,7 @@ def authorize(request):
                 },
                 status=409,
             )
-    return render(
+    response = render(
         request,
         "assistants/authorize.html",
         {
@@ -155,6 +156,13 @@ def authorize(request):
             "role_labels": ROLE_LABELS,
         },
     )
+    # Approving posts here and is redirected to the assistant: the browser checks that redirect
+    # against form-action, so allow the one validated redirect address's origin on this page.
+    target = urlsplit(grant.redirect_uri)
+    response["Content-Security-Policy"] = settings.CONTENT_SECURITY_POLICY.replace(
+        "form-action 'self'", f"form-action 'self' {target.scheme}://{target.netloc}"
+    )
+    return response
 
 
 @csrf_exempt

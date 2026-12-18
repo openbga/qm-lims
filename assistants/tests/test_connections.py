@@ -368,6 +368,8 @@ def test_the_approval_page_redirects_with_the_issuer_and_a_decline_opens_nothing
     page = client.get(url, authorize_params(verifier))
     body = page.content.decode()
     assert "Synthetic assistant" in body and "cannot change or sign anything" in body
+    # The browser may follow the approval's redirect to the assistant, and only there.
+    assert "form-action 'self' http://127.0.0.1:8765;" in page["Content-Security-Policy"]
     full = page.request["PATH_INFO"] + "?" + page.request["QUERY_STRING"]
     approved = client.post(full, {"decision": "approve"})
     query = parse_qs(urlsplit(approved["Location"]).query)

@@ -1,0 +1,129 @@
+"""A person connects a listed assistant in a real browser, the assistant reads whom it acts for,
+and the person ends the connection under Account access (website/roadmap.html#assistant-access).
+
+The browser must be allowed to follow the approval's redirect to the assistant: the page's
+content security policy names that one address in form-action.
+"""
+
+import base64
+import hashlib
+import re
+import secrets
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import pytest
+import requests
+from django.contrib.auth.models import Group
+from playwright.sync_api import expect, sync_playwright
+
+from assistants.services import change_access, current_access
+from core.services import set_pin
+
+PASSWORD = "Synthetic-assistant-browser-2026!"
+PIN = "48261937"
+REDIRECT = "http://127.0.0.1:8765/callback"
+
+
+def mcp(base, token, method, params=None):
+    params = dict(params or {})
+    params["_meta"] = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {"name": "synthetic-client", "version": "1"},
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": method,
+        "Accept": "application/json, text/event-stream",
+    }
+    if method == "tools/call":
+        headers["Mcp-Name"] = params["name"]
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    return requests.post(f"{base}/assistant/mcp", json=body, headers=headers, timeout=10)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_model, artifacts):
+    admin = django_user_model.objects.create_user("admin.test", password=PASSWORD)
+    admin.groups.add(Group.objects.get_or_create(name="admin")[0])
+    set_pin(actor=admin, pin=PIN, password=PASSWORD)
+    person = django_user_model.objects.create_user(
+        "quality.test", password=PASSWORD, first_name="Test", last_name="Quality"
+    )
+    person.groups.add(Group.objects.get_or_create(name="quality")[0])
+    change_access(
+        actor=admin,
+        pin=PIN,
+        expected_revision=current_access().revision,
+        enabled=True,
+        roles=["quality"],
+        clients=[
+            {
+                "client_id": "synthetic-assistant",
+                "name": "Synthetic assistant",
+                "redirect_uris": [REDIRECT],
+            }
+        ],
+        second_factor_required=False,
+        reason="Synthetic browser journey",
+    )
+    base = live_server.url
+    resource = f"{base}/assistant/mcp"
+    verifier = secrets.token_urlsafe(48)
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    )
+    query = urlencode(
+        {
+            "response_type": "code",
+            "client_id": "synthetic-assistant",
+            "redirect_uri": REDIRECT,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "resource": resource,
+            "state": "synthetic-state",
+        }
+    )
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1280, "height": 1000})
+        page.goto(f"{base}/assistant/authorize?{query}")
+        page.get_by_label(re.compile(r"^Username\b")).fill("quality.test")
+        page.get_by_label(re.compile(r"^Password\b")).fill(PASSWORD)
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        expect(page.get_by_role("heading", name="Connect an assistant")).to_be_visible()
+        expect(page.get_by_text("cannot change or sign anything", exact=False)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
+        with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
+            page.get_by_role("button", name="Approve", exact=True).click()
+        returned = parse_qs(urlsplit(sent.value.url).query)
+        assert returned["state"] == ["synthetic-state"] and returned["iss"] == [base]
+
+        tokens = requests.post(
+            f"{base}/assistant/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": "synthetic-assistant",
+                "code": returned["code"][0],
+                "redirect_uri": REDIRECT,
+                "code_verifier": verifier,
+                "resource": resource,
+            },
+            timeout=10,
+        ).json()
+        answer = mcp(base, tokens["access_token"], "tools/call", {"name": "who_am_i"}).json()
+        assert answer["result"]["structuredContent"]["username"] == "quality.test"
+
+        page.goto(f"{base}/accounts/access/")
+        panel = page.get_by_role("region", name=re.compile("Assistant connections"))
+        expect(panel.get_by_text("Synthetic assistant")).to_be_visible()
+        panel.get_by_role("link", name="End connection").click()
+        dialog = page.locator("#vr-form-dialog")
+        expect(dialog.get_by_text("Ending the connection stops", exact=False)).to_be_visible()
+        dialog.get_by_role("button", name="End connection").click()
+        expect(page.get_by_text("Assistant connection ended.")).to_be_visible()
+        expect(page.get_by_text("No assistant connected")).to_be_visible()
+        browser.close()
+    refused = mcp(base, tokens["access_token"], "tools/call", {"name": "who_am_i"})
+    assert refused.status_code == 401

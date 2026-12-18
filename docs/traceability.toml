@@ -136,6 +136,7 @@
     "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
 ]
 "OQ-004" = [
+    "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
     "planning/tests/test_period_measures.py::test_measure_lists_require_roles_and_reject_bad_filters",
     "tests/test_lot_read_access.py",
@@ -767,6 +768,7 @@
     "tests/test_requirement_applicability_views.py",
 ]
 "OQ-016" = [
+    "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
     "accounts/tests/test_database_defaults.py",
     "accounts/tests/test_passkey_sign_in.py",
