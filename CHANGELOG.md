@@ -901,6 +901,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - New MCP tool `find_lot` (argument `number`, 1 to 80 characters, matched exactly; structured result `number`, `qc_state`, `url`), listed by `tools/list` only while the **Lots** group is on. A lot that is not found, and argument values that do not match the input schema, are tool results with `isError: true`; the latter are recorded as refused (`invalid_request`). Arguments that are not an object and unknown tools are JSON-RPC -32602 errors. The record of calls names it `tools/call find_lot`. A call that fails on the server answers -32603, is recorded as refused (`server_error`) and is logged by the `assistants` logger.
   > - The audit event `assistant.connection_approved` now records the look-up groups allowed when the person approved (`lookups`).
 
+- **Added**: A connected AI assistant can look up a sample's handling state by its exact reference, once an administrator allows it · Account access · 2026-12-18 · [#238](https://github.com/openbga/qm-lims/pull/238)
+
+  **Assistant access** has a second look-up, **Samples**, off until an administrator signs it on. A connected assistant gives an exact sample reference and receives the reference, the sample's handling state, the number of its lot and the link to the sample's page, and nothing else. It reads only what the person's own sample pages show, an unknown sample and one the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the reference asked for.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - New MCP tool `find_sample` (argument `reference`, 1 to 80 characters, matched exactly; structured result `reference`, `state`, `lot_number`, `url`), listed by `tools/list` only while the **Samples** group (`samples` in `AssistantAccess.lookups`) is on. Not-found answers, schema errors and the record of calls (`tools/call find_sample`) behave as for `find_lot`. No migration: the group is a new allowed value of the existing setting.
+
 - **Changed**: Unassigned signals and the trend chart list stay fast as results accumulate · Dashboard · 2026-12-17
 
   The **Trend charts** list opens in about a quarter of the time it took with a chart of 10,000 reviewed results, and the quality dashboard's **Unassigned signals** in about half. The count and list of **Sampling schedules** with missed samples no longer grow their database query with each schedule. Counts and rows are unchanged.

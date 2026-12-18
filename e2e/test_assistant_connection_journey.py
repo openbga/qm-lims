@@ -24,7 +24,7 @@ from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
 from core.models import RuleSet
 from core.services import set_pin
-from quality.models import Lot
+from quality.models import Lot, Sample
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
 PIN = "48261937"
@@ -73,7 +73,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots"],
+        lookups=["lots", "samples"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -86,6 +86,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     lot = Lot.objects.create(
         number="LOT-TEST-001", material="Synthetic material", rules=rules, created_by=admin
+    )
+    sample = Sample.objects.create(
+        lot=lot, reference="SMP-TEST-001", collected_at=timezone.now(), created_by=admin
     )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
@@ -114,6 +117,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_role("heading", name="Connect an assistant")).to_be_visible()
         expect(page.get_by_text("cannot change or sign anything", exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["lots"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["samples"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -147,6 +151,21 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         }
         page.goto(found["url"])
         expect(page.get_by_text("LOT-TEST-001").first).to_be_visible()
+        held = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_sample", "arguments": {"reference": sample.reference}},
+        ).json()["result"]["structuredContent"]
+        assert held == {
+            "reference": "SMP-TEST-001",
+            "state": "Not received",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
+        }
+        page.goto(held["url"])
+        expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
+        expect(page.get_by_text("Not received").first).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

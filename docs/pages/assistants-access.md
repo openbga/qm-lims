@@ -53,7 +53,7 @@ The header offers **Assistant calls** and **Change assistant access**. **Current
 |---|---|---|---|---|
 | Assistant connections | `AssistantAccess.enabled` | Allowed / Off | — | Whether the assistant server answers at all. |
 | Roles allowed to connect | `AssistantAccess.roles` | Roles | — | Laboratory roles whose members may connect an assistant; None at the start. |
-| Look-ups allowed | `AssistantAccess.lookups` | Look-up groups | — | What a connected assistant may look up, one line per group; **None: an assistant can only ask whom it acts for** at the start. **Lots** returns the number, QC state and staff page of a lot named by its exact number. |
+| Look-ups allowed | `AssistantAccess.lookups` | Look-up groups | — | What a connected assistant may look up, one line per group; **None: an assistant can only ask whom it acts for** at the start. **Lots** returns the number, QC state and staff page of a lot named by its exact number. **Samples** returns the reference, handling state (Not received, Awaiting quality assessment, Received, Rejected on receipt or Disposed of), lot number and staff page of a lot sample named by its exact reference. |
 | Second factor to connect | `AssistantAccess.second_factor_required` | Required / Not required | — | Required at the start. |
 | Revision | `AssistantAccess.revision` | Integer | — | Current settings revision, starting at 1. |
 | Assistant server address | — | Address | — | The MCP address to give to an allowed assistant. |
