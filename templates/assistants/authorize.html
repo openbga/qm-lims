@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}The person approves or declines a listed assistant (OAuth authorization request). Context: assistant, client_id, redirect_uri, roles, role_labels.{% endcomment %}
+{% block content %}
+{% panel title="Requested access" heading_id="authorize-heading" class="mb-3" %}
+  <p>{{ assistant }} asks to connect to OpenBGA QM LIMS as <strong>{{ user|person }}</strong> ({{ user.username }}).</p>
+  <dl class="vr-facts">
+    {% fact label="Assistant" value=assistant %}
+    {% fact label="Client ID" %}<code>{{ client_id }}</code>{% endfact %}
+    {% fact label="Returns to" %}<code>{{ redirect_uri }}</code>{% endfact %}
+  </dl>
+  <p>It will be able to read:</p>
+  <ul>
+    <li>your username, your name and your laboratory roles ({% for role in roles %}{{ role }}{% if not forloop.last %}, {% endif %}{% endfor %}).</li>
+  </ul>
+  <p>It cannot change or sign anything, and it never receives your password or signature PIN. Each call is checked against your account at that moment. You can end the connection at any time under Account access.</p>
+{% endpanel %}
+<form method="post" action="{{ request.get_full_path }}" class="vr-form" novalidate>{% csrf_token %}
+  {% form_actions submit_label="Approve" name="decision" value="approve" %}<button class="btn btn-outline-secondary" type="submit" name="decision" value="decline">Decline</button>{% endform_actions %}
+</form>
+{% endblock %}

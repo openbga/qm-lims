@@ -1,7 +1,9 @@
 # Can an assistant read a lot on a user's behalf?
 
 This is a feasibility study for the [public roadmap](../website/roadmap.html#assistant-access).
-OpenBGA QM LIMS has no Model Context Protocol (MCP) server. No assistant receives records.
+Since the first increment, OpenBGA QM LIMS has a Model Context Protocol (MCP) server for
+connections (Assistant access, `assistants` app). Its only tool names whom the assistant acts
+for: no assistant receives records until the look-ups of the second increment.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

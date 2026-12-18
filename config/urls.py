@@ -41,4 +41,5 @@ urlpatterns = [
     path("cleaning/", include("cleaning.urls")),
     path("", include("labels.urls")),
     path("", include("reporting.urls")),
+    path("", include("assistants.urls")),
 ]

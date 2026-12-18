@@ -1,0 +1,67 @@
+---
+title: Change assistant access
+urls: assistants:access_change
+views: assistants.views.access_change
+templates: assistants/access_change.html
+models: assistants.AssistantAccess, assistants.AssistantConnection, core.AuditEvent, core.ElectronicSignature
+reviewed: 2026-12-17
+summary: Allow or stop AI assistant connections, choose the roles and assistants allowed and whether a second factor is required, with a reason and a fresh signature.
+---
+
+## Common tasks
+### Allow an assistant for a pilot
+1. Check [[Allow assistant connections]] and the roles under [[Roles allowed to connect]].
+2. Add a line to [[Assistants allowed]]: client ID, name and redirect addresses, separated by |.
+3. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then select [[Sign and save assistant access]].
+### Stop every assistant
+1. Uncheck [[Allow assistant connections]] and sign with a reason.
+### Leave without saving
+1. Select [[Cancel]].
+
+## Good to know
+- Switching connections off ends every open connection at once. Removing an assistant from the list ends its connections.
+- Redirect addresses must match exactly and use https, or http to 127.0.0.1, [::1] or localhost.
+- Removing a role or requiring a second factor does not end connections; it stops the next call of anyone it affects.
+- If another administrator saved first, reload and review before signing again. A wrong PIN still counts toward lockout.
+
+## Purpose
+
+Sign a new version of the assistant access settings. The form opens in the shared dialog and is also available by address.
+
+## Who can use it
+
+Signed-in, active users with the explicit **admin** role. Other accounts receive 403. A user without a PIN sees **Enroll your signature PIN before changing assistant access.**
+
+## Layout
+
+The signature card shows the meaning **assistant access authorized**, the revision reviewed and the revision to be signed, what switching off and removing an assistant do, and the signer. The form shows the settings, the reason and the signing fields.
+
+## Actions
+
+| Action | Result |
+|---|---|
+| Sign and save assistant access | Saves and returns to Assistant access with **Assistant access saved.** |
+| Cancel / Return without changes | Returns to Assistant access. |
+| Enroll or change your signature PIN | Opens the PIN page. |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Allow assistant connections | `AssistantAccess.enabled` | Checkbox | No | Unchecked: the server answers as not found and open connections end. |
+| Roles allowed to connect | `AssistantAccess.roles` | Checkboxes | No | Admin, Analyst, Auditor, Quality, Reviewer. |
+| Require a second factor to connect | `AssistantAccess.second_factor_required` | Checkbox | No | The person must have a second factor and have used it, or a passkey, to sign in before approving. |
+| Assistants allowed | `AssistantAccess.clients` | Text, one assistant per line | No | `client ID | name | redirect addresses` separated by spaces. At most 20 assistants and 5 addresses each. |
+| Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Saved in the settings history and in the end reason of connections it ends. |
+| Signing username | — | Text | Yes | Your own sign-in username, typed again. |
+| Signature PIN | — | Masked digits | Yes | Entered afresh to sign. |
+| Revision | `AssistantAccess.revision` | Hidden integer | Yes | Must match the current revision. |
+
+## Rules and hidden logic
+
+The server checks your active admin role, your PIN and the revision you reviewed. The new values, the next revision, the `signed.assistant_access_authorized` audit event, the bound signature and the ending of affected connections (each with an `assistant.connection_ended` event) commit together. A client ID is 1 to 255 visible characters without spaces and is listed once; a name has at most 80 characters. Unchanged values, a stale revision, an unknown role and an invalid line are refused with the reason shown; validation errors return 422. Failed PIN attempts count even when the change is refused.
+
+## Related pages
+
+- [Assistant access](/assistant/access/)
+- [Assistant calls](/assistant/calls/)

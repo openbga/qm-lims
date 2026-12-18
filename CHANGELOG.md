@@ -25,6 +25,20 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `reporting.services.withdraw_report` takes `recipients` (default: the named recipient) and `no_recipient_reason`. Exactly one of the two must be given.
   > - The QC flow queue is now **Withdrawn, recipients waiting for a notice**, and the quality dashboard queue is **Withdrawn certificates, recipients waiting for a notice**.
 
+- **Added**: Connect an AI assistant that acts as you, read only, once an administrator allows it · Account access · 2026-12-17
+
+  An administrator can sign **Assistant access** settings that name the roles and AI assistants allowed; it is off at the start. A person then approves an allowed assistant after signing in as usual, sees it under **Account access** and can end it there. Each call is checked against the account at that moment, nothing is changed or signed through an assistant, and admin, quality and auditor review every call and refusal under **Assistant calls**. Its first tool only names whom the assistant acts for.
+
+  In the application: **Account access**
+
+  > **Technical notes**
+  >
+  > - New app `assistants` with migrations `0001_initial` and `0002_call_record_guard` (append-only trigger on the record of calls, reusing `oq_immutable`).
+  > - MCP endpoint `POST /assistant/mcp`, protocol revision 2026-07-28 only (stateless; `server/discover`, `tools/list`, `tools/call who_am_i`). Earlier, handshake-based clients get `UnsupportedProtocolVersionError` (-32022) with the supported version.
+  > - OAuth 2.1 authorization server built on the existing `authlib` dependency: `/assistant/authorize`, `/assistant/token`, `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource[/assistant/mcp]`. Authorization code with PKCE S256 and the RFC 8707 resource, RFC 9207 `iss`, public clients listed by an administrator only (no dynamic registration, no client ID metadata documents), access tokens of 15 minutes and single-use refresh tokens of 8 hours, stored as SHA-256 digests.
+  > - Every server address answers 404 while access is off. Serve it over HTTPS (OAuth refuses plain HTTP except to localhost); the canonical address comes from the request host behind `SECURE_PROXY_SSL_HEADER`.
+  > - Audit actions `signed.assistant_access_authorized`, `assistant.connection_approved` and `assistant.connection_ended`.
+
 - **Added**: Verify cleaning of production equipment with swab and rinse samples · Cleaning · 2026-12-16
 
   Quality can write a cleaning verification plan for a piece of production equipment: the sampling locations, swab or rinse, and for each residue the method version and the limit as the site approved it. A second quality person signs each version. After a cleaning, analysts log one labelled sample per location under **Cleaning** and test it on the Testing pages like any other test, with independent review and an investigation of a result above its limit. A quality person who did none of the work signs whether the verification met the plan. Cleaning again starts a new verification linked to the failed one, which stays on the record. The conclusion does not release the equipment.

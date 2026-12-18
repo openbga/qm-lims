@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "validation",
     "whatsnew",
     "labels",
+    "assistants",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -147,6 +147,8 @@ INLINE_FORMS = {
     "analytical/lot_testing.html": "a one-button action without fields",
     "reporting/check_public.html": "the check without an account: no session and no workspace "
     "page under it",
+    "assistants/authorize.html": "the approval of an assistant, reached by redirect from the "
+    "assistant: no workspace page under it",
 }
 
 

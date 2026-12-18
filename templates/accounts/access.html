@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Account access: the signed-in account's laboratory roles, credential pages and, for account administrators, how roles are managed. Context: has_laboratory_role, laboratory_roles, single_sign_on, is_account_administrator, can_view_identity_admin, can_manage_accounts, bootstrap_command.{% endcomment %}
+{% comment %}Account access: the signed-in account's laboratory roles, credential pages and, for account administrators, how roles are managed. Context: has_laboratory_role, laboratory_roles, single_sign_on, is_account_administrator, can_view_identity_admin, can_manage_accounts, bootstrap_command, assistant_access, assistant_connections.{% endcomment %}
 {% block content %}
 {% if has_laboratory_role %}
 {% panel title="Assigned laboratory roles" class="mb-3" %}
@@ -15,6 +15,14 @@
 {% panel title="Sign-in" class="mb-3" %}
   <p class="mb-0"><a href="{% url 'accounts:password' %}">Password</a> · <a href="{% url 'accounts:two_factor' %}">Two-factor sign-in</a>{% if single_sign_on %} · <a href="{% url 'accounts:single_sign_on' %}">Organization sign-in</a>{% endif %}</p>
 {% endpanel %}
+{% if assistant_access or assistant_connections %}
+{% panel title="Assistant connections" heading_id="assistant-connections-heading" count=assistant_connections|length table=True class="mb-3" %}
+  {% if assistant_connections %}<div class="vr-table-wrap"><table class="table mb-0"><thead><tr><th scope="col">Assistant</th><th scope="col">Approved</th><th scope="col">Last call</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>
+  {% for connection in assistant_connections %}<tr><th scope="row">{{ connection.client_name }}</th><td>{{ connection.approved_at|when }}</td><td>{% if connection.last_call_at %}{{ connection.last_call_at|when }}{% else %}None yet{% endif %}</td><td class="text-end"><a class="btn btn-sm btn-outline-danger" href="{% url 'assistants:connection_end' connection.pk %}">End connection</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}{% empty_state kind="empty" title="No assistant connected" body="An assistant your laboratory allows can ask to act as you; you approve it on a page of this application. It reads only what you can see and cannot change or sign anything." %}{% endif %}
+{% endpanel %}
+{% endif %}
 {% if is_account_administrator %}
 {% panel title="Account and role management" heading_id="account-management-heading" %}
   {% if can_view_identity_admin %}<p><a href="{% url 'admin:accounts_user_changelist' %}">View accounts in Django admin</a> (read-only).</p>{% endif %}

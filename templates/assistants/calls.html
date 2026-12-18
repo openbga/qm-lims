@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Assistant calls (admin, quality, auditor): the append-only record of every call and refusal, newest first. Context: columns, filters, inline_filters, page, filtered, refusals.{% endcomment %}
+{% block breadcrumbs %}{% url 'core:audit' as audit_url %}{% breadcrumbs section="Audit trail" section_url=audit_url %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Every call an assistant made and every refusal, with the person, the assistant and the outcome. The record never holds what was asked or answered.</p>{% endblock %}
+{% block content %}
+{% panel title="Calls" heading_id="calls-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter assistant calls" no_search=True inline=inline_filters invalid=filters.errors active=filtered grid="assistants.calls" %}
+  {% list_results items=page grid="assistants.calls" noun="calls" filtered=filtered invalid=filters.errors clear_url=request.path sizes=True empty_title="No assistant calls recorded" empty_body="Calls appear here once a person connects an allowed assistant." %}
+  {% grid_table grid="assistants.calls" columns=columns label="calls-heading" %}
+      <tbody>
+        {% for call in page %}<tr>
+          <th scope="row">{{ call.occurred_at|when:"seconds" }}</th>
+          <td>{{ call.user|person }}</td>
+          <td>{{ call.client_name|default:call.client_id }}<span class="vr-sub"><code>{{ call.client_id }}</code></span></td>
+          <td><code>{{ call.operation }}</code></td>
+          <td>{% if call.outcome == "answered" %}{% status label="Answered" tone="success" plain=True %}{% else %}{% status label="Refused" tone="danger" plain=True %}{% for code, label in refusals.items %}{% if code == call.refusal %}<span class="vr-sub">{{ label }}</span>{% endif %}{% endfor %}{% endif %}</td>
+        </tr>{% endfor %}
+      </tbody>
+  {% endgrid_table %}
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

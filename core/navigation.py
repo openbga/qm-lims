@@ -176,6 +176,13 @@ SECTIONS = (
                 views=("core:audit",),
                 requires="can_view_audit",
             ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Assistant calls"),
+                "assistants:calls",
+                "list",
+                views=("assistants:calls",),
+                requires="can_view_audit",
+            ),
         ),
         requires="can_view_workspace",
     ),
@@ -215,6 +222,13 @@ SECTIONS = (
                     "accounts:inactivity_threshold",
                     "accounts:inactivity_threshold_change",
                 ),
+                requires="can_manage_accounts",
+            ),
+            NavItem(
+                pgettext_lazy("Sidebar item", "Assistant access"),
+                "assistants:access",
+                "gear",
+                views=("assistants:access", "assistants:access_change"),
                 requires="can_manage_accounts",
             ),
             NavItem(

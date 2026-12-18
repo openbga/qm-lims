@@ -1,0 +1,72 @@
+---
+title: Assistant access
+urls: assistants:access
+views: assistants.views.access
+templates: assistants/access.html, assistants/includes/access_evidence.html
+models: assistants.AssistantAccess, assistants.AssistantConnection, core.AuditEvent, core.ElectronicSignature
+reviewed: 2026-12-17
+summary: See whether people may connect an AI assistant, which roles and assistants are allowed, the open connections and the signed history of the settings.
+---
+
+## Common tasks
+### Check whether assistants can connect
+1. Read [[Assistant connections]] under [[Current settings]].
+2. Read [[Roles allowed to connect]] and the [[Assistants allowed]] table.
+### Give a person what their assistant needs
+1. Copy the [[Assistant server address]] and the assistant's [[Client ID]].
+### End someone's connection
+1. Select [[End connection]] beside it under [[Open connections]] and give a reason.
+### Change the settings
+1. Select [[Change assistant access]] and sign the change.
+
+## Good to know
+- Connections start [[Off]] with no role and no assistant listed. While off, every server address answers as not found.
+- An assistant reads only what the person can see and can change or sign nothing. Its first tool only names whom it acts for.
+- Each call is checked as the person stands at that moment: a removed role, a deactivation or a new password requirement stops the next call.
+- [[Stopped: account security changed]] marks a connection that a later account change has stopped. The person must approve the assistant again.
+
+## Purpose
+
+Show the laboratory's AI assistant (MCP) settings, the assistants allowed, the connections that are open and the signed history of every settings version.
+
+## Who can use it
+
+Signed-in, active users with the explicit **admin** role. Other accounts receive 403. **Change assistant access** is shown when a signature PIN is enrolled.
+
+## Layout
+
+The header offers **Assistant calls** and **Change assistant access**. **Current settings** shows whether connections are allowed, the roles allowed, whether a second factor is required, the revision and the assistant server address. **Assistants allowed** lists each assistant's name, client ID and redirect addresses; the empty state says **No assistant is allowed**. **Open connections** lists the person, assistant, approval time and last call of each open connection, newest approval first, 25 per page; the empty state says **No open connections**. **Settings history** shows each signed change newest first with the values signed and the signature.
+
+## Actions
+
+| Action | Result |
+|---|---|
+| Users and roles breadcrumb | Returns to the account list. |
+| Assistant calls | Opens the record of calls. |
+| Change assistant access | Opens the signed change form. |
+| End connection | Opens the form that ends that connection with a reason. |
+| Paging controls | Move through open connections and the settings history (20 changes per page). |
+
+## Fields
+
+| Field | Model field | Type / units | Required | Meaning and use |
+|---|---|---|---|---|
+| Assistant connections | `AssistantAccess.enabled` | Allowed / Off | — | Whether the assistant server answers at all. |
+| Roles allowed to connect | `AssistantAccess.roles` | Roles | — | Laboratory roles whose members may connect an assistant; None at the start. |
+| Second factor to connect | `AssistantAccess.second_factor_required` | Required / Not required | — | Required at the start. |
+| Revision | `AssistantAccess.revision` | Integer | — | Current settings revision, starting at 1. |
+| Assistant server address | — | Address | — | The MCP address to give to an allowed assistant. |
+| Assistants allowed | `AssistantAccess.clients` | Name, client ID, redirect addresses | — | The only assistants that may ask to connect. |
+| Open connections | `AssistantConnection` | List | — | Person, assistant, approved, last call; a warning when an account change stopped it. |
+| Settings history | `AuditEvent`, `ElectronicSignature` | List | — | Actor, time, reason, the values signed and the signature. |
+
+## Rules and hidden logic
+
+Viewing writes nothing. Settings change only with a signature on the change form, and each version stays in the signed history. While connections are off, the MCP endpoint, the approval and token addresses and the OAuth metadata answer 404. The server speaks MCP revision 2026-07-28 over HTTPS POST; clients of earlier, handshake-based revisions are told which version it supports and refused. Assistants are listed by an administrator: there is no self-registration. Approving and ending a connection are audit events; calls and refusals go to the separate record of calls without their content.
+
+## Related pages
+
+- [Change assistant access](/assistant/access/change/)
+- [Assistant calls](/assistant/calls/)
+- [Users and roles](/accounts/users/)
+- [Account access](/accounts/access/)

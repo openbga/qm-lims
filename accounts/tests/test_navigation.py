@@ -32,7 +32,8 @@ WORKSPACE_PATHS = {
     "/scan/",
 }
 ACCOUNT_PATHS = {"/signature-pin/", "/accounts/access/"}
-ADMIN_PATHS = {"/accounts/users/", "/accounts/announcement/"}
+ADMIN_PATHS = {"/accounts/users/", "/accounts/announcement/", "/assistant/access/"}
+AUDIT_PATHS = {"/audit/", "/assistant/calls/"}
 
 
 class PrimaryNavigation(HTMLParser):
@@ -90,14 +91,14 @@ def test_menu_matches_destination_access(client, django_user_model, roles, staff
         expected |= WORKSPACE_PATHS
         headings |= {"vr-nav-work", "vr-nav-configuration", "vr-nav-records"}
     if set(roles) & {"admin", "quality", "auditor"}:
-        expected.add("/audit/")
+        expected |= AUDIT_PATHS
     if "admin" in roles:
         expected |= ADMIN_PATHS
     assert nav.links == expected
     assert nav.headings == headings
 
     # Compare the rendered menu to the actual route guards, including denied deep links.
-    destinations = WORKSPACE_PATHS | ACCOUNT_PATHS | ADMIN_PATHS | {"/audit/"}
+    destinations = WORKSPACE_PATHS | ACCOUNT_PATHS | ADMIN_PATHS | AUDIT_PATHS
     for path in destinations:
         destination = client.get(path)
         if path in expected:

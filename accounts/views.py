@@ -765,7 +765,16 @@ def single_sign_on_page(request):
 @login_required
 @require_GET
 def access(request):
+    from assistants.models import AssistantConnection
+    from assistants.services import is_enabled
+
     context = access_context(request.user)
+    context["assistant_access"] = is_enabled()
+    context["assistant_connections"] = list(
+        AssistantConnection.objects.filter(user=request.user, ended_at=None).order_by(
+            "-approved_at", "-pk"
+        )
+    )
     context["page_title"] = (
         "Account access" if context["has_laboratory_role"] else "No laboratory role assigned"
     )

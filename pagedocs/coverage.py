@@ -33,6 +33,12 @@ EXEMPT_NAMES = {
     "analytical:test_start": "POST-only: the Record testing started button of the test page; "
     "redirects back to the test; documented with the test record (analytical-test-detail.md).",
     "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
+    "assistants:mcp": "The MCP endpoint for assistants: JSON-RPC over POST; renders no page "
+    "(documented with Assistant access, assistants-access.md).",
+    "assistants:token": "OAuth token endpoint for assistants: JSON; renders no page.",
+    "assistants:protected_resource": "OAuth protected resource metadata (RFC 9728): JSON.",
+    "assistants:protected_resource_root": "The same metadata at the root well-known address.",
+    "assistants:server_metadata": "OAuth authorization server metadata (RFC 8414): JSON.",
     "analytical:instrument_read": "POST-only JSON: keeps a reading a connected balance or meter "
     "sent (analytical/readings.py); documented with the result pages that take readings.",
 }

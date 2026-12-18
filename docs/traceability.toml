@@ -33,6 +33,7 @@
     "worksheets/tests/test_readings.py::test_current_assignment_must_still_be_the_one_reviewed",
 ]
 "OQ-002" = [
+    "assistants/tests/test_connections.py",
     "planning/tests/test_figures.py::test_demo_review_calendar_requires_a_signature_and_preserves_it",
     "accounts/tests/test_roles.py",
     "accounts/tests/test_signin_log.py",
@@ -76,6 +77,7 @@
     "worksheets/tests/test_readings.py::test_no_retrospective_link_to_an_ordinary_or_corrected_observation",
 ]
 "OQ-003" = [
+    "assistants/tests/test_connections.py",
     "accounts/tests/test_administration.py",
     "accounts/tests/test_announcement.py",
     "analytical/tests/test_isolate_review_filter.py",
@@ -134,6 +136,7 @@
     "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
 ]
 "OQ-004" = [
+    "assistants/tests/test_connections.py",
     "planning/tests/test_period_measures.py::test_measure_lists_require_roles_and_reject_bad_filters",
     "tests/test_lot_read_access.py",
     "analytical/tests/test_large_unit_disintegration.py",
@@ -764,6 +767,7 @@
     "tests/test_requirement_applicability_views.py",
 ]
 "OQ-016" = [
+    "assistants/tests/test_connections.py",
     "accounts/tests/test_database_defaults.py",
     "accounts/tests/test_passkey_sign_in.py",
     "accounts/tests/test_security_keys.py",

@@ -43,6 +43,8 @@ FORM_SURFACES = {
     "accounts:security_key_add": ("md", EVERYONE),
     "accounts:user_create": ("md", ("admin",)),
     "accounts:user_action": ("md", ("admin",)),
+    "assistants:access_change": ("md", ("admin",)),
+    "assistants:connection_end": ("sm", EVERYONE),
     # Rule sets
     "core:rule_approve": ("lg", ("quality",)),
     # Lots, receipt, certificates, samples, results, disposition
@@ -369,6 +371,8 @@ FORM_SURFACES = {
 
 # Routes whose view takes a form but whose page is not a form page, with the reason.
 NOT_FORM_PAGES = {
+    "assistants:authorize": "the approval of an assistant, reached by redirect from the "
+    "assistant itself: there is no workspace page to open it over",
     "laboratory:check_read": "POST-only JSON from the connected instrument on Record check.",
     "analytical:instrument_read": "POST-only JSON: the result form's script passes on what a "
     "connected balance or meter sent; it renders no page",

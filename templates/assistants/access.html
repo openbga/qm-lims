@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Assistant access (admin): the signed settings, the assistants allowed, open connections and the settings history. Context: access, role_names, connections, history, mcp_url, unavailable.{% endcomment %}
+{% block breadcrumbs %}{% url 'accounts:user_list' as users_url %}{% breadcrumbs section="Users and roles" section_url=users_url %}{% endblock %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'assistants:calls' %}">Assistant calls</a>{% if not unavailable %}<a class="btn btn-primary" href="{% url 'assistants:access_change' %}">{% icon name="pencil-square" %}Change assistant access</a>{% endif %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">A person can connect an AI assistant that acts as them and reads only what they can already see. Nothing is changed or signed through an assistant.</p>{% endblock %}
+{% block content %}
+{% if unavailable %}{% notice tone="info" %}{{ unavailable }}{% endnotice %}{% endif %}
+{% panel title="Current settings" heading_id="assistant-settings" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Assistant connections" %}{% if access.enabled %}{% status label="Allowed" tone="success" plain=True %}{% else %}{% status label="Off" tone="neutral" plain=True %}{% endif %}{% endfact %}
+    {% fact label="Roles allowed to connect" value=role_names %}
+    {% fact label="Second factor to connect" %}{% if access.second_factor_required %}Required{% else %}Not required{% endif %}{% endfact %}
+    {% fact label="Revision" value=access.revision %}
+    {% fact label="Assistant server address" %}<code>{{ mcp_url }}</code>{% endfact %}
+  </dl>
+  <p class="mb-0">{% if access.enabled %}Give the server address and an assistant's client ID to the people who may connect it. Each call is checked as the person stands at that moment.{% else %}While connections are off, the server address answers as not found.{% endif %}</p>
+{% endpanel %}
+{% panel title="Assistants allowed" heading_id="assistant-clients" count=access.clients|length table=True class="mb-3" %}
+  {% if access.clients %}<div class="vr-table-wrap"><table class="table mb-0"><thead><tr><th scope="col">Name</th><th scope="col">Client ID</th><th scope="col">Redirect addresses</th></tr></thead><tbody>
+  {% for client in access.clients %}<tr><th scope="row">{{ client.name }}</th><td><code>{{ client.client_id }}</code></td><td>{% for uri in client.redirect_uris %}<code>{{ uri }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}{% empty_state kind="empty" title="No assistant is allowed" body="Change assistant access to list one." %}{% endif %}
+{% endpanel %}
+{% panel title="Open connections" heading_id="assistant-connections" count=connections.paginator.count table=True class="mb-3" %}
+  {% list_results items=connections noun="connections" empty_title="No open connections" empty_body="A connection opens when a person approves an allowed assistant." %}
+  <div class="vr-table-wrap"><table class="table mb-0"><thead><tr><th scope="col">Person</th><th scope="col">Assistant</th><th scope="col">Approved</th><th scope="col">Last call</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead><tbody>
+  {% for connection in connections %}<tr><th scope="row">{{ connection.user|person }}</th><td>{{ connection.client_name }}</td><td>{{ connection.approved_at|when }}</td><td>{% if connection.last_call_at %}{{ connection.last_call_at|when }}{% else %}None yet{% endif %}{% if connection.account_epoch != connection.user.session_epoch %}<br>{% status label="Stopped: account security changed" tone="warning" plain=True %}{% endif %}</td><td class="text-end"><a class="btn btn-sm btn-outline-danger" href="{% url 'assistants:connection_end' connection.pk %}">End connection</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% history_panel events=history title="Settings history" heading_id="assistant-history" empty_title="No settings changes recorded." %}
+  {% for event in history %}{% history_item title="Assistant access changed" action=event.action at=event.occurred_at actor=event.actor reason=event.reason extra="assistants/includes/access_evidence.html" %}{% endfor %}
+  {% fill footer %}{% if history %}{% pagination page_obj=history noun="settings changes" %}{% endif %}{% endfill %}
+{% endhistory_panel %}
+{% endblock %}
