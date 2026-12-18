@@ -39,6 +39,16 @@ pytestmark = pytest.mark.django_db(transaction=True)
 SAMPLE_REFERENCE = "SYN-SMP-0077"
 IDENTIFIER = f"{SAMPLE_REFERENCE}-A1"
 LOT_NUMBER = "SYN-LOT-0077"
+# Each aliquot of the fixture and the handling state its staff page shows. A move is not an
+# ending: a moved aliquot is still stored, and one moved and then used up is used up.
+STATES = {
+    "Stored": "Stored",
+    "Used up": "Used up",
+    "Disposed of": "Disposed of",
+    "Withdrawn": "Withdrawn",
+    "Moved": "Stored",
+    "Moved, then used up": "Used up",
+}
 
 
 @pytest.fixture
@@ -84,7 +94,14 @@ def aliquots(users):
         status=ReceiptStatus.ACCEPTED,
     )
 
-    def aliquot(number, parent=None, ending=None):
+    shelf = StorageLocation.objects.create(
+        code="SYN-SHELF-B",
+        name="Synthetic shelf",
+        condition="15–25 °C",
+        created_by=users["analyst"],
+    )
+
+    def aliquot(number, parent=None, ending=None, moved=False):
         taken = SampleAliquot.objects.create(
             sample=sample,
             parent=parent,
@@ -97,6 +114,15 @@ def aliquots(users):
             taken_at=timezone.now() - timedelta(hours=1),
             taken_by=users["analyst"],
         )
+        if moved:
+            AliquotCustody.objects.create(
+                aliquot=taken,
+                kind=AliquotCustody.Kind.MOVED,
+                from_location=location,
+                to_location=shelf,
+                reason="Synthetic move",
+                recorded_by=users["analyst"],
+            )
         if ending is not None:
             AliquotCustody.objects.create(
                 aliquot=taken,
@@ -108,13 +134,14 @@ def aliquots(users):
         return taken
 
     stored = aliquot(1)
-    # Each handling state the staff aliquot page shows, keyed by its label there; one aliquot is
-    # taken from another, as its identifier shows.
+    # Keyed as STATES; one aliquot is taken from another, as its identifier shows.
     return {
         "Stored": stored,
         "Used up": aliquot(2, ending=AliquotCustody.Kind.USED_UP),
         "Disposed of": aliquot(3, ending=AliquotCustody.Kind.DISPOSED),
         "Withdrawn": aliquot(1, parent=stored, ending=AliquotCustody.Kind.WITHDRAWN),
+        "Moved": aliquot(4, moved=True),
+        "Moved, then used up": aliquot(5, moved=True, ending=AliquotCustody.Kind.USED_UP),
     }
 
 
@@ -233,7 +260,8 @@ def test_an_aliquot_the_person_may_not_open_answers_exactly_as_not_found(
         raise PermissionDenied
 
     # The rule the staff aliquot page applies (sampling.aliquot_views.aliquot_detail). Every
-    # laboratory role passes it today, so the refusal is simulated.
+    # laboratory role passes it today, so the refusal is simulated. find_aliquot must call it
+    # through the module (catalog.web.read_access) for this replacement to apply.
     monkeypatch.setattr("catalog.web.read_access", refused)
     hidden = find_aliquot(client, token, {"identifier": IDENTIFIER}).json()["result"]
     assert hidden == unknown
@@ -245,7 +273,9 @@ def test_each_role_allowed_reads_only_what_its_aliquot_page_shows(client, users,
     person = users[role]
     token = connect(client, person)["access_token"]
     client.force_login(person)
-    for label, aliquot in aliquots.items():
+    assert set(aliquots) == set(STATES)
+    for key, aliquot in aliquots.items():
+        label = STATES[key]
         result = find_aliquot(client, token, {"identifier": aliquot.identifier}).json()["result"]
         facts = result["structuredContent"]
         assert facts == {
