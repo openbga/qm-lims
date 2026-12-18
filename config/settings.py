@@ -247,7 +247,8 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = (
 )
 SECURE_HSTS_PRELOAD = os.environ.get("SECURE_HSTS_PRELOAD", "false").lower() == "true"
 X_FRAME_OPTIONS = "DENY"
-# Vendored assets only: no inline script/style, eval, external origins or framing.
+# Vendored assets only: no inline script/style, eval, external origins or framing. Keep the text
+# "form-action 'self'": the assistant approval page adds the assistant's address after it.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "

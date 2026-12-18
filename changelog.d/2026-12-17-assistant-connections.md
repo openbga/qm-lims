@@ -5,6 +5,7 @@ impact: high
 title: Connect an AI assistant that acts as you, read only, once an administrator allows it
 area: Account access
 link: accounts:access
+pr: 236
 ---
 An administrator can sign **Assistant access** settings that name the roles and AI assistants allowed; it is off at the start. A person then approves an allowed assistant after signing in as usual, sees it under **Account access** and can end it there. Each call is checked against the account at that moment, nothing is changed or signed through an assistant, and admin, quality and auditor review every call and refusal under **Assistant calls**. Its first tool only names whom the assistant acts for.
 

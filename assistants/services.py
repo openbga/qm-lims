@@ -134,17 +134,43 @@ def record_call(*, user, client_id, operation, refused="", connection=None, clie
         AssistantConnection.objects.filter(pk=connection.pk).update(last_call_at=timezone.now())
 
 
-def redirect_problem(uri):
-    """Why a redirect address cannot be listed, or "". HTTPS, or HTTP to this computer only."""
+# A host name of DNS labels, an IPv4 address or a bracketed IPv6 address, then an optional port.
+NETLOC = re.compile(
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}"
+    r"[A-Za-z0-9])?)*|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?"
+)
+VISIBLE = re.compile(r"[\x21-\x7e]+")
+
+
+def _address(uri):
+    """The parts of an address whose text is visible ASCII and whose authority is exactly a
+    host and an optional port, or None. Nothing else may reach a header or the page's policy."""
+    if not isinstance(uri, str) or not VISIBLE.fullmatch(uri):
+        return None
     try:
         parts = urlsplit(uri)
         parts.port  # noqa: B018 - raises on a malformed port
     except ValueError:
-        return "is not a valid address"
-    if parts.fragment or "#" in uri:
+        return None
+    if not NETLOC.fullmatch(parts.netloc):
+        return None
+    return parts
+
+
+def origin_of(uri):
+    """scheme://host[:port] of a checked address, for a content security policy source."""
+    parts = _address(uri)
+    host = parts.hostname if ":" not in parts.hostname else f"[{parts.hostname}]"
+    return f"{parts.scheme}://{host}" + (f":{parts.port}" if parts.port is not None else "")
+
+
+def redirect_problem(uri):
+    """Why a redirect address cannot be listed, or "". HTTPS, or HTTP to this computer only."""
+    if isinstance(uri, str) and "#" in uri:
         return "must not contain a fragment"
-    if not parts.netloc or parts.username or parts.password:
-        return "needs a host name and no user name or password"
+    parts = _address(uri)
+    if parts is None:
+        return "needs a host name and an optional port only, in visible characters"
     if parts.scheme == "https":
         return ""
     if parts.scheme == "http" and (parts.hostname or "") in {h.strip("[]") for h in LOOPBACK}:
@@ -157,18 +183,14 @@ def redirect_matches(listed, requested):
     7.3): a native assistant listens on whichever port its computer gives it."""
     if requested == listed:
         return True
-    try:
-        a, b = urlsplit(listed), urlsplit(requested)
-        a.port, b.port  # noqa: B018 - raise on a malformed port
-    except ValueError:
+    a, b = _address(listed), _address(requested)
+    if a is None or b is None or b.port is None:
         return False
     return (
         a.scheme == b.scheme == "http"
         and (a.hostname or "") in {h.strip("[]") for h in LOOPBACK}
         and a.hostname == b.hostname
         and (a.path, a.query, a.fragment) == (b.path, b.query, b.fragment)
-        and not b.username
-        and not b.password
     )
 
 

@@ -25,7 +25,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `reporting.services.withdraw_report` takes `recipients` (default: the named recipient) and `no_recipient_reason`. Exactly one of the two must be given.
   > - The QC flow queue is now **Withdrawn, recipients waiting for a notice**, and the quality dashboard queue is **Withdrawn certificates, recipients waiting for a notice**.
 
-- **Added**: Connect an AI assistant that acts as you, read only, once an administrator allows it · Account access · 2026-12-17
+- **Added**: Connect an AI assistant that acts as you, read only, once an administrator allows it · Account access · 2026-12-17 · [#236](https://github.com/openbga/qm-lims/pull/236)
 
   An administrator can sign **Assistant access** settings that name the roles and AI assistants allowed; it is off at the start. A person then approves an allowed assistant after signing in as usual, sees it under **Account access** and can end it there. Each call is checked against the account at that moment, nothing is changed or signed through an assistant, and admin, quality and auditor review every call and refusal under **Assistant calls**. Its first tool only names whom the assistant acts for.
 

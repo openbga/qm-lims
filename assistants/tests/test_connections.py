@@ -917,3 +917,27 @@ def test_a_connection_past_thirty_days_is_shown_as_expired(client, users, enable
     assert "Expired: approve again" in client.get(reverse("accounts:access")).content.decode()
     client.force_login(users["admin"])
     assert "Expired: approve again" in client.get(reverse("assistants:access")).content.decode()
+
+
+def test_redirect_addresses_admit_only_a_host_and_a_port():
+    from assistants.services import redirect_matches, redirect_problem
+
+    listed = "http://127.0.0.1:8765/callback"
+    for bad in (
+        "https://a.example;script-src-elem*/cb",
+        "https://a.example cb/x",
+        "https://a.example\n/cb",
+        "https://user@a.example/cb",
+        "https://a.example:/cb",
+    ):
+        assert redirect_problem(bad), bad
+    assert redirect_problem("https://assistant.example:8443/cb") == ""
+    assert redirect_problem("http://[::1]:9/cb") == ""
+    for bad in (
+        "http://127.0.0.1:80\n/callback",
+        "http://127.0.0.1:/callback",
+        "http://127.0.0.1/callback",
+        "http://127.0.0.1:99999/callback",
+    ):
+        assert not redirect_matches(listed, bad), bad
+    assert redirect_matches(listed, "http://127.0.0.1:50123/callback")
