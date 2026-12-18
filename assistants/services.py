@@ -56,6 +56,7 @@ REFUSALS = {
     "unsupported_version": "Unsupported protocol version",
     "unknown_method": "Unknown method or tool",
     "origin_refused": "Request from another web address",
+    "server_error": "Server error",
 }
 
 
@@ -389,6 +390,8 @@ def approve(*, user, client, scope, account_epoch):
             "client_id": connection.client_id,
             "client_name": connection.client_name,
             "scope": scope,
+            # What the approval page listed; later settings may switch more on.
+            "lookups": current_access().lookups,
         },
         reason="Approved by the person it acts for.",
     )

@@ -103,6 +103,8 @@ def find_lot(call, arguments):
             f"find_lot takes one argument, number: the exact lot number "
             f"(1 to {LOT_NUMBER_LENGTH} characters)"
         )
+    if "\x00" in number or any(0xD800 <= ord(c) <= 0xDFFF for c in number):
+        raise mcp.NotFound(LOT_NOT_FOUND)  # no lot number can hold these; PostgreSQL refuses them
     from quality import views as lot_pages
     from quality.models import Lot
 

@@ -53,7 +53,7 @@ A toolbar with the person-or-assistant search and the outcome filter, then one t
 | Person | `AssistantCall.user` | Account | — | Whom the assistant acted for. |
 | Assistant | `AssistantCall.client_name`, `client_id` | Text | — | The assistant as listed when it called. |
 | Call | `AssistantCall.operation` | Text | — | `token`, `token.refresh`, `authorize`, `server/discover`, `tools/list`, `tools/call who_am_i`, `tools/call find_lot` or the method refused. Never the arguments, such as the lot number asked for. |
-| Outcome | `AssistantCall.outcome`, `refusal` | Status and reason | — | For example Account deactivated, Connection ended, Unsupported protocol version. |
+| Outcome | `AssistantCall.outcome`, `refusal` | Status and reason | — | For example Account deactivated, Connection ended, Unsupported protocol version, Malformed request (including look-up arguments that do not fit), Server error. A look-up that finds nothing is Answered. |
 
 ## Rules and hidden logic
 

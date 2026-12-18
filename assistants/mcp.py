@@ -23,6 +23,7 @@ PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
+INTERNAL_ERROR = -32603
 HEADER_MISMATCH = -32020
 UNSUPPORTED_VERSION = -32022
 
@@ -57,7 +58,8 @@ class Offered:
 
 
 class BadArguments(Exception):
-    """The arguments of a tool call do not match its input schema."""
+    """The argument values of a tool call do not match its input schema: a tool execution
+    error, which the model can correct (revision 2026-07-28, Tools, Error Handling)."""
 
 
 class NotFound(Exception):
@@ -72,14 +74,18 @@ def _version():
 
 
 class Refused(Exception):
-    """A request the endpoint answers with an error, and the refusal it records."""
+    """A request the endpoint answers with an error, and the refusal it records. With
+    ``result``, the error is a tool execution error the model can correct (a result with
+    ``isError``) rather than a JSON-RPC error."""
 
-    def __init__(self, status, code, message, refusal, *, data=None, request_id=None):
+    def __init__(self, status, code, message, refusal, *, data=None, request_id=None, result=None):
         super().__init__(message)
         self.status, self.code, self.refusal, self.data = status, code, refusal, data
-        self.request_id = request_id
+        self.request_id, self.result = request_id, result
 
     def response(self):
+        if self.result is not None:
+            return reply({"jsonrpc": "2.0", "id": self.request_id, "result": self.result})
         error = {"code": self.code, "message": str(self)}
         if self.data is not None:
             error["data"] = self.data
@@ -195,6 +201,10 @@ def operation_of(message):
     return method
 
 
+def tool_error(text):
+    return {"resultType": "complete", "content": [{"type": "text", "text": text}], "isError": True}
+
+
 def answer(message, tools):
     """The result of one valid request, or Refused for an unknown method or tool. ``tools``: the
     tools offered on this call (name -> Offered), bound to the person by the caller."""
@@ -230,20 +240,28 @@ def answer(message, tools):
             )
         arguments = params.get("arguments")
         arguments = {} if arguments is None else arguments
+        if not isinstance(arguments, dict):
+            # Fails the CallToolRequest schema itself: a protocol error.
+            raise Refused(
+                200,
+                INVALID_PARAMS,
+                f"{name} takes its arguments as an object",
+                "invalid_request",
+                request_id=request_id,
+            )
         try:
-            if not isinstance(arguments, dict):
-                raise BadArguments(f"{name} takes its arguments as an object")
             facts = tools[name].run(arguments)
         except BadArguments as error:
             raise Refused(
-                200, INVALID_PARAMS, str(error), "invalid_request", request_id=request_id
+                200,
+                INVALID_PARAMS,
+                str(error),
+                "invalid_request",
+                request_id=request_id,
+                result=tool_error(str(error)),
             ) from None
         except NotFound as error:
-            result = {
-                "resultType": "complete",
-                "content": [{"type": "text", "text": str(error)}],
-                "isError": True,
-            }
+            result = tool_error(str(error))
         else:
             result = {
                 "resultType": "complete",

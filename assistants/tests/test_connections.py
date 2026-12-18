@@ -745,13 +745,18 @@ def test_admin_quality_and_auditor_read_the_record_of_calls(client, users, enabl
 
 
 def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, users, enabled):
-    """The protocol module itself; each look-up is checked in test_lookups.py."""
+    """Every tool, with every look-up group on; each look-up is checked further in
+    test_lookups.py."""
+    sign(users["admin"], lookups=list(lookups.GROUPS))
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
     events = AuditEvent.objects.count()
-    for tool in lookups.TOOLS.values():
-        response = call(client, token, "tools/call", {"name": tool.definition["name"]})
+    arguments = {"who_am_i": {}, "find_lot": {"number": "SYN-LOT-NONE"}}
+    assert set(arguments) == set(lookups.TOOLS), "give each new tool valid arguments here"
+    for name, tool in lookups.TOOLS.items():
+        response = call(client, token, "tools/call", {"name": name, "arguments": arguments[name]})
         assert response.status_code == 200
+        assert "result" in response.json(), response.json()
         assert tool.definition["annotations"]["readOnlyHint"] is True
     for method in ("server/discover", "tools/list"):
         assert call(client, token, method).status_code == 200

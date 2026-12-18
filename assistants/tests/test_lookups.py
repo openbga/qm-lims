@@ -131,6 +131,13 @@ def test_the_approval_page_names_what_the_look_ups_read(client, users, lot_looku
     page = client.get(reverse("assistants:authorize"), authorize_params("v" * 48))
     assert page.status_code == 200
     assert lookups.GROUPS["lots"] in page.content.decode()
+    assert "a change applies to this connection too" in page.content.decode()
+
+
+def test_the_approval_records_the_look_ups_it_listed(client, users, lot_lookups):
+    connect(client, users["quality"])
+    approved = AuditEvent.objects.get(action="assistant.connection_approved")
+    assert approved.after["lookups"] == ["lots"]
 
 
 # The lot look-up
@@ -211,16 +218,60 @@ def test_each_role_allowed_reads_only_what_its_lot_page_shows(client, users, lot
         {"number": ""},
         {"number": "S" * 81},
         {"number": NUMBER, "material": "Synthetic material"},
-        [NUMBER],
     ],
 )
-def test_malformed_arguments_are_refused_and_recorded(client, users, lot_lookups, lots, arguments):
+def test_arguments_that_do_not_fit_are_a_tool_error_the_model_can_correct(
+    client, users, lot_lookups, lots, arguments
+):
+    """Input validation errors are tool execution errors (revision 2026-07-28, Tools, Error
+    Handling), refused in the record of calls."""
     token = connect(client, users["quality"])["access_token"]
     body = find_lot(client, token, arguments).json()
-    assert body["error"]["code"] == mcp.INVALID_PARAMS
-    assert "result" not in body
+    assert "error" not in body
+    result = body["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    assert "exact lot number" in result["content"][0]["text"]
     recorded = AssistantCall.objects.filter(operation="tools/call find_lot").get()
     assert (recorded.outcome, recorded.refusal) == (AssistantCall.REFUSED, "invalid_request")
+
+
+def test_arguments_that_are_not_an_object_are_a_protocol_error(client, users, lot_lookups, lots):
+    token = connect(client, users["quality"])["access_token"]
+    body = find_lot(client, token, [NUMBER]).json()
+    assert body["error"]["code"] == mcp.INVALID_PARAMS and "result" not in body
+    recorded = AssistantCall.objects.filter(operation="tools/call find_lot").get()
+    assert (recorded.outcome, recorded.refusal) == (AssistantCall.REFUSED, "invalid_request")
+
+
+@pytest.mark.parametrize("number", ["SYN\u0000LOT", "SYN-\ud800"])
+def test_characters_no_lot_number_can_hold_answer_as_not_found(
+    client, users, lot_lookups, lots, number
+):
+    """A NUL or a lone surrogate never reaches PostgreSQL, which would refuse it."""
+    token = connect(client, users["quality"])["access_token"]
+    # json.dumps in the test client sends them as \u escapes, as an assistant would.
+    body = find_lot(client, token, {"number": number})
+    assert body.status_code == 200
+    assert body.json()["result"]["content"][0]["text"] == lookups.LOT_NOT_FOUND
+    recorded = AssistantCall.objects.filter(operation="tools/call find_lot").get()
+    assert recorded.outcome == AssistantCall.ANSWERED
+
+
+def test_a_call_that_fails_on_the_server_is_still_recorded(
+    client, users, lot_lookups, lots, monkeypatch
+):
+    token = connect(client, users["quality"])["access_token"]
+
+    def broken(call, arguments):
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setitem(lookups.TOOLS, "find_lot", lookups.Tool(lookups.FIND_LOT, "lots", broken))
+    response = find_lot(client, token, {"number": NUMBER})
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == mcp.INTERNAL_ERROR
+    assert NUMBER not in response.content.decode()
+    recorded = AssistantCall.objects.filter(operation="tools/call find_lot").get()
+    assert (recorded.outcome, recorded.refusal) == (AssistantCall.REFUSED, "server_error")
 
 
 def test_switching_the_group_off_removes_the_look_up_from_the_next_call(

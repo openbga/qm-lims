@@ -4,6 +4,7 @@ While access is off every server address answers 404 before reading anything els
 server were not there. The staff pages stay available so that an administrator can switch it on.
 """
 
+import logging
 from functools import wraps
 
 from authlib.oauth2.rfc6749.errors import OAuth2Error
@@ -31,6 +32,8 @@ from . import lookups, mcp, services
 from .forms import AssistantAccessForm, EndConnectionForm, clients_text
 from .models import AssistantCall, AssistantConnection, AssistantToken
 from .oauth import Server, origin, resource_url
+
+logger = logging.getLogger(__name__)
 
 
 def served(view):
@@ -251,7 +254,7 @@ def mcp_endpoint(request):
             refused=refused,
         )
         return challenge(request, "invalid_token", services.REFUSALS[refused])
-    operation = "mcp"
+    operation, message = "mcp", {}
     try:
         message = mcp.parse(request)
         operation = mcp.operation_of(message)
@@ -269,6 +272,19 @@ def mcp_endpoint(request):
             refused=refusal.refusal,
         )
         return refusal.response()
+    except Exception:
+        # Every call reaches the record, even one that fails; the log has no arguments.
+        logger.exception("Assistant call %s failed", operation)
+        services.record_call(
+            user=user,
+            client_id=connection.client_id,
+            connection=connection,
+            operation=operation,
+            refused="server_error",
+        )
+        return mcp.Refused(
+            500, mcp.INTERNAL_ERROR, "Internal error", "server_error", request_id=message.get("id")
+        ).response()
     services.record_call(
         user=user, client_id=connection.client_id, connection=connection, operation=operation
     )
