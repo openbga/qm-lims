@@ -216,12 +216,13 @@ FIND_PREPARATION = {
     "title": "Find a sample preparation",
     "description": (
         "Look up one sample preparation record by its exact identifier (PREP- and a number) and "
-        "return the identifier, its status on its staff page (Current, Superseded by a "
-        "correction, or Withdrawn, the record that withdraws an earlier one), the reference of "
-        "the sample prepared, the identifier of the aliquot prepared or null when the work was "
-        "on the sample itself, the number of its lot and the address of its staff page, where "
-        "the person signs in to see the procedure, the work performed and the chain of "
-        "corrections before acting. Read only: nothing is changed or signed."
+        "return the identifier, its status on its staff page (Current; Superseded once a "
+        "correction or a withdrawal follows it; or Withdrawn, the record that withdraws an "
+        "earlier one), the reference of the sample prepared, the identifier of the aliquot "
+        "prepared or null when the work was on the sample itself, the number of its lot and the "
+        "address of its staff page, where the person signs in to see the procedure, the work "
+        "performed and the chain of corrections before acting. Read only: nothing is changed or "
+        "signed."
     ),
     "inputSchema": {
         "type": "object",
