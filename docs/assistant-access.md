@@ -6,7 +6,9 @@ connections (Assistant access, `assistants` app). Without a look-up group its on
 whom the assistant acts for. The first look-up of the second increment is the one this study
 proposed: with the Lots group switched on, an exact lot number returns the number, the QC state
 and the link to the staff page. The Samples group returns the reference, handling state, lot
-number and staff link of a lot sample named by its exact reference.
+number and staff link of a lot sample named by its exact reference. The Aliquots group returns
+the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
+named by its exact identifier.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

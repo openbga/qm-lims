@@ -23,12 +23,18 @@ GROUPS = {
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
         "named by its exact reference"
     ),
+    "aliquots": (
+        "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
+        "of a sample aliquot named by its exact identifier"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
 LOT_NOT_FOUND = "Not found: no lot you may open has this exact number."
 SAMPLE_REFERENCE_LENGTH = 80  # quality.Sample.reference
 SAMPLE_NOT_FOUND = "Not found: no sample you may open has this exact reference."
+ALIQUOT_IDENTIFIER_LENGTH = 120  # sampling.SampleAliquot.identifier
+ALIQUOT_NOT_FOUND = "Not found: no aliquot you may open has this exact identifier."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -98,6 +104,45 @@ FIND_SAMPLE = {
             "url": {"type": "string"},
         },
         "required": ["reference", "state", "lot_number", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_ALIQUOT = {
+    "name": "find_aliquot",
+    "title": "Find an aliquot",
+    "description": (
+        "Look up one aliquot of a lot sample by its exact identifier and return the identifier, "
+        "its handling state in the laboratory (stored, used up, disposed of or withdrawn as "
+        "recorded in error), the reference of the sample it came from, the number of its lot "
+        "and the address of its staff page, where the person signs in to see where it is "
+        "stored, its custody and its use before acting. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": ALIQUOT_IDENTIFIER_LENGTH,
+                "description": "The exact aliquot identifier, as written on its container.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "state": {"type": "string"},
+            "sample_reference": {"type": "string"},
+            "lot_number": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "state", "sample_reference", "lot_number", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -204,12 +249,50 @@ def find_sample(call, arguments):
     }
 
 
+def find_aliquot(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_aliquot",
+        "identifier",
+        ALIQUOT_IDENTIFIER_LENGTH,
+        "aliquot identifier",
+        ALIQUOT_NOT_FOUND,
+    )
+    from catalog import web as staff_pages
+    from sampling import aliquots
+    from sampling.models import SampleAliquot
+
+    try:
+        # The rule of the staff aliquot page (sampling.aliquot_views.aliquot_detail), given the
+        # call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(ALIQUOT_NOT_FOUND) from None
+    aliquot = (
+        SampleAliquot.objects.filter(identifier=identifier)
+        .select_related("sample__lot")
+        .only("pk", "identifier", "sample__reference", "sample__lot__number")
+        .first()
+    )
+    if aliquot is None:
+        raise mcp.NotFound(ALIQUOT_NOT_FOUND)
+    label, _tone = aliquots.State.LABELS[aliquots.state(aliquot)]
+    return {
+        "identifier": aliquot.identifier,
+        "state": label,
+        "sample_reference": aliquot.sample.reference,
+        "lot_number": aliquot.sample.lot.number,
+        "url": call.site + reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
         Tool(mcp.WHO_AM_I, "", who_am_i),
         Tool(FIND_LOT, "lots", find_lot),
         Tool(FIND_SAMPLE, "samples", find_sample),
+        Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
     )
 }
 
