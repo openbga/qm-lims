@@ -20,7 +20,7 @@ summary: Allow or stop AI assistant connections, choose the roles and assistants
 
 ## Good to know
 - Switching connections off ends every open connection at once. Removing an assistant from the list ends its connections.
-- Redirect addresses must match exactly and use https, or http to 127.0.0.1, [::1] or localhost.
+- Redirect addresses use https, or http to 127.0.0.1, [::1] or localhost, and must match exactly; an http loopback address accepts any port.
 - Removing a role or requiring a second factor does not end connections; it stops the next call of anyone it affects.
 - If another administrator saved first, reload and review before signing again. A wrong PIN still counts toward lockout.
 

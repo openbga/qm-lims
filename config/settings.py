@@ -198,7 +198,11 @@ LOGGING = {
             "formatter": "masked",
         }
     },
-    "loggers": {"openbga.signin": {"handlers": ["stdout"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        "openbga.signin": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
+        # authlib writes issued tokens at DEBUG; never let a debug log level print them.
+        "authlib": {"level": "WARNING"},
+    },
 }
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "/"

@@ -45,6 +45,7 @@ REFUSALS = {
     "connection_ended": "Connection ended",
     "token_expired": "Token expired",
     "token_reused": "Used code or refresh token presented again",
+    "token_refused": "Token request refused",
     "invalid_request": "Malformed request",
     "unsupported_version": "Unsupported protocol version",
     "unknown_method": "Unknown method or tool",
@@ -145,6 +146,26 @@ def redirect_problem(uri):
     return "must use https, or http to 127.0.0.1, [::1] or localhost"
 
 
+def redirect_matches(listed, requested):
+    """Exact match, except that a listed loopback address accepts any port (RFC 8252 section
+    7.3): a native assistant listens on whichever port its computer gives it."""
+    if requested == listed:
+        return True
+    try:
+        a, b = urlsplit(listed), urlsplit(requested)
+        a.port, b.port  # noqa: B018 - raise on a malformed port
+    except ValueError:
+        return False
+    return (
+        a.scheme == b.scheme == "http"
+        and (a.hostname or "") in {h.strip("[]") for h in LOOPBACK}
+        and a.hostname == b.hostname
+        and (a.path, a.query, a.fragment) == (b.path, b.query, b.fragment)
+        and not b.username
+        and not b.password
+    )
+
+
 def validate_clients(clients):
     """Each listed assistant: a unique client ID, a name and its exact redirect addresses."""
     if not isinstance(clients, list) or len(clients) > CLIENT_LIMIT:
@@ -178,15 +199,26 @@ def validate_clients(clients):
                 raise ValidationError(f"The redirect address {uri} {problem}.")
 
 
+def lock_connection(pk):
+    """Lock a connection row alone (its user is read separately), before any of its codes or
+    tokens: every path that ends a connection or uses its credentials locks in this order."""
+    connection = AssistantConnection.objects.select_for_update(of=("self",)).get(pk=pk)
+    connection.user = get_user_model().objects.get(pk=connection.user_id)
+    return connection
+
+
 def _end(connection, *, actor, reason, now):
+    """End a locked connection and revoke its tokens. ``actor`` None: ended automatically,
+    recorded as ``assistant.connection_revoked`` on the person's account like an expired
+    session, with no one named as having ended it."""
     connection.ended_at = now
     connection.ended_by = actor
     connection.end_reason = reason
     connection.save(update_fields=["ended_at", "ended_by", "end_reason"])
     AssistantToken.objects.filter(connection=connection, revoked_at=None).update(revoked_at=now)
     record_event(
-        actor=actor,
-        action="assistant.connection_ended",
+        actor=actor or connection.user,
+        action="assistant.connection_ended" if actor else "assistant.connection_revoked",
         obj=connection,
         before={"ended_at": None},
         after={
@@ -196,6 +228,11 @@ def _end(connection, *, actor, reason, now):
         },
         reason=reason,
     )
+
+
+def revoke(connection, reason):
+    """End a locked connection automatically, for example when a used credential returns."""
+    _end(connection, actor=None, reason="Ended automatically: " + reason, now=timezone.now())
 
 
 @sensitive_variables("pin")
@@ -277,7 +314,21 @@ def end_connection(*, actor, connection_id, reason=""):
 
 
 def approve(*, user, client, scope, account_epoch):
-    """The person approved the assistant on the approval page: open the connection."""
+    """The person approved the assistant on the approval page: open the connection. A new
+    approval replaces the person's open connection to the same assistant, so a repeated or
+    abandoned approval never leaves a second one open."""
+    now = timezone.now()
+    earlier = AssistantConnection.objects.select_for_update(of=("self",)).filter(
+        user=user, client_id=client["client_id"], ended_at=None
+    )
+    for previous in earlier.order_by("pk"):
+        previous.user = user
+        _end(
+            previous,
+            actor=user,
+            reason="Replaced by a new approval of the same assistant.",
+            now=now,
+        )
     connection = AssistantConnection.objects.create(
         user=user,
         client_id=client["client_id"],
@@ -320,7 +371,10 @@ def store_tokens(connection, token, now=None):
                 digest=digest(token["refresh_token"]),
                 scope=token.get("scope", SCOPE),
                 issued_at=now,
-                expires_at=now + timedelta(seconds=REFRESH_SECONDS),
+                expires_at=min(
+                    now + timedelta(seconds=REFRESH_SECONDS),
+                    connection.approved_at + timedelta(days=CONNECTION_DAYS),
+                ),
             )
         )
     AssistantToken.objects.bulk_create(rows)
@@ -329,3 +383,5 @@ def store_tokens(connection, token, now=None):
 ACCESS_SECONDS = 15 * 60
 REFRESH_SECONDS = 8 * 60 * 60
 CODE_SECONDS = 2 * 60
+# However often it refreshes, an assistant needs the person's approval again after this.
+CONNECTION_DAYS = 30

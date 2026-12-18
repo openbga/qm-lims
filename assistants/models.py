@@ -57,6 +57,7 @@ class AssistantConnection(models.Model):
     approved_at = models.DateTimeField(default=timezone.now)
     last_call_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
+    # Who ended it; empty for an automatic end (a used code or refresh token presented again).
     ended_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -70,9 +71,8 @@ class AssistantConnection(models.Model):
         indexes = [models.Index(fields=["user", "ended_at"])]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(ended_at__isnull=True, ended_by__isnull=True)
-                | models.Q(ended_at__isnull=False, ended_by__isnull=False),
-                name="assistant_connection_ended_by_someone",
+                condition=models.Q(ended_by__isnull=True) | models.Q(ended_at__isnull=False),
+                name="assistant_connection_ended_by_when_ended",
             ),
         ]
 

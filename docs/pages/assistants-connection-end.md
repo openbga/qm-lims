@@ -49,7 +49,7 @@ The signed-in, active person the connection acts for, or a signed-in, active use
 
 ## Rules and hidden logic
 
-The connection is locked and must still be open: an ended connection is refused with **This connection has already ended.** Ending sets the end time and who ended it, revokes every token of the connection and records `assistant.connection_ended`, together. Errors return 422.
+The connection is locked and must still be open: an ended connection is refused with **This connection has already ended.** Ending sets the end time and who ended it, revokes every token of the connection and records `assistant.connection_ended`, together. The server also ends a connection by itself when a used code or refresh token is presented again; then no one is named as having ended it, the reason starts with "Ended automatically" and the audit event is `assistant.connection_revoked`. Errors return 422.
 
 ## Related pages
 

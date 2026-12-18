@@ -14,8 +14,6 @@ from importlib import metadata
 
 from django.http import HttpResponse, JsonResponse
 
-from .services import roles_of
-
 PROTOCOL_VERSION = "2026-07-28"
 SUPPORTED_VERSIONS = [PROTOCOL_VERSION]
 META_VERSION = "io.modelcontextprotocol/protocolVersion"
@@ -119,7 +117,10 @@ def parse(request):
             UNSUPPORTED_VERSION,
             "Unsupported protocol version",
             "unsupported_version",
-            data={"supported": SUPPORTED_VERSIONS, "requested": params.get("protocolVersion")},
+            data={
+                "supported": SUPPORTED_VERSIONS,
+                "requested": str(params.get("protocolVersion") or ""),
+            },
             request_id=request_id,
         )
     header = request.headers.get("MCP-Protocol-Version")
@@ -179,8 +180,9 @@ def operation_of(message):
     return method
 
 
-def answer(message, connection):
-    """The result of one valid request, or Refused for an unknown method or tool."""
+def answer(message, connection, roles):
+    """The result of one valid request, or Refused for an unknown method or tool. ``roles``:
+    the person's laboratory roles, read by the caller; this module reads and writes nothing."""
     method, params, request_id = message["method"], message.get("params", {}), message.get("id")
     if method == "server/discover":
         result = {
@@ -223,7 +225,7 @@ def answer(message, connection):
         facts = {
             "username": user.get_username(),
             "name": user.get_full_name() or user.get_username(),
-            "roles": sorted(roles_of(user)),
+            "roles": sorted(roles),
             "assistant": connection.client_name,
         }
         result = {

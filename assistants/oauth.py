@@ -55,7 +55,7 @@ class ListedClient(ClientMixin):
         return services.SCOPE
 
     def check_redirect_uri(self, redirect_uri):
-        return redirect_uri in self.redirect_uris
+        return any(services.redirect_matches(listed, redirect_uri) for listed in self.redirect_uris)
 
     def check_client_secret(self, client_secret):
         return False
@@ -127,25 +127,25 @@ class CodeGrant(grants.AuthorizationCodeGrant):
             )
 
     def query_authorization_code(self, code, client):
-        item = (
-            AssistantGrantCode.objects.select_for_update()
-            .select_related("connection", "connection__user")
-            .filter(digest=services.digest(code), connection__client_id=client.client_id)
+        found = (
+            AssistantGrantCode.objects.filter(
+                digest=services.digest(code), connection__client_id=client.client_id
+            )
+            .values_list("pk", "connection_id")
             .first()
         )
-        if item is None:
+        if found is None:
             return None
-        connection = item.connection
+        # The connection first, then its rows, in the order services.end_connection locks them.
+        connection = services.lock_connection(found[1])
+        self.server.pending = (connection, "token")
+        item = AssistantGrantCode.objects.select_for_update().get(pk=found[0])
+        item.connection = connection
         if item.used_at is not None:
             # RFC 6749 section 4.1.2: a code used twice revokes what it was exchanged for.
             self.server.refuse(connection, "token", "token_reused")
             if connection.ended_at is None:
-                services._end(
-                    connection,
-                    actor=connection.user,
-                    reason="An authorization code was presented a second time.",
-                    now=timezone.now(),
-                )
+                services.revoke(connection, "An authorization code was presented a second time.")
             return None
         if item.expires_at <= timezone.now():
             self.server.refuse(connection, "token", "token_expired")
@@ -178,25 +178,24 @@ class RefreshGrant(grants.RefreshTokenGrant):
         ResourceIndicator(self.server.resource).check(self.request.payload.datalist, required=False)
 
     def authenticate_refresh_token(self, refresh_token):
-        token = (
-            AssistantToken.objects.select_for_update()
-            .select_related("connection", "connection__user")
-            .filter(digest=services.digest(refresh_token), kind=AssistantToken.REFRESH)
+        found = (
+            AssistantToken.objects.filter(
+                digest=services.digest(refresh_token), kind=AssistantToken.REFRESH
+            )
+            .values_list("pk", "connection_id")
             .first()
         )
-        if token is None:
+        if found is None:
             return None
-        connection = token.connection
+        connection = services.lock_connection(found[1])
+        self.server.pending = (connection, "token.refresh")
+        token = AssistantToken.objects.select_for_update().get(pk=found[0])
+        token.connection = connection
         if token.revoked_at is not None:
             if connection.ended_at is None:
                 # A refresh token is used once; a second use means it was copied.
                 self.server.refuse(connection, "token.refresh", "token_reused")
-                services._end(
-                    connection,
-                    actor=connection.user,
-                    reason="A refresh token was presented a second time.",
-                    now=timezone.now(),
-                )
+                services.revoke(connection, "A refresh token was presented a second time.")
             else:
                 self.server.refuse(connection, "token.refresh", "connection_ended")
             return None
@@ -243,6 +242,8 @@ class Server(AuthorizationServer):
         self.issuer = origin(request)
         self.resource = resource_url(request)
         self.access = access or services.current_access()
+        self.pending = None  # (connection, operation) once a token request names a connection
+        self.recorded = False
         self.load_config(
             {
                 "access_token_generator": True,
@@ -277,7 +278,16 @@ class Server(AuthorizationServer):
             operation=operation,
         )
 
+    def handle_error_response(self, request, error):
+        """Record a refused token request that names a connection, once, whatever the error
+        (a wrong verifier, redirect address, resource, client or scope)."""
+        if self.pending is not None and not self.recorded:
+            connection, operation = self.pending
+            self.refuse(connection, operation, "token_refused")
+        return super().handle_error_response(request, error)
+
     def refuse(self, connection, operation, reason):
+        self.recorded = True
         services.record_call(
             user=connection.user,
             client_id=connection.client_id,

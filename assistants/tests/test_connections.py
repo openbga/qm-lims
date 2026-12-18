@@ -22,7 +22,12 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from accounts.services import assign_roles
 from assistants import mcp
-from assistants.models import AssistantAccess, AssistantCall, AssistantConnection, AssistantToken
+from assistants.models import (
+    AssistantCall,
+    AssistantConnection,
+    AssistantGrantCode,
+    AssistantToken,
+)
 from assistants.services import change_access, current_access, end_connection
 from core.models import AuditEvent, ElectronicSignature, PINCredential
 from core.services import set_pin
@@ -152,6 +157,12 @@ def connect(client, user):
     response = exchange(client, query["code"][0], verifier)
     assert response.status_code == 200, response.content
     return response.json()
+
+
+def refresh(client, refresh_token, **changes):
+    data = {"grant_type": "refresh_token", "client_id": CLIENT_ID, "refresh_token": refresh_token}
+    data.update(changes)
+    return client.post(reverse("assistants:token"), data)
 
 
 def call(client, token, method, params=None, *, request_id=1, headers=None, version=None):
@@ -348,7 +359,9 @@ def test_a_quality_person_connects_and_the_answer_names_only_whom_it_acts_for(
     assert json.loads(answer["content"][0]["text"]) == answer["structuredContent"]
 
 
-def test_the_approval_page_redirects_with_the_issuer_and_records_a_decline(client, users, enabled):
+def test_the_approval_page_redirects_with_the_issuer_and_a_decline_opens_nothing(
+    client, users, enabled
+):
     with_second_factor(client, users["quality"])
     verifier = secrets.token_urlsafe(48)
     url = reverse("assistants:authorize")
@@ -449,9 +462,15 @@ def test_the_code_works_once_with_its_verifier_and_resource(client, users, enabl
     second = exchange(client, code, verifier)
     assert second.json()["error"] == "invalid_grant"
     connection = AssistantConnection.objects.get()
-    assert connection.ended_at is not None
+    assert connection.ended_at is not None and connection.ended_by is None
+    assert connection.end_reason.startswith("Ended automatically")
+    revoked = AuditEvent.objects.get(action="assistant.connection_revoked")
+    assert revoked.object_id == str(connection.pk)
+    assert not AuditEvent.objects.filter(action="assistant.connection_ended").exists()
     assert who_am_i(client, first.json()["access_token"]).status_code == 401
     assert AssistantCall.objects.filter(refusal="token_reused").exists()
+    # The wrong verifier, the wrong resource and the missing resource were each recorded.
+    assert AssistantCall.objects.filter(operation="token", refusal="token_refused").count() == 3
 
 
 def test_refresh_tokens_rotate_and_a_reused_one_ends_the_connection(client, users, enabled):
@@ -549,7 +568,12 @@ def test_an_incompatible_client_is_refused_and_recorded(client, users, enabled):
     refusals = set(
         AssistantCall.objects.filter(outcome="refused").values_list("refusal", flat=True)
     )
-    assert refusals == {"unsupported_version", "invalid_request", "unknown_method"}
+    assert refusals == {
+        "unsupported_version",
+        "invalid_request",
+        "unknown_method",
+        "origin_refused",
+    }
 
 
 # Each call is checked as the person stands now
@@ -600,12 +624,18 @@ def stop_by_second_factor(users):
     ],
 )
 def test_a_change_stops_the_next_call(client, users, enabled, stop, refusal):
-    token = connect(client, users["quality"])["access_token"]
+    tokens = connect(client, users["quality"])
+    token = tokens["access_token"]
     assert who_am_i(client, token).status_code == 200
     stop(users)
     response = who_am_i(client, token)
     assert response.status_code == 401
     assert AssistantCall.objects.order_by("-id").first().refusal == refusal
+    # The refresh token, the longer-lived credential, is refused too.
+    renewed = refresh(client, tokens["refresh_token"])
+    assert renewed.status_code == 400 and renewed.json()["error"] == "invalid_grant"
+    last = AssistantCall.objects.order_by("-id").first()
+    assert (last.operation, last.refusal) == ("token.refresh", refusal)
 
 
 def test_switching_access_off_ends_every_connection(client, users, enabled):
@@ -740,4 +770,111 @@ def test_the_connection_lifetimes_are_short(client, users, enabled):
     connect(client, users["quality"])
     access = AssistantToken.objects.get(kind="access")
     assert access.expires_at - access.issued_at == timedelta(minutes=15)
-    assert AssistantAccess.objects.get().revision == 2
+    refresh_token = AssistantToken.objects.get(kind="refresh")
+    assert refresh_token.expires_at - refresh_token.issued_at == timedelta(hours=8)
+    code = AssistantGrantCode.objects.get()
+    assert (
+        timedelta(0)
+        < code.expires_at - AssistantConnection.objects.get().approved_at
+        <= (timedelta(minutes=2, seconds=5))
+    )
+
+
+def test_more_token_refusals_are_recorded_against_the_connection(client, users, enabled):
+    tokens = connect(client, users["quality"])
+    other = refresh(client, tokens["refresh_token"], client_id="other")
+    assert other.status_code in (400, 401)
+    elsewhere = refresh(client, tokens["refresh_token"], resource="https://elsewhere.example/mcp")
+    assert elsewhere.json()["error"] == "invalid_target"
+    assert (
+        AssistantCall.objects.filter(operation="token.refresh", refusal="token_refused").count()
+        == 1
+    )
+    assert refresh(client, tokens["refresh_token"], resource=RESOURCE).status_code == 200
+
+
+def test_an_expired_code_and_an_account_change_before_the_exchange_are_refused(
+    client, users, enabled
+):
+    with_second_factor(client, users["quality"])
+    verifier = secrets.token_urlsafe(48)
+    code = approve(client, verifier)["code"][0]
+    AssistantGrantCode.objects.update(expires_at=timezone.now())
+    assert exchange(client, code, verifier).json()["error"] == "invalid_grant"
+    assert AssistantCall.objects.get().refusal == "token_expired"
+
+    code = approve(client, verifier)["code"][0]
+    get_user_model().objects.filter(pk=users["quality"].pk).update(session_epoch=99)
+    assert exchange(client, code, verifier).json()["error"] == "invalid_grant"
+    assert AssistantCall.objects.order_by("-id").first().refusal == "account_changed"
+
+
+def test_a_new_approval_replaces_the_open_connection_to_the_same_assistant(client, users, enabled):
+    with_second_factor(client, users["quality"])
+    approve(client, secrets.token_urlsafe(48))
+    approve(client, secrets.token_urlsafe(48))
+    first, second = AssistantConnection.objects.order_by("pk")
+    assert first.ended_by == users["quality"] and second.ended_at is None
+    assert first.end_reason == "Replaced by a new approval of the same assistant."
+
+
+def test_a_listed_loopback_address_accepts_any_port(client, users, enabled):
+    with_second_factor(client, users["quality"])
+    url = reverse("assistants:authorize")
+    moved = client.get(
+        url, authorize_params("v" * 50, redirect_uri="http://127.0.0.1:50123/callback")
+    )
+    assert moved.status_code == 200
+    for other in ("http://127.0.0.1:50123/elsewhere", "http://localhost:8765/callback"):
+        assert client.get(url, authorize_params("v" * 50, redirect_uri=other)).status_code == 400
+
+
+def test_refreshing_never_extends_a_connection_beyond_thirty_days(client, users, enabled):
+    tokens = connect(client, users["quality"])
+    AssistantConnection.objects.update(approved_at=timezone.now() - timedelta(days=30, hours=-1))
+    renewed = refresh(client, tokens["refresh_token"]).json()
+    latest = AssistantToken.objects.filter(kind="refresh", revoked_at=None).get()
+    assert latest.expires_at <= AssistantConnection.objects.get().approved_at + timedelta(days=30)
+    assert renewed["refresh_token"]
+
+
+def test_a_foreign_web_origin_is_refused_and_recorded(client, users, enabled):
+    token = connect(client, users["quality"])["access_token"]
+    foreign = {"HTTP_ORIGIN": "https://evil.example"}
+    assert call(client, token, "tools/list", headers=foreign).status_code == 403
+    assert AssistantCall.objects.order_by("-id").first().refusal == "origin_refused"
+    no_token = client.post(MCP, "{}", content_type="application/json", **foreign)
+    assert no_token.status_code == 403
+    own = {"HTTP_ORIGIN": "https://testserver"}
+    assert call(client, token, "tools/list", headers=own).status_code == 200
+
+
+def test_the_protocol_module_reads_and_writes_nothing():
+    """What a tool can reach: mcp.py holds no model, service or database access at all."""
+    import types
+
+    reached = {
+        getattr(value, "__module__", None) or getattr(value, "__name__", "")
+        for value in vars(mcp).values()
+        if isinstance(value, (types.ModuleType, types.FunctionType, type))
+    }
+    reached = {name.split(".")[0] for name in reached if name}
+    assert reached <= {
+        "assistants",
+        "base64",
+        "binascii",
+        "json",
+        "importlib",
+        "django",
+        "builtins",
+    }
+    assert {
+        name
+        for name, value in vars(mcp).items()
+        if getattr(value, "__module__", "").startswith("django")
+    } <= {"HttpResponse", "JsonResponse"}
+    assert all(
+        getattr(value, "__module__", "assistants.mcp") == "assistants.mcp"
+        for name, value in vars(mcp).items()
+        if getattr(value, "__module__", "").startswith("assistants")
+    )

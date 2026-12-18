@@ -21,6 +21,7 @@ summary: Approve or decline an AI assistant that asks to act as you. It reads on
 - The assistant never receives your password or signature PIN, and nothing is signed or changed through it.
 - Each call is checked against your account at that moment; you can end the connection under Account access.
 - When the laboratory requires a second factor, you must have signed in with it, or with a passkey, before approving.
+- A connection lasts at most 30 days; then the assistant asks you to approve it again.
 
 ## Purpose
 
@@ -48,11 +49,11 @@ Any signed-in, active account; a visitor is sent to sign in first and returns he
 |---|---|---|---|---|
 | Assistant | `AssistantAccess.clients` | Text | — | The name the administrator listed. |
 | Client ID | — | Text | — | The assistant's listed identifier. |
-| Returns to | `AssistantGrantCode.redirect_uri` | Address | — | One of the assistant's listed redirect addresses, matched exactly. |
+| Returns to | `AssistantGrantCode.redirect_uri` | Address | — | One of the assistant's listed redirect addresses, matched exactly, except that a listed http address on 127.0.0.1, [::1] or localhost accepts any port. |
 
 ## Rules and hidden logic
 
-While connections are off this address answers 404. The request must be an OAuth authorization code request with a PKCE S256 challenge and this server's MCP address as its resource; otherwise the assistant receives an error. Every refusal of a person is recorded in Assistant calls with its reason. The one-time code expires after 2 minutes and is bound to the assistant, the address, the challenge and the resource. Tokens last 15 minutes; a refresh token lasts 8 hours and is used once. A code or refresh token presented twice ends the connection.
+While connections are off this address answers 404. The request must be an OAuth authorization code request with a PKCE S256 challenge and this server's MCP address as its resource; otherwise the assistant receives an error. Every refusal of a person is recorded in Assistant calls with its reason. The one-time code expires after 2 minutes and is bound to the assistant, the address, the challenge and the resource. Tokens last 15 minutes; a refresh token lasts 8 hours and is used once, and no refresh reaches beyond 30 days after the approval, when the person must approve again. Approving again replaces the person's open connection to the same assistant. A code or refresh token presented twice ends the connection automatically (audit event `assistant.connection_revoked`).
 
 ## Related pages
 

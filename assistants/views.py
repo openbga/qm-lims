@@ -183,22 +183,32 @@ def mcp_endpoint(request):
     """The MCP endpoint (Streamable HTTP, POST only, one JSON-RPC message per request)."""
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    if "Origin" in request.headers and request.headers["Origin"] not in allowed_origins(request):
+    foreign = request.headers.get("Origin", None) not in (None, *allowed_origins(request))
+    scheme, _, value = request.headers.get("Authorization", "").partition(" ")
+    value = value.strip()
+    token = None
+    if scheme.lower() == "bearer" and value:
+        token = (
+            AssistantToken.objects.select_related("connection", "connection__user")
+            .filter(digest=services.digest(value), kind=AssistantToken.ACCESS)
+            .first()
+        )
+    if foreign:
+        # Another web page must not drive the server (DNS rebinding, cross-site requests).
+        if token is not None:
+            services.record_call(
+                user=token.connection.user,
+                client_id=token.connection.client_id,
+                connection=token.connection,
+                operation="mcp",
+                refused="origin_refused",
+            )
         return JsonResponse(
             {"jsonrpc": "2.0", "error": {"code": mcp.INVALID_REQUEST, "message": "Origin refused"}},
             status=403,
         )
-    scheme, _, value = request.headers.get("Authorization", "").partition(" ")
-    value = value.strip()
-    if scheme.lower() != "bearer" or not value:
-        return challenge(request)
-    token = (
-        AssistantToken.objects.select_related("connection", "connection__user")
-        .filter(digest=services.digest(value), kind=AssistantToken.ACCESS)
-        .first()
-    )
     if token is None:
-        return challenge(request, "invalid_token", "Unknown token")
+        return challenge(request, "invalid_token", "Unknown token") if value else challenge(request)
     connection = token.connection
     user = connection.user
     if token.revoked_at is not None or token.is_expired():
@@ -228,7 +238,7 @@ def mcp_endpoint(request):
         if "id" not in message:
             response = mcp.accepted()
         else:
-            response = mcp.answer(message, connection)
+            response = mcp.answer(message, connection, services.roles_of(user))
     except mcp.Refused as refusal:
         services.record_call(
             user=user,

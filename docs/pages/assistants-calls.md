@@ -57,7 +57,7 @@ A toolbar with the person-or-assistant search and the outcome filter, then one t
 
 ## Rules and hidden logic
 
-Rows are written by the assistant server for each call and refusal it can attribute to a person: approval refusals, token issues and refusals, and MCP calls. A database trigger refuses any update or delete. An invalid filter returns 422 and shows no rows. Viewing writes nothing. Assumption: how long the record is kept is a laboratory decision; nothing deletes it.
+Rows are written by the assistant server for each call and refusal it can attribute to a person: approval refusals, token issues and every refused token request that names a connection (Token request refused when the verifier, address, resource, client or scope is wrong), MCP calls, and requests from another web address. A database trigger refuses any update or delete. An invalid filter returns 422 and shows no rows. Viewing writes nothing. Assumption: how long the record is kept is a laboratory decision; nothing deletes it.
 
 ## Related pages
 

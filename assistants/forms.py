@@ -61,7 +61,7 @@ class AssistantAccessForm(SignForm):
         widget=forms.Textarea(attrs={"rows": 4, "spellcheck": "false"}),
         help_text="One assistant per line: client ID | name | redirect addresses separated by "
         "spaces. Addresses use https, or http to 127.0.0.1, [::1] or localhost, and must match "
-        "exactly.",
+        "exactly, except that an http loopback address accepts any port.",
     )
     reason = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
 
