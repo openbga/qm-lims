@@ -1,0 +1,404 @@
+"""Assistant access, second increment: the sample preparation look-up group.
+
+The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
+Preparations group, with synthetic accounts, lots, samples, aliquots and preparations and Django's
+test client in place of an assistant.
+"""
+
+import json
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.db import connection as db
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.services import ROLES, assign_roles
+from assistants import lookups
+from assistants.models import AssistantCall
+from assistants.services import current_access
+from assistants.tests.test_connections import CLIENT, call, connect, sign
+from assistants.tests.test_connections import client as client  # noqa: F401
+from assistants.tests.test_connections import enabled as enabled  # noqa: F401
+from assistants.tests.test_connections import users as users  # noqa: F401
+from core.audit import snapshot
+from core.models import AuditEvent, ElectronicSignature, RuleSet
+from quality.models import Lot, Sample
+from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
+from stability.models import StorageLocation
+
+pytestmark = pytest.mark.django_db(transaction=True)
+SAMPLE_REFERENCE = "SYN-SMP-0088"
+ALIQUOT = f"{SAMPLE_REFERENCE}-A1"
+LOT_NUMBER = "SYN-LOT-0088"
+# Each preparation of the fixture: the status its staff page shows and whether it is on the
+# aliquot rather than the sample itself.
+PREPARATIONS = {
+    "on the sample": ("Current", False),
+    "on the aliquot": ("Current", True),
+    "corrected": ("Superseded", False),
+    "the correction": ("Current", False),
+    "withdrawn": ("Superseded", True),
+    "the withdrawal": ("Withdrawn", True),
+}
+
+
+@pytest.fixture
+def preparations(users):
+    analyst, reviewer = users["analyst"], users["reviewer"]
+    rules = RuleSet.objects.create(
+        code="synthetic-assistant-preparations",
+        segment="chemical",
+        author=users["admin"],
+        status="approved",
+        effective_from=timezone.now() - timedelta(hours=1),
+        policy={"required_tests": ["assay"]},
+    )
+    lot = Lot.objects.create(
+        number=LOT_NUMBER,
+        material="Synthetic material",
+        rules=rules,
+        created_by=users["admin"],
+        state="quarantine",
+    )
+    sample = Sample.objects.create(
+        lot=lot,
+        reference=SAMPLE_REFERENCE,
+        collected_at=timezone.now() - timedelta(hours=3),
+        created_by=analyst,
+    )
+    location = StorageLocation.objects.create(
+        code="SYN-FRIDGE-P",
+        name="Synthetic refrigerator",
+        condition="2–8 °C",
+        created_by=analyst,
+    )
+    SampleReceipt.objects.create(
+        sample=sample,
+        received_at=timezone.now() - timedelta(hours=2),
+        received_by=analyst,
+        quantity=Decimal("100"),
+        quantity_unit="g",
+        identity_ok=True,
+        container_ok=True,
+        quantity_ok=True,
+        condition="kept",
+        location=location,
+        status=ReceiptStatus.ACCEPTED,
+    )
+    aliquot = SampleAliquot.objects.create(
+        sample=sample,
+        number=1,
+        identifier=ALIQUOT,
+        quantity=Decimal("5"),
+        quantity_unit="g",
+        purpose="Synthetic assay portion",
+        location=location,
+        taken_at=timezone.now() - timedelta(hours=1),
+        taken_by=analyst,
+    )
+
+    prepared_at = timezone.now() - timedelta(minutes=30)
+
+    def prepare(on=None, corrects=None, withdrawn=False, by=analyst):
+        # A withdrawal keeps the details of the record it withdraws; a correction changes one.
+        return SamplePreparation.objects.create(
+            sample=sample,
+            aliquot=on,
+            procedure="SYN-PROC-GRIND",
+            procedure_version="2" if withdrawn or not corrects else "3",
+            work="Synthetic grinding of the portion.",
+            prepared_at=prepared_at,
+            prepared_by=corrects.prepared_by if corrects else by,
+            recorded_by=by,
+            reason="Synthetic preparation",
+            corrects=corrects,
+            withdrawn=withdrawn,
+        )
+
+    corrected = prepare()
+    withdrawn = prepare(on=aliquot)
+    # Keyed as PREPARATIONS; a correction and a withdrawal are records of their own, here by
+    # another person than the one who prepared.
+    return {
+        "on the sample": prepare(),
+        "on the aliquot": prepare(on=aliquot),
+        "corrected": corrected,
+        "the correction": prepare(corrects=corrected, by=reviewer),
+        "withdrawn": withdrawn,
+        "the withdrawal": prepare(on=aliquot, corrects=withdrawn, withdrawn=True, by=reviewer),
+    }
+
+
+@pytest.fixture
+def preparation_lookups(users, enabled):
+    return sign(users["admin"], lookups=["preparations"])
+
+
+def find_preparation(client, token, arguments):
+    return call(client, token, "tools/call", {"name": "find_preparation", "arguments": arguments})
+
+
+def tool_names(client, token):
+    return [t["name"] for t in call(client, token, "tools/list").json()["result"]["tools"]]
+
+
+def staff_link(item):
+    return "https://testserver" + reverse("sampling:preparation_detail", args=[item.pk])
+
+
+# Settings
+
+
+def test_an_administrator_signs_the_preparations_group_on_its_own(client, users, enabled):
+    sign(users["admin"], lookups=["preparations"])
+    assert current_access().lookups == ["preparations"]
+    event = AuditEvent.objects.get(
+        action="signed.assistant_access_authorized",
+        electronicsignature__revision=current_access().revision,
+    )
+    assert (event.before["lookups"], event.after["lookups"]) == ([], ["preparations"])
+
+    client.force_login(users["admin"])
+    assert (
+        'name="lookups" value="preparations"'
+        in client.get(reverse("assistants:access_change")).content.decode()
+    )
+    page = client.get(reverse("assistants:access")).content.decode()
+    assert lookups.GROUPS["preparations"] in page
+
+
+def test_each_group_offers_only_its_own_look_up(client, users, enabled):
+    sign(users["admin"], lookups=["preparations"])
+    token = connect(client, users["quality"])["access_token"]
+    assert tool_names(client, token) == ["who_am_i", "find_preparation"]
+    sign(users["admin"], lookups=["sampling_plans"])
+    assert tool_names(client, token) == ["who_am_i", "find_sampling_plan"]
+
+
+def test_the_identifier_length_fits_every_canonical_record_number():
+    longest = lookups.PREPARATION_PREFIX + "9" * 18
+    assert len(longest) == lookups.PREPARATION_IDENTIFIER_LENGTH
+    assert SamplePreparation(pk=int("9" * 18)).identifier == longest
+
+
+# The preparation look-up
+
+
+def test_a_quality_person_finds_a_preparation_by_its_exact_identifier(
+    client, users, preparation_lookups, preparations
+):
+    token = connect(client, users["quality"])["access_token"]
+    listed = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert listed["name"] == "find_preparation"
+    assert listed["annotations"]["readOnlyHint"] is True
+
+    item = preparations["on the sample"]
+    result = find_preparation(client, token, {"identifier": item.identifier}).json()["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"] == {
+        "identifier": item.identifier,
+        "status": "Current",
+        "sample_reference": SAMPLE_REFERENCE,
+        "aliquot_identifier": None,
+        "lot_number": LOT_NUMBER,
+        "url": staff_link(item),
+    }
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    # Record facts only: not the procedure, the work, the reason, the people or the times.
+    text = result["content"][0]["text"]
+    for withheld in ("SYN-PROC", "Synthetic", "synthetic_", "prepared", "recorded"):
+        assert withheld not in text, withheld
+
+    # The link opens the staff page, which asks for the usual sign-in.
+    client.logout()
+    assert client.get(staff_link(item)).status_code == 302
+
+
+def test_an_unknown_or_inexact_identifier_answers_as_not_found(
+    client, users, preparation_lookups, preparations
+):
+    token = connect(client, users["quality"])["access_token"]
+    pk = preparations["on the sample"].pk
+    asked = [
+        f"PREP-{max(p.pk for p in preparations.values()) + 1}",
+        f"prep-{pk}",
+        f"PREP-0{pk}",
+        f"PREP-{pk} ",
+        f" PREP-{pk}",
+        f"PREP- {pk}",
+        f"PREP-+{pk}",
+        f"PREP{pk}",
+        f"PREP-{pk}.0",
+        str(pk),
+        "PREP-",
+        "PREP-0",
+        "PREP-%",
+        "PREP-١",  # a non-ASCII digit
+        "PREP-" + "9" * 18,
+        SAMPLE_REFERENCE,
+    ]
+    for identifier in asked:
+        response = find_preparation(client, token, {"identifier": identifier})
+        assert response.status_code == 200
+        result = response.json()["result"]
+        assert result["isError"] is True, identifier
+        assert result["content"] == [{"type": "text", "text": lookups.PREPARATION_NOT_FOUND}]
+        assert "structuredContent" not in result
+    recorded = AssistantCall.objects.filter(operation="tools/call find_preparation")
+    assert [(c.outcome, c.refusal) for c in recorded] == [(AssistantCall.ANSWERED, "")] * len(asked)
+
+
+def test_a_preparation_the_person_may_not_open_answers_exactly_as_not_found(
+    client, users, preparation_lookups, preparations, monkeypatch
+):
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find_preparation(client, token, {"identifier": "PREP-999999"}).json()["result"]
+
+    def refused(request):
+        raise PermissionDenied
+
+    # The rule the staff preparation page applies (sampling.preparation_views.preparation_detail).
+    # Every laboratory role passes it today, so the refusal is simulated. find_preparation must
+    # call it through the module (catalog.web.read_access) for this replacement to apply.
+    monkeypatch.setattr("catalog.web.read_access", refused)
+    item = preparations["on the sample"]
+    hidden = find_preparation(client, token, {"identifier": item.identifier}).json()["result"]
+    assert hidden == unknown
+    # The record of calls cannot tell them apart either.
+    recorded = AssistantCall.objects.filter(operation="tools/call find_preparation")
+    assert [(c.outcome, c.refusal) for c in recorded] == [(AssistantCall.ANSWERED, "")] * 2
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_allowed_reads_only_what_its_preparation_page_shows(
+    client, users, preparations, role
+):
+    sign(users["admin"], enabled=True, roles=[role], clients=[CLIENT], lookups=["preparations"])
+    person = users[role]
+    token = connect(client, person)["access_token"]
+    client.force_login(person)
+    assert set(preparations) == set(PREPARATIONS)
+    for key, item in preparations.items():
+        status, on_aliquot = PREPARATIONS[key]
+        result = find_preparation(client, token, {"identifier": item.identifier}).json()["result"]
+        facts = result["structuredContent"]
+        assert facts == {
+            "identifier": item.identifier,
+            "status": status,
+            "sample_reference": SAMPLE_REFERENCE,
+            "aliquot_identifier": ALIQUOT if on_aliquot else None,
+            "lot_number": LOT_NUMBER,
+            "url": staff_link(item),
+        }, key
+        page = client.get(facts["url"])
+        assert page.status_code == 200
+        # The status label of the page itself, and the facts it shows.
+        assert page.context["state"]["text"] == status, key
+        content = page.content.decode()
+        assert item.identifier in content and LOT_NUMBER in content
+        assert SAMPLE_REFERENCE in content
+        assert (f">{ALIQUOT}<" in content) is on_aliquot, key
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"identifier": 42},
+        {"identifier": ""},
+        {"identifier": "PREP-" + "1" * 19},
+        {"reference": "PREP-1"},
+        {"identifier": "PREP-1", "sample_reference": SAMPLE_REFERENCE},
+    ],
+)
+def test_arguments_that_do_not_fit_are_a_tool_error_the_model_can_correct(
+    client, users, preparation_lookups, preparations, arguments
+):
+    token = connect(client, users["quality"])["access_token"]
+    body = find_preparation(client, token, arguments).json()
+    assert "error" not in body
+    result = body["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    assert "exact preparation identifier" in result["content"][0]["text"]
+    recorded = AssistantCall.objects.filter(operation="tools/call find_preparation").get()
+    assert (recorded.outcome, recorded.refusal) == (AssistantCall.REFUSED, "invalid_request")
+
+
+@pytest.mark.parametrize("identifier", ["PREP-\u00001", "PREP-\ud800"])
+def test_characters_no_identifier_can_hold_answer_as_not_found(
+    client, users, preparation_lookups, preparations, identifier
+):
+    token = connect(client, users["quality"])["access_token"]
+    body = find_preparation(client, token, {"identifier": identifier})
+    assert body.status_code == 200
+    assert body.json()["result"]["content"][0]["text"] == lookups.PREPARATION_NOT_FOUND
+
+
+def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
+    client, users, preparation_lookups, preparations
+):
+    token = connect(client, users["quality"])["access_token"]
+    identifier = preparations["on the sample"].identifier
+    found = find_preparation(client, token, {"identifier": identifier}).json()
+    assert found["result"]["isError"] is False
+    sign(users["admin"], lookups=["lots", "samples", "aliquots", "sampling_plans"])
+    assert "find_preparation" not in tool_names(client, token)
+    refused = find_preparation(client, token, {"identifier": identifier}).json()
+    assert "result" not in refused
+    sign(users["admin"], lookups=["preparations"])
+    assert find_preparation(client, token, {"identifier": identifier}).status_code == 200
+    assign_roles(actor=users["admin"], user=users["quality"], roles=[], reason="End pilot")
+    response = find_preparation(client, token, {"identifier": identifier})
+    assert response.status_code == 401
+    assert identifier not in response.content.decode()
+
+
+# Nothing the look-up reaches signs or changes a record, and the record of calls holds no content
+
+
+def test_the_preparation_look_up_only_reads(client, users, preparation_lookups, preparations):
+    token = connect(client, users["quality"])["access_token"]
+    before = [snapshot(p) for p in preparations.values()]
+    lot = Lot.objects.get(number=LOT_NUMBER)
+    revision = lot.revision
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        for item in [*preparations.values()]:
+            response = find_preparation(client, token, {"identifier": item.identifier})
+            assert response.status_code == 200
+        assert find_preparation(client, token, {"identifier": "PREP-999999"}).status_code == 200
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    # Only the record of calls and the connection's time of last call are written.
+    assert writes and all(
+        sql.split()[0] in ("INSERT", "UPDATE")
+        and any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    for item in preparations.values():
+        item.refresh_from_db()
+    assert [snapshot(p) for p in preparations.values()] == before
+    lot.refresh_from_db()
+    assert lot.revision == revision
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+
+
+def test_the_record_of_calls_never_holds_the_identifier_asked_for(
+    client, users, preparation_lookups, preparations
+):
+    token = connect(client, users["quality"])["access_token"]
+    find_preparation(client, token, {"identifier": preparations["on the sample"].identifier})
+    find_preparation(client, token, {"identifier": "PREP-999999"})
+    for row in AssistantCall.objects.values():
+        assert not any("PREP-" in str(value) for value in row.values()), row
+    assert AssistantCall.objects.filter(operation="tools/call find_preparation").count() == 2

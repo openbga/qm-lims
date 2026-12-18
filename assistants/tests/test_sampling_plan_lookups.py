@@ -167,6 +167,7 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
         "find_sample",
         "find_aliquot",
         "find_sampling_plan",
+        "find_preparation",
     ]
 
 
