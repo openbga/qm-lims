@@ -359,7 +359,7 @@ def end_connection(*, actor, connection_id, reason=""):
     return connection
 
 
-def approve(*, user, client, scope, account_epoch):
+def approve(*, user, client, scope, account_epoch, lookups):
     """The person approved the assistant on the approval page: open the connection. A new
     approval replaces the person's open connection to the same assistant, so a repeated or
     abandoned approval never leaves a second one open."""
@@ -390,8 +390,8 @@ def approve(*, user, client, scope, account_epoch):
             "client_id": connection.client_id,
             "client_name": connection.client_name,
             "scope": scope,
-            # What the approval page listed; later settings may switch more on.
-            "lookups": current_access().lookups,
+            # The look-ups allowed when the person approved; later settings may change them.
+            "lookups": lookups,
         },
         reason="Approved by the person it acts for.",
     )

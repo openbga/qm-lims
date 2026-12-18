@@ -908,7 +908,9 @@ def test_one_open_connection_per_person_and_assistant(users, enabled):
     from assistants.services import approve as open_connection
 
     with transaction.atomic():
-        open_connection(user=users["quality"], client=CLIENT, scope="read", account_epoch=1)
+        open_connection(
+            user=users["quality"], client=CLIENT, scope="read", account_epoch=1, lookups=[]
+        )
     with pytest.raises(IntegrityError), transaction.atomic():
         AssistantConnection.objects.create(
             user=users["quality"],

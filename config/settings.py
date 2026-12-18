@@ -200,6 +200,8 @@ LOGGING = {
     },
     "loggers": {
         "openbga.signin": {"handlers": ["stdout"], "level": "INFO", "propagate": False},
+        # A failed assistant call (assistants.views), through the masking formatter.
+        "assistants": {"handlers": ["stdout"], "level": "WARNING", "propagate": False},
         # authlib writes issued tokens at DEBUG; never let a debug log level print them.
         "authlib": {"level": "WARNING"},
     },
