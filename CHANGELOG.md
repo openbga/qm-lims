@@ -899,7 +899,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tool `find_certificate` (structured result `number`, `status`, `lot_number`, `url`), taking one argument `number` (1 to 100 characters, matched exactly) and listed by `tools/list` only while the `certificates` group is in `AssistantAccess.lookups`. It applies the rule of the staff certificate pages (`reporting.services.require_reader`) and never reads the issued versions. Not-found answers, schema errors and the record of calls behave as for `find_specification`. No migration: the group is a new allowed value of the existing setting.
 
-- **Added**: A connected AI assistant can look up a stability study by its exact identifier, once an administrator allows it · Account access · 2026-12-19
+- **Added**: A connected AI assistant can look up a stability study by its exact identifier, once an administrator allows it · Account access · 2026-12-19 · [#246](https://github.com/openbga/qm-lims/pull/246)
 
   **Assistant access** has one more look-up, **Stability studies**, off until an administrator signs it on. With it on, a connected assistant gives an exact study identifier and receives the identifier, the state as the study list shows it (**Active**, **Completed** or **Terminated**), the protocol code and version, the number of the lot under study and the link to the study's page. It returns nothing else: no product, container closure, pulls, due dates, results, trends, shelf-life evaluations, reports or closing reason. It reads only what the person's own stability pages show, an unknown identifier and a study the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the identifier asked for.
 

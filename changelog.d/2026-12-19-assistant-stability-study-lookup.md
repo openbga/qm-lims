@@ -5,6 +5,7 @@ impact: medium
 title: A connected AI assistant can look up a stability study by its exact identifier, once an administrator allows it
 area: Account access
 link: assistants:access
+pr: 246
 ---
 **Assistant access** has one more look-up, **Stability studies**, off until an administrator signs it on. With it on, a connected assistant gives an exact study identifier and receives the identifier, the state as the study list shows it (**Active**, **Completed** or **Terminated**), the protocol code and version, the number of the lot under study and the link to the study's page. It returns nothing else: no product, container closure, pulls, due dates, results, trends, shelf-life evaluations, reports or closing reason. It reads only what the person's own stability pages show, an unknown identifier and a study the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the identifier asked for.
 
