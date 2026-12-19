@@ -1,7 +1,7 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
-and looks up a lot, a sample, an aliquot, a sampling plan, a preparation and a test by their
-exact identifiers, and the person ends the connection under Account access
-(website/roadmap.html#assistant-access).
+and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test and an
+out-of-specification investigation by their exact identifiers, and the person ends the connection
+under Account access (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -24,7 +24,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from analytical.contracts import canonical_hash
 from analytical.fixtures import requirement_payload
-from analytical.models import AnalyticalTest
+from analytical.models import AnalyticalTest, Investigation
 from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
 from catalog.services import create_material
@@ -82,7 +82,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             }
         ],
         second_factor_required=False,
-        lookups=["lots", "samples", "aliquots", "sampling_plans", "preparations", "tests"],
+        lookups=[
+            "lots",
+            "samples",
+            "aliquots",
+            "sampling_plans",
+            "preparations",
+            "tests",
+            "investigations",
+        ],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -91,7 +99,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         author=admin,
         status="approved",
         effective_from=timezone.now() - timedelta(hours=1),
-        policy={"required_tests": ["assay"]},
+        policy={"required_tests": ["assay", "identity"]},
     )
     lot = Lot.objects.create(
         number="LOT-TEST-001", material="Synthetic material", rules=rules, created_by=admin
@@ -149,6 +157,34 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         requirement_hash=canonical_hash(payload),
         created_by=admin,
     )
+    # An identity result of 1.50 against limits of 0.90 to 1.10, as submitted by an analyst,
+    # and the investigation its submission opens.
+    analyst = django_user_model.objects.create_user(
+        "analyst.test", password=PASSWORD, first_name="Test", last_name="Analyst"
+    )
+    analyst.groups.add(Group.objects.get_or_create(name="analyst")[0])
+    identity = requirement_payload("identity")
+    failed = AnalyticalTest.objects.create(
+        lot=lot,
+        sample=sample,
+        test_code="identity",
+        requirement=identity,
+        requirement_hash=canonical_hash(identity),
+        state=AnalyticalTest.State.SUBMITTED,
+        mean_value=Decimal("1.50"),
+        reportable_value=Decimal("1.50"),
+        reportable_text="1.50",
+        conforms=False,
+        evaluated_at=timezone.now(),
+        submitted_by=analyst,
+        created_by=analyst,
+    )
+    investigation = Investigation.objects.create(
+        lot=lot,
+        test=failed,
+        trigger="Out-of-specification identity result 1.50",
+        opened_by=analyst,
+    )
     plan, _draft = create_plan(
         actor=person,
         code="plan-test-001",
@@ -202,6 +238,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["sampling_plans"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["preparations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["tests"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["investigations"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -329,6 +366,30 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(header.get_by_text("Open", exact=True)).to_be_visible()
         expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-test-page.png"), full_page=True)
+        investigated = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_investigation", "arguments": {"identifier": investigation.label}},
+        ).json()["result"]["structuredContent"]
+        assert investigated == {
+            "identifier": f"INV-{investigation.pk}",
+            "status": "Phase I open · lot held",
+            "test_identifier": failed.label,
+            "test_code": "identity",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("analytical:investigation_detail", args=[investigation.pk]),
+        }
+        page.goto(investigated["url"])
+        expect(
+            page.get_by_role("heading", name=re.compile(investigated["identifier"]))
+        ).to_be_visible()
+        expect(page.get_by_text(investigated["status"], exact=True).first).to_be_visible()
+        header = page.locator(".vr-page-meta")
+        expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
+        row = page.get_by_role("row", name=re.compile(failed.label))
+        expect(row.get_by_text("Out of specification", exact=False)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-investigation-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
