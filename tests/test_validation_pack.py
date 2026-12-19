@@ -455,6 +455,44 @@ def test_a_skip_needs_a_reason_in_the_map(repo):
     assert "allowed: Needs a &lt;tool&gt;." in (repo.parent / "explained/index.html").read_text()
 
 
+def test_pytest_fixtures_named_like_tests_are_not_missing_evidence(repo):
+    write(
+        repo / "app/tests/test_more.py",
+        """
+        import pytest
+
+
+        @pytest.fixture
+        def tests():
+            return []
+
+
+        @pytest.fixture(scope="module")
+        def test_lookups():
+            return {}
+
+
+        @pytest.mark.parametrize("value", [1, 2])
+        def test_lookup(tests, test_lookups, value):
+            pass
+
+
+        class TestMore:
+            @pytest.fixture()
+            def test_data(self):
+                return []
+
+
+            async def test_async(self, test_data):
+                pass
+        """,
+    )
+    assert pack.check(repo) == [
+        f"app/tests/test_more.py::{name} is not traced to a requirement in docs/traceability.toml."
+        for name in ("test_lookup", "TestMore::test_async")
+    ]
+
+
 def test_nested_and_unittest_classes_must_be_traced(repo):
     write(
         repo / "app/tests/test_more.py",

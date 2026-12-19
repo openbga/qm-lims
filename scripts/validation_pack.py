@@ -134,7 +134,17 @@ def _is_test_case(base):
 
 
 def _is_test(node):
-    return isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test")
+    if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or not node.name.startswith(
+        "test"
+    ):
+        return False
+    # pytest does not collect fixtures, even when their names start with "test".
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        match target:
+            case ast.Attribute(value=ast.Name(id="pytest"), attr="fixture"):
+                return False
+    return True
 
 
 def _summary(node):
