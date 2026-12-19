@@ -23,7 +23,11 @@ of a test method named by its exact code, without limits, tests or procedures. T
 group returns the number, status, lot number and staff link of a certificate of analysis named
 by its exact number, without its recipient, scope or contents. The Stability studies group
 returns the identifier, state, protocol, lot number and staff link of a stability study named by
-its exact identifier, without its pulls or results.
+its exact identifier, without its pulls or results. The Equipment group returns the asset ID,
+fitness for use and staff link of an instrument named by its exact asset ID, and the Reagents and
+standards group the identifier, kind, state and staff link of a reagent, reference standard or
+prepared solution lot named by its exact identifier, without dates, calibrations, suppliers or
+certificates.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

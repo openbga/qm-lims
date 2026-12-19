@@ -174,6 +174,8 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
         "find_method",
         "find_certificate",
         "find_stability_study",
+        "find_equipment",
+        "find_reagent_lot",
     ]
 
 
