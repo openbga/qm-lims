@@ -5,6 +5,7 @@ impact: medium
 title: A connected AI assistant can look up a specification or a test method by its exact code, once an administrator allows it
 area: Account access
 link: assistants:access
+pr: 244
 ---
 **Assistant access** has two more look-ups, **Specifications** and **Methods**, each off until an administrator signs it on. With **Specifications** on, a connected assistant gives an exact specification code and receives the code, the material code, the stage, the status as the specification list shows it (**Has approved version** or **No approved version**), whether a draft version is pending and the link to the specification's page. With **Methods** on, it gives an exact method code and receives the code, the status as the method list shows it, whether a draft version is pending and the link to the method's page. Neither returns anything else: no title, scope, basis, tests, limits, technique, procedure reference, suitability evidence, resources or proficiency testing. Each reads only what the person's own specification and method pages show, an unknown code and a record the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the code asked for.
 
