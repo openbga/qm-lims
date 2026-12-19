@@ -172,6 +172,7 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
         "find_investigation",
         "find_specification",
         "find_method",
+        "find_certificate",
     ]
 
 
