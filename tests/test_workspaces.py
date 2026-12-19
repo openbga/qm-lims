@@ -50,7 +50,6 @@ def assignment(users, lab, roles, **overrides):
 
 def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, settings, additional):
     lab = additional
-    other = Laboratory.objects.create(site=lab.site, code="second", name="Second")
     member = users["member"]
     settings.MFA_REQUIRED_ROLES = {"reviewer"}
     assert not required(member)
@@ -71,7 +70,6 @@ def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, setti
     assert required(member)
     assert stale_session.get("/lots/").url.startswith("/accounts/login/")
     assert member.groups.get().name == "analyst"
-    assert not Assignment.objects.filter(lab=other).exists()
     signed = ElectronicSignature.objects.get()
     assert signed.audit_event.after["lab_roles"] == {lab.code: ["reviewer"]}
     assert signed.content["account"] == signed.audit_event.after
@@ -118,6 +116,50 @@ def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, setti
                     migrate_lab(lab)
         finally:
             cursor.execute(f"ALTER TABLE {lab.schema}.missing_history RENAME TO django_migrations")
+
+
+def test_resume_an_interrupted_lab_does_not_copy_roles_at_the_same_site(
+    users, additional, client, monkeypatch
+):
+    member = users["member"]
+    assignment(users, additional, ["reviewer"])
+
+    def interrupt(lab):
+        raise CommandError("Interrupted after registration")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("workspaces.management.commands.provision_lab.migrate_lab", interrupt)
+        with pytest.raises(CommandError, match="Interrupted after registration"):
+            provision("inspection")
+    other = Laboratory.objects.get(code="inspection")
+    assert other.site == additional.site and not other.ready
+    with pytest.raises(ValidationError, match="ready laboratory"):
+        assignment(users, other, ["auditor"], expected_revision=2)
+
+    call_command("migrate_labs", verbosity=0)
+    other.refresh_from_db()
+    assert other.ready and not Assignment.objects.filter(lab=other).exists()
+    client.force_login(member)
+    assert client.get(additional.url).url.endswith("/dashboard/reviewer/")
+    assert client.get(other.url).status_code == 404
+
+    assignment(users, other, ["auditor"], expected_revision=2)
+    call_command("migrate_labs", verbosity=0)
+    client.force_login(member)
+    assert client.get(other.url).url.endswith("/dashboard/auditor/")
+    assert client.get(additional.url + "audit/").status_code == 403
+    assert client.get(other.url + "audit/").status_code == 200
+    assignment(users, other, [], expected_revision=3)
+    client.force_login(member)
+    assert client.get(other.url).status_code == 404
+    assert client.get(additional.url).url.endswith("/dashboard/reviewer/")
+    assert client.get("/").url == "/dashboard/analyst/"
+
+    monkeypatch.setenv("ALLOW_DEMO_RESET", "true")
+    with pytest.raises(CommandError, match="registered laboratories"):
+        call_command("reset_demo", interactive=False)
+    with pytest.raises(CommandError, match="registered labs"):
+        call_command("seed_demo", actor="manager")
 
 
 def test_shared_client_is_immutable_and_quality_only(users, client):
