@@ -56,6 +56,7 @@ REAGENTS = {
     "RG-SYN-6": ("Reagent", "Used up"),
 }
 RELEASED = "RG-SYN-1"
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2} [A-Z][a-z]{2} \d{4}")
 
 
 @pytest.fixture
@@ -216,8 +217,8 @@ def test_equipment_record_facts_only_no_dates_calibrations_or_text(
     token = connect(client, users["quality"])["access_token"]
     result = find(client, token, "find_equipment", {"asset_id": asset_id}).json()["result"]
     text = result["content"][0]["text"]
-    assert result["structuredContent"]["fitness"] == EQUIPMENT[asset_id]
     item = Equipment.objects.get(asset_id=asset_id)
+    assert result["structuredContent"] == expected_equipment(asset_id, item)
     for withheld in (
         "Synthetic analytical balance",  # the description, written by a person
         "balance",
@@ -227,9 +228,9 @@ def test_equipment_record_facts_only_no_dates_calibrations_or_text(
         "Synthetic reason",
         "Synthetic calibration",
         str(item.created_at.date()),
-        "-20",  # no date at all
     ):
         assert withheld not in text
+    assert not DAY.search(text), "no date at all"
 
 
 @pytest.mark.parametrize("identifier", list(REAGENTS))
@@ -251,10 +252,11 @@ def test_reagent_record_facts_only_no_name_supplier_dates_or_certificates(
         "15–25",
         "Synthetic rejection",
         "Staphylococcus",
+        "Bacillus",  # the failed check of the medium in use
         str(lot.expiry_date),
-        "-20",  # no date at all
     ):
         assert withheld not in text
+    assert not DAY.search(text), "no date at all"
 
 
 NOT_FOUND = {
