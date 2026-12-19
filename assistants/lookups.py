@@ -56,6 +56,10 @@ GROUPS = {
         "Certificates: the number, status, lot number and staff page of a certificate of "
         "analysis named by its exact number, without its recipient, scope or contents"
     ),
+    "stability": (
+        "Stability studies: the identifier, state, protocol, lot number and staff page of a "
+        "stability study named by its exact identifier, without its pulls or results"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -100,6 +104,8 @@ METHOD_CODE_LENGTH = 60  # catalog.Method.code
 METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
 CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
 CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
+STUDY_IDENTIFIER_LENGTH = 60  # stability.Study.identifier
+STUDY_NOT_FOUND = "Not found: no stability study you may open has this exact identifier."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -527,6 +533,48 @@ FIND_CERTIFICATE = {
             "url": {"type": "string"},
         },
         "required": ["number", "status", "lot_number", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_STABILITY_STUDY = {
+    "name": "find_stability_study",
+    "title": "Find a stability study",
+    "description": (
+        "Look up one stability study by its exact identifier and return the identifier, its "
+        "state on the staff study list (Active, or Completed or Terminated once a quality "
+        "person signed its closing; Completed only with every pull accepted or missed), the "
+        "code and version of the protocol it follows (such as STAB-1 v2), the number of the lot "
+        "under study and the address of its staff page, where the person signs in before "
+        "acting to see the pulls and when they are due, the results, their trends and the "
+        "reports. A stability result does not change the lot's QC state. No pull, date, result "
+        "or report is returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": STUDY_IDENTIFIER_LENGTH,
+                "description": "The exact study identifier, as the study list shows it.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "state": {"type": "string"},
+            "protocol": {"type": "string"},
+            "lot_number": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "state", "protocol", "lot_number", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -999,6 +1047,41 @@ def find_certificate(call, arguments):
     }
 
 
+def find_stability_study(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_stability_study",
+        "identifier",
+        STUDY_IDENTIFIER_LENGTH,
+        "study identifier",
+        STUDY_NOT_FOUND,
+    )
+    from stability import views as staff_pages
+    from stability.models import Study
+
+    try:
+        # The rule of the staff study list and page (stability.views.study_list and
+        # study_detail): laboratory.ui.access as stability.views imports it.
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(STUDY_NOT_FOUND) from None
+    study = (
+        Study.objects.filter(identifier=identifier)
+        .select_related("protocol", "lot")
+        .only("pk", "identifier", "state", "protocol__code", "protocol__version", "lot__number")
+        .first()
+    )
+    if study is None:
+        raise mcp.NotFound(STUDY_NOT_FOUND)
+    return {
+        "identifier": study.identifier,
+        "state": study.get_state_display(),  # as the State column of the staff list shows it
+        "protocol": study.protocol.identifier,
+        "lot_number": study.lot.number,
+        "url": call.site + reverse("stability:study_detail", args=[study.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1013,6 +1096,7 @@ TOOLS = {
         Tool(FIND_SPECIFICATION, "specifications", find_specification),
         Tool(FIND_METHOD, "methods", find_method),
         Tool(FIND_CERTIFICATE, "certificates", find_certificate),
+        Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
     )
 }
 

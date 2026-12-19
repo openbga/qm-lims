@@ -748,8 +748,8 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
     """Every tool, with every look-up group on; each look-up is checked further in
     test_lookups.py, test_sample_lookups.py, test_aliquot_lookups.py,
     test_sampling_plan_lookups.py, test_preparation_lookups.py, test_test_lookups.py,
-    test_investigation_lookups.py, test_specification_method_lookups.py and
-    test_certificate_lookups.py."""
+    test_investigation_lookups.py, test_specification_method_lookups.py,
+    test_certificate_lookups.py and test_stability_lookups.py."""
     sign(users["admin"], lookups=list(lookups.GROUPS))
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
@@ -766,6 +766,7 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "find_specification": {"code": "syn-spec-none"},
         "find_method": {"code": "syn-method-none"},
         "find_certificate": {"number": "CoA-SYN-NONE-1"},
+        "find_stability_study": {"identifier": "STB-SYN-NONE"},
     }
     assert set(arguments) == set(lookups.TOOLS), "give each new tool valid arguments here"
     for name, tool in lookups.TOOLS.items():

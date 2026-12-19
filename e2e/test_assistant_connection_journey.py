@@ -1,8 +1,8 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
-out-of-specification investigation, a specification, a test method and a certificate of analysis
-by their exact identifiers, and the person ends the connection under Account access
-(website/roadmap.html#assistant-access).
+out-of-specification investigation, a specification, a test method, a certificate of analysis
+and a stability study by their exact identifiers, and the person ends the connection under Account
+access (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -35,7 +35,7 @@ from quality.models import Lot, Sample
 from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
-from stability.models import StorageLocation
+from stability.models import Protocol, StorageLocation, Study
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
 PIN = "48261937"
@@ -95,6 +95,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "specifications",
             "methods",
             "certificates",
+            "stability",
         ],
         reason="Synthetic browser journey",
     )
@@ -248,6 +249,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         ),
         recipient="Synthetic Customer A",
     )
+    # An active stability study of the first lot on an approved protocol.
+    study = Study.objects.create(
+        identifier="STB-TEST-001",
+        protocol=Protocol.objects.create(
+            code="STAB-TEST",
+            title="Synthetic stability protocol",
+            product="Synthetic material",
+            document_ref="DOC-SYN-STAB r1",
+            basis="Synthetic basis",
+            author=admin,
+            state="approved",
+        ),
+        lot=lot,
+        container_closure="Synthetic container",
+        start_date=timezone.localdate(),
+        rule_basis="synthetic-assistant-journey v1 r1",
+        created_by=admin,
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -284,6 +303,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["specifications"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["methods"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["certificates"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["stability"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -495,6 +515,30 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(base + reverse("reporting:list") + "?q=CoA-LOT-TEST-002-1")
         row = page.get_by_role("row").filter(has_text="CoA-LOT-TEST-002-1")
         expect(row.get_by_text("Not issued").first).to_be_visible()
+        studied = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_stability_study", "arguments": {"identifier": "STB-TEST-001"}},
+        ).json()["result"]["structuredContent"]
+        assert studied == {
+            "identifier": "STB-TEST-001",
+            "state": "Active",
+            "protocol": "STAB-TEST v1",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("stability:study_detail", args=[study.pk]),
+        }
+        page.goto(studied["url"])
+        expect(
+            page.get_by_role("heading", name="Synthetic material · LOT-TEST-001")
+        ).to_be_visible()
+        expect(page.get_by_text("STB-TEST-001").first).to_be_visible()
+        expect(page.get_by_text("Active").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-study-page.png"), full_page=True)
+        page.goto(base + reverse("stability:study_list") + "?q=STB-TEST-001")
+        row = page.get_by_role("row").filter(has_text="STB-TEST-001")
+        expect(row.get_by_text("Active")).to_be_visible()
+        expect(row.get_by_text("STAB-TEST v1")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
