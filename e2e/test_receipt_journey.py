@@ -58,6 +58,14 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
         expect(page.get_by_text("Supplier sup-syn-001 created.")).to_be_visible()
         expect(page.get_by_text("No lots received from this supplier")).to_be_visible()
         expect(page.get_by_text("No qualification is recorded.")).to_be_visible()
+        page.goto(live_server.url + "/lots/")
+        page.get_by_role("link", name="Clients", exact=True).click()
+        page.locator(".vr-page-actions").get_by_role("link", name="New client").click()
+        field("Code").fill("SYN-CLIENT")
+        field("Name").fill("Example Packaging")
+        field("Reason").fill("Synthetic client order")
+        page.get_by_role("button", name="Add client", exact=True).click()
+        expect(page.get_by_role("link", name="SYN-CLIENT", exact=True)).to_be_visible()
         sign_out()
 
         # The analyst receives a lot; incomplete receipt details are refused and kept on screen.
@@ -67,6 +75,10 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
         expect(page.locator('#vr-nav [aria-current="page"]')).to_have_text("Lots")
         field("Lot number").fill("SYN-BROWSER-R-001")
         field("Material").fill("Synthetic botanical extract")
+        pick(
+            page.get_by_role("combobox", name="Client", exact=True),
+            label="SYN-CLIENT · Example Packaging",
+        )
         pick(field("Rule set"), label="synthetic v1")
         pick(field("Source"), label="Received from a supplier")
         field("Supplier lot number").fill("SUP-LOT-SYN-001")
@@ -94,6 +106,7 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
         page.get_by_role("button", name="Receive lot", exact=True).click()
 
         expect(page.get_by_text("Lot received in quarantine.")).to_be_visible()
+        expect(page.get_by_text("SYN-CLIENT · Example Packaging", exact=True)).to_be_visible()
         lot_url = page.url
         receipt = page.get_by_role("region", name="Receipt", exact=True)
         expect(receipt).to_contain_text("Received from a supplier")
@@ -181,6 +194,7 @@ def test_supplier_then_receipt_then_correction(live_server, django_user_model, a
     lot = Lot.objects.get(number="SYN-BROWSER-R-001")
     receipt = current_receipt(lot)
     assert (lot.revision, lot.receipts.count()) == (2, 2)
+    assert lot.client.code == "SYN-CLIENT"
     assert (receipt.supplier, receipt.supplier_lot) == (Supplier.objects.get(), "SUP-LOT-SYN-002")
     assert receipt.corrects.supplier_lot == "SUP-LOT-SYN-001"
     assert list(

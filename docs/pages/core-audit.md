@@ -4,7 +4,7 @@ urls: core:audit
 views: core.views.audit
 templates: core/audit.html
 models: core.AuditEvent, core.AuditReview
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Inspect, filter and export recorded changes, and record an independent review of selected events. Admin, quality and auditor can view; quality and auditor can review.
 ---
 
@@ -75,6 +75,8 @@ Inspect recorded changes, export them, and record an independent review of selec
 | Page (`page`) | — | Integer | No | Which page of 50 events is shown and can be selected |
 
 ## Rules and hidden logic
+
+The audit trail covers the current laboratory. A change to an additional lab’s roles appears there with its own before and after roles and a reference to the signed change in the original lab.
 
 - For a laboratory archive, filter **Action** by `laboratory.records_archived`. Open **Inspect values** and match the archive ID and index SHA-256 to the operator's report. The **Laboratory.resourceuse** count identifies a selection that includes equipment uses, even when the count is zero. In the CSV the key is `laboratory.resourceuse`.
 - **Order and paging**: newest first (ties by newest ID), 50 per page.

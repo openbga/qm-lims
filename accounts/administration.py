@@ -166,6 +166,24 @@ def _record(actor, user, action, before, reason, signer_state, lab=None):
         ).hexdigest(),
         audit_event=event,
     )
+    if lab is not None:
+        from workspaces.schemas import workspace
+
+        # Keep a lab's access reviews independent of whoever changed its grants.
+        # Only this lab's changes are visible here. The signed event remains central.
+        with workspace(lab), transaction.atomic():
+            record_event(
+                actor=actor,
+                obj=user,
+                action=action,
+                before={"roles": before.get("lab_roles", {}).get(lab.code, [])},
+                after={
+                    "roles": after.get("lab_roles", {}).get(lab.code, []),
+                    "account_event": str(event.pk),
+                    "revision": user.management_revision,
+                },
+                reason=reason,
+            )
     return user
 
 

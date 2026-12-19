@@ -61,7 +61,7 @@ Records the access review's decision on one account: its access is confirmed, or
 
 ## Rules and hidden logic
 
-In an additional laboratory, the account must be assigned there. The server checks again when you record the decision.
+In an additional laboratory, the account must be assigned there. The server checks again when you record the decision. Changing another person’s roles in this lab counts toward your involvement, even when you did it from the original lab.
 
 - **Validations**: "Say what needs to change." (note) and "Say what is to be done about it." (action) for Change needed; "The action falls due today or later."; stale: "The review changed. Reload it before recording the decision."
 - **Effect**: one transaction adds the decision with the account's roles and active state, creates a finding for Change needed (described as "<username>: <note>", numbered in the review), raises the review revision, and writes audit event `periodic_review.decision_recorded`.

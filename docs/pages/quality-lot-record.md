@@ -59,7 +59,7 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 
 ## Rules and hidden logic
 
-When laboratories are registered, the PDF and electronic copy identify the site and lab. The exported lot identity includes the client code and name when one was recorded. Export covers this laboratory only.
+When laboratories are registered, the PDF and electronic copy identify the site and lab. When the lot names a client, the export includes the client code and name and the linked directory entry. Other clients stay outside the package. Export covers this laboratory only.
 
 The printed record uses the issuing laboratory in force at export, when available. The manufacturer, batch number, distinct supplier and date of manufacture appear where recorded. Each certificate in the package keeps its own issued details.
 

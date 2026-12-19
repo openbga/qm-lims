@@ -87,7 +87,7 @@ Shows one periodic review: facts, findings and the evidence for its kind (accoun
 
 ## Rules and hidden logic
 
-In additional laboratories an access review covers only the accounts assigned here and the roles each holds here. The original lab reviews the entire account directory and the central record of assignment changes.
+In additional laboratories an access review covers only the accounts assigned here and the roles each holds here. Each additional lab records changes to its own assignments for the review and its independence check. The original lab reviews the entire account directory and the central record of assignment changes.
 
 - The number of actions still open in the status uses the laboratory’s number format. Counts inside the evidence frozen at conclusion keep their original form.
 - The period, next review date and due dates in Findings use the laboratory’s date format. Dates within the evidence frozen at conclusion stay as recorded.

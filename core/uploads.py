@@ -45,17 +45,33 @@ def stored_bytes():
     certificate files of reagent lots, and equipment service reports.
     ``RAW_DATA_TOTAL_MAX_BYTES`` is one ceiling for all of them."""
     from django.apps import apps
-    from django.db.models import Sum
+    from django.db import connection
 
-    return sum(
-        apps.get_model(label).objects.aggregate(total=Sum("size"))["total"] or 0
-        for label in (
-            "analytical.RawDataFile",
-            "validation.RehearsalFile",
-            "laboratory.ReagentCertificate",
-            "laboratory.ServiceReport",
-        )
+    from workspaces.models import Laboratory
+
+    labels = (
+        "analytical.RawDataFile",
+        "validation.RehearsalFile",
+        "laboratory.ReagentCertificate",
+        "laboratory.ServiceReport",
     )
+    schemas = ["public"]
+    for lab in Laboratory.objects.filter(primary=False).only("id", "primary", "ready"):
+        if not lab.ready:
+            raise ValidationError("The storage limit cannot be checked during laboratory setup.")
+        schemas.append(lab.schema)
+    # Read only the totals, without switching the active laboratory. The caller
+    # holds the installation's single upload lock until the file is committed.
+    quote = connection.ops.quote_name
+    tables = [quote(apps.get_model(label)._meta.db_table) for label in labels]
+    totals = " UNION ALL ".join(
+        f"SELECT sum(size) AS bytes FROM {quote(schema)}.{table}"
+        for schema in schemas
+        for table in tables
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT coalesce(sum(bytes), 0) FROM ({totals}) AS files")
+        return int(cursor.fetchone()[0])
 
 
 # Advisory lock that serializes the ceiling check of every upload (any constant unique to it).

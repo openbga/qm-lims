@@ -2,11 +2,12 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.db.migrations.recorder import MigrationRecorder
 
 from accounts.administration import account_lock, reason_required
 from core.audit import record_event
 from workspaces.models import Laboratory, Site
-from workspaces.schemas import migrate_lab, schema_changes
+from workspaces.schemas import migrate_lab, schema_changes, search_path
 
 
 class Command(BaseCommand):
@@ -70,6 +71,8 @@ class Command(BaseCommand):
                 if cursor.fetchone()[0]:
                     raise CommandError("Unexpected existing laboratory schema. Check the restore.")
                 cursor.execute(f"CREATE SCHEMA {lab.schema}")
+            with search_path(lab.schema):
+                MigrationRecorder(connection).ensure_schema()
         record_event(
             actor=actor,
             obj=lab,

@@ -27,9 +27,9 @@ from quality.services import receive_lot
 from reporting.lot_record import export_lot_record
 from tests.receipts import on_site_receipt
 from workspaces.middleware import lab_urls, stream_in_lab
-from workspaces.models import Assignment, Laboratory, Site
+from workspaces.models import Assignment, Laboratory
 from workspaces.models import Client as Customer
-from workspaces.schemas import active_lab, workspace
+from workspaces.schemas import active_lab, migrate_lab, workspace
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -48,10 +48,9 @@ def assignment(users, lab, roles, **overrides):
     return change_account(**(arguments | overrides))
 
 
-def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, settings):
-    site = Site.objects.create(code="north", name="North")
-    lab = Laboratory.objects.create(site=site, code="first", name="First", ready=True)
-    other = Laboratory.objects.create(site=site, code="second", name="Second", ready=True)
+def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, settings, additional):
+    lab = additional
+    other = Laboratory.objects.create(site=lab.site, code="second", name="Second")
     member = users["member"]
     settings.MFA_REQUIRED_ROLES = {"reviewer"}
     assert not required(member)
@@ -74,15 +73,51 @@ def test_assignments_are_signed_scoped_revocable_and_subject_to_mfa(users, setti
     assert member.groups.get().name == "analyst"
     assert not Assignment.objects.filter(lab=other).exists()
     signed = ElectronicSignature.objects.get()
-    assert signed.audit_event.after["lab_roles"] == {"first": ["reviewer"]}
+    assert signed.audit_event.after["lab_roles"] == {lab.code: ["reviewer"]}
     assert signed.content["account"] == signed.audit_event.after
     assert signed.content["account"]["laboratory"] == lab.identity()
+    with workspace(lab):
+        scoped = AuditEvent.objects.get(action="account.lab_roles")
+        assert scoped.actor == users["manager"]
+        assert scoped.before == {"roles": []}
+        assert scoped.after == {
+            "roles": ["reviewer"],
+            "revision": 2,
+            "account_event": str(signed.audit_event_id),
+        }
     with pytest.raises(ValidationError, match="Account changed"):
         assignment(users, lab, [])
     assignment(users, lab, [], expected_revision=2)
     assert not required(member)
     assert not Assignment.objects.exists()
     assert ElectronicSignature.objects.count() == 2
+
+    # The person granting access may also hold Auditor here. Their central
+    # account action still counts when checking independence in this lab.
+    from validation.tests.test_periodic_reviews import decide, open_review
+
+    manager, second_admin = users["manager"], users["root"]
+    second_admin.groups.add(Group.objects.get(name="admin"))
+    assignment(users, lab, ["auditor"], actor=second_admin, user=manager)
+    assignment(users, lab, ["quality"], expected_revision=3)
+    yesterday = timezone.localdate() - timedelta(days=1)
+    with workspace(lab):
+        with pytest.raises(PermissionDenied, match="You acted in"):
+            open_review(manager, kind="access", period_end=yesterday)
+        review = open_review(member, kind="access", period_end=yesterday)
+        with pytest.raises(PermissionDenied, match="You acted in"):
+            decide(review, manager, member)
+
+    # A partially restored schema cannot be mistaken for a lab in setup,
+    # even when an operator retries the failed migration.
+    with connection.cursor() as cursor:
+        cursor.execute(f"ALTER TABLE {lab.schema}.django_migrations RENAME TO missing_history")
+        try:
+            for _ in range(2):
+                with pytest.raises(CommandError, match="Missing migration history"):
+                    migrate_lab(lab)
+        finally:
+            cursor.execute(f"ALTER TABLE {lab.schema}.missing_history RENAME TO django_migrations")
 
 
 def test_shared_client_is_immutable_and_quality_only(users, client):
@@ -169,6 +204,9 @@ def check_export(actor, lot, company, laboratory):
         assert record["export"]["workspace"] == laboratory.identity()
         assert record["export"]["lot"]["material"] == lot.material
         assert record["export"]["lot"]["client"] == company.identity()
+        directory = next(item for item in record["sections"] if item["type"] == "workspaces.client")
+        assert directory["part"] == "referenced"
+        assert [r["id"] for r in directory["records"]] == [company.pk]
 
 
 def test_two_real_schemas_share_identity_and_clients_but_no_work(
@@ -232,7 +270,8 @@ def test_two_real_schemas_share_identity_and_clients_but_no_work(
         require_role(member, "reviewer")
         with pytest.raises(PermissionDenied):
             require_role(member, "analyst")
-        assert not AuditEvent.objects.exists()
+        assert AuditEvent.objects.filter(action="account.lab_roles").count() == 3
+        assert not AuditEvent.objects.exclude(action="account.lab_roles").exists()
         company = register_client(
             actor=colleague, code="syn-client", name="Example", reason="Order"
         )
@@ -302,6 +341,18 @@ def test_two_real_schemas_share_identity_and_clients_but_no_work(
     assert RuleSet.objects.count() == 1
     with workspace(lab):
         assert RuleSet.objects.filter(status="draft").count() == 5
+    from core.uploads import stored_bytes
+    from validation.tests.test_rehearsals import attach, rehearse
+
+    settings.RAW_DATA_TOTAL_MAX_BYTES = 100
+    attach(manager, rehearse(manager), b"x" * 80)
+    with workspace(lab):
+        assert stored_bytes() == 80
+        report = rehearse(colleague)
+        with pytest.raises(ValidationError, match="storage limit"):
+            attach(colleague, report, b"y" * 21)
+        attach(colleague, report, b"z" * 20)
+    assert stored_bytes() == 100
     manifest = build_manifest()
     assert manifest["laboratories"][lab.schema]["tables"]["quality_lot"]["rows"] == 1
     assert manifest["result"] == "passed"

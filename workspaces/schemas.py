@@ -113,13 +113,15 @@ def migrate_lab(lab):
     """Operator-only. Run the release's real migrations with independent migration history."""
     if lab.primary or connection.in_atomic_block:
         raise CommandError("Migrate an additional lab outside a transaction.")
-    Laboratory.objects.filter(pk=lab.pk).update(ready=False)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT to_regnamespace(%s)", [lab.schema])
-        if not cursor.fetchone()[0]:
-            raise CommandError(f"Missing schema for {lab.code}. Check the database restore.")
+    # The migration recorder is created atomically with the registration. Never
+    # synthesize a fresh history for a lab missing from a partial database restore.
     with search_path(lab.schema):
-        MigrationRecorder(connection).ensure_schema()
+        recorder = MigrationRecorder(connection)
+        if not recorder.has_table() or (lab.ready and not recorder.applied_migrations()):
+            raise CommandError(
+                f"Missing migration history for {lab.code}. Check the database restore."
+            )
+    Laboratory.objects.filter(pk=lab.pk).update(ready=False)
     # Only DDL runs with public on the path, to target shared FK constraints at real
     # tables. The migration router leaves their ownership with the primary migration.
     with search_path(f"{lab.schema}, public"):

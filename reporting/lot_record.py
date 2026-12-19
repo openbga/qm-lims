@@ -449,6 +449,7 @@ REFERENCED = {
     "worksheets.checklist": "Worksheet checklists",
     "sampling.samplingplan": "Sampling plans",
     "sampling.samplingplanrevision": "Sampling plan versions",
+    "workspaces.client": "Clients",
     "suppliers.supplier": "Suppliers",
     "suppliers.supplierqualification": "Supplier qualifications",
     "laboratory.equipment": "Equipment",
@@ -1174,6 +1175,7 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": list(c.referenced.get(label, {}).values()),
         }
         for label, title in REFERENCED.items()
+        if label != "workspaces.client" or lot.client_id
     ]
     from workspaces.schemas import current_laboratory
 
