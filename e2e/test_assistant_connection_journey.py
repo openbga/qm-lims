@@ -1,8 +1,9 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
 out-of-specification investigation, a specification, a test method, a certificate of analysis,
-a stability study, a piece of equipment and a reagent lot by their exact identifiers, and the
-person ends the connection under Account access (website/roadmap.html#assistant-access).
+a stability study, a piece of equipment, a reagent lot and a supplier by their exact
+identifiers, and the person ends the connection under Account access
+(website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -37,6 +38,7 @@ from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability.models import Protocol, StorageLocation, Study
+from suppliers.models import Supplier, SupplierQualification
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
 PIN = "48261937"
@@ -99,6 +101,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "stability",
             "equipment",
             "reagents",
+            "suppliers",
         ],
         reason="Synthetic browser journey",
     )
@@ -286,6 +289,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expiry_date=timezone.localdate() + timedelta(days=90),
         recorded_by=admin,
     )
+    # A supplier whose qualification evidence awaits its approval signature.
+    supplier = Supplier.objects.create(
+        code="sup-test-001",
+        name="Synthetic Supply Company",
+        location="Synthetic Town",
+        created_by=admin,
+    )
+    SupplierQualification.objects.create(
+        supplier=supplier,
+        material=material,
+        test_codes=["assay"],
+        basis="Synthetic comparison of three lots",
+        evidence_ref="SQR-TEST-1",
+        valid_from=timezone.localdate(),
+        valid_until=timezone.localdate() + timedelta(days=365),
+        recorded_by=admin,
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -325,6 +345,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["stability"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["equipment"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["reagents"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["suppliers"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -598,6 +619,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="RG-TEST-001")
         expect(row.get_by_text("Reagent", exact=True)).to_be_visible()
         expect(row.get_by_text("Awaiting release")).to_be_visible()
+        supplier_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_supplier", "arguments": {"code": "sup-test-001"}},
+        ).json()["result"]["structuredContent"]
+        assert supplier_facts == {
+            "code": "sup-test-001",
+            "qualification": "Awaiting approval",
+            "url": base + reverse("suppliers:detail", args=[supplier.pk]),
+        }
+        page.goto(supplier_facts["url"])
+        expect(page.get_by_role("heading", name="sup-test-001")).to_be_visible()
+        expect(page.get_by_text("Awaiting approval").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-supplier-page.png"), full_page=True)
+        page.goto(base + reverse("suppliers:list") + "?q=sup-test-001")
+        row = page.get_by_role("row").filter(has_text="sup-test-001")
+        expect(row.get_by_text("Awaiting approval")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
