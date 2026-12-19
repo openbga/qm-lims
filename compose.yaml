@@ -43,7 +43,7 @@ services:
       - sh
       - -c
       - >-
-        python manage.py migrate --noinput
+        python manage.py migrate_labs
         && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000
         --workers "$${WEB_CONCURRENCY}" --timeout 60 --access-logfile - --error-logfile -
     ports:

@@ -55,7 +55,7 @@ Sign in at <http://127.0.0.1:8000/accounts/login/>. Nothing is seeded automatica
 
 ## Multiple sites and laboratories
 
-One account can have separate roles at each assigned laboratory. Labs share client codes and names. Each keeps its own lots, scientific configuration, results, signatures and certificates. Existing installations keep their original roles and URLs. See [set up multiple laboratories](docs/operations.md#multiple-sites-and-laboratories).
+One account can have separate roles at each assigned laboratory. Labs share client codes and names. Each keeps its own lots, scientific configuration, results, signatures and certificates. Existing installations keep their original roles and URLs. The evaluation profile runs `migrate_labs` at startup to update every registered lab. See [set up multiple laboratories](docs/operations.md#multiple-sites-and-laboratories).
 
 ## Local development
 
@@ -68,7 +68,7 @@ uv sync --locked
 cp .env.example .env
 export UV_ENV_FILE=.env
 docker compose up -d db
-uv run python manage.py migrate
+uv run python manage.py migrate_labs
 uv run python manage.py collectstatic --noinput
 uv run python manage.py createsuperuser --username admin
 uv run python manage.py assign_roles admin admin --actor admin --reason 'Initial synthetic instance setup'
