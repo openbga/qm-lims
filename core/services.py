@@ -19,10 +19,14 @@ AUDIT_READ_ROLES = frozenset({"admin", "quality", "auditor"})
 
 
 def require_role(actor, *roles):
-    if not actor.pk or not get_user_model().objects.filter(pk=actor.pk, is_active=True).exists():
+    # Read the active account and its roles in this laboratory in one statement.
+    # Only a refusal needs another query to explain why access was denied.
+    active = get_user_model().objects.filter(pk=actor.pk, is_active=True)
+    if actor.pk and active.filter(groups__name__in=roles).exists():
+        return
+    if not actor.pk or not active.exists():
         raise PermissionDenied("Active account required.")
-    if not actor.groups.filter(name__in=roles).exists():
-        raise PermissionDenied("Your role does not permit this action.")
+    raise PermissionDenied("Your role does not permit this action.")
 
 
 @sensitive_variables()

@@ -14,9 +14,12 @@ register.filter("label_text", label_text, is_safe=True)
 
 
 @register.filter(is_safe=True)
-def laboratory_links(html, lab):
+def laboratory_links(html):
     """Adjust links after rendering so cached help remains independent of the reader's lab."""
-    if not lab or lab.primary:
+    from workspaces.schemas import active_lab
+
+    lab = active_lab.get()
+    if lab is None:
         return html
 
     def local(match):

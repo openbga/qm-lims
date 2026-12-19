@@ -210,7 +210,7 @@ def check_export(actor, lot, company, laboratory):
 
 
 def test_two_real_schemas_share_identity_and_clients_but_no_work(
-    users, additional, client, settings
+    users, additional, client, settings, django_assert_num_queries
 ):
     lab = additional
     member, manager, colleague = users["member"], users["manager"], users["root"]
@@ -267,7 +267,8 @@ def test_two_real_schemas_share_identity_and_clients_but_no_work(
         assert review_users().filter(pk=member.pk).exists()
         with pytest.raises(ValidationError, match="assigned to this laboratory"):
             record_qualification(actor=colleague, user=manager, reason="Wrong laboratory")
-        require_role(member, "reviewer")
+        with django_assert_num_queries(1):
+            require_role(member, "reviewer")
         with pytest.raises(PermissionDenied):
             require_role(member, "analyst")
         assert AuditEvent.objects.filter(action="account.lab_roles").count() == 3
