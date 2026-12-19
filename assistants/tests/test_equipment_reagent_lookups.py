@@ -166,7 +166,7 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
     assert tool_names(client, token) == ["who_am_i", "find_reagent_lot"]
     sign(users["admin"], lookups=list(lookups.GROUPS))
     assert tool_names(client, token) == list(lookups.TOOLS)
-    assert tool_names(client, token)[-2:] == ["find_equipment", "find_reagent_lot"]
+    assert {"find_equipment", "find_reagent_lot"} <= set(tool_names(client, token))
 
 
 def test_the_lengths_are_the_ones_the_records_can_hold():

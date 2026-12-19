@@ -69,6 +69,10 @@ GROUPS = {
         "reference standard or prepared solution lot named by its exact identifier, without its "
         "supplier, dates or certificates"
     ),
+    "suppliers": (
+        "Suppliers: the code, qualification state and staff page of a supplier named by its "
+        "exact code, without its name, location, materials or lots"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -121,6 +125,8 @@ REAGENT_IDENTIFIER_LENGTH = 60  # laboratory.ReagentLot.identifier
 REAGENT_NOT_FOUND = (
     "Not found: no reagent, standard or solution lot you may open has this exact identifier."
 )
+SUPPLIER_CODE_LENGTH = 60  # suppliers.Supplier.code
+SUPPLIER_NOT_FOUND = "Not found: no supplier you may open has this exact code."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -670,6 +676,48 @@ FIND_REAGENT_LOT = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "kind", "state", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_SUPPLIER = {
+    "name": "find_supplier",
+    "title": "Find a supplier",
+    "description": (
+        "Look up one supplier in the supplier register by its exact code and return the code, "
+        "the best state of its qualifications as the Qualification column of the staff "
+        'supplier list shows it today (one of "Approved", "Expiring soon", "Approved, '
+        'starts later", "Awaiting approval", "Expired" or "Revoked"; null when no '
+        "qualification is recorded) and "
+        "the address of its staff page, where the person signs in before acting to see the "
+        "materials and tests each qualification covers, its dates and the lots received. No "
+        "name, location, material, test, date, evidence or lot is returned. Being in the "
+        "register does not qualify a supplier, and a qualification lets a result be relied on "
+        "only for its own material and tests. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": SUPPLIER_CODE_LENGTH,
+                "description": "The exact supplier code, as the supplier list shows it.",
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string"},
+            "qualification": {"type": ["string", "null"]},
+            "url": {"type": "string"},
+        },
+        "required": ["code", "qualification", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1246,6 +1294,41 @@ def find_reagent_lot(call, arguments):
     }
 
 
+def find_supplier(call, arguments):
+    code = exact(
+        arguments,
+        "find_supplier",
+        "code",
+        SUPPLIER_CODE_LENGTH,
+        "supplier code",
+        SUPPLIER_NOT_FOUND,
+    )
+    from django.utils import timezone
+
+    from suppliers import views as staff_pages
+    from suppliers.models import Supplier, SupplierQualification
+
+    try:
+        # The rule of the staff supplier list and page (suppliers.views.supplier_list and
+        # supplier_detail), given the call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(SUPPLIER_NOT_FOUND) from None
+    supplier = Supplier.objects.filter(code=code).only("pk", "code").first()
+    if supplier is None:
+        raise mcp.NotFound(SUPPLIER_NOT_FOUND)
+    # As the Qualification column of the staff list ranks them that day.
+    qualifications = SupplierQualification.objects.filter(supplier=supplier).only(
+        "pk", "state", "valid_from", "valid_until"
+    )
+    best = staff_pages.best_qualification(qualifications, timezone.localdate())
+    return {
+        "code": supplier.code,
+        "qualification": best[0] if best else None,
+        "url": call.site + reverse("suppliers:detail", args=[supplier.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1263,6 +1346,7 @@ TOOLS = {
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
+        Tool(FIND_SUPPLIER, "suppliers", find_supplier),
     )
 }
 
