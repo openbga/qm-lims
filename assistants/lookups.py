@@ -40,9 +40,9 @@ GROUPS = {
         "analytical test named by its exact identifier, without its result"
     ),
     "investigations": (
-        "Investigations: the identifier, status, lot number and staff page of an "
-        "out-of-specification investigation named by its exact identifier, with the identifier "
-        "and code of the test it investigates, without how it concluded"
+        "Investigations: the identifier, status (the open phase or closed), lot number and "
+        "staff page of an out-of-specification investigation named by its exact identifier, "
+        "with the identifier and code of the test it investigates"
     ),
 }
 
@@ -77,7 +77,9 @@ INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
 INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
 INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exact identifier."
 # A concluded investigation, without the outcome the staff pages add to it (OOS confirmed or
-# original invalidated): what a conclusion says of the result is not a record fact.
+# original invalidated): what a conclusion says of the result is not a record fact. The Tests
+# group gives the state of the investigated test, which can show the outcome all the same (a
+# reviewed original becomes Invalidated when the conclusion invalidates it).
 INVESTIGATION_CLOSED = "Closed"
 
 FIND_LOT = {
@@ -340,17 +342,17 @@ FIND_INVESTIGATION = {
         "number) and return the identifier, its status (Phase I open or Phase II open, each "
         "with what it holds: the lot, the stability pull, the reassessment, the additional "
         "testing or the cleaning verification; or Closed), the identifier and test code of the "
-        "test whose result opened it, the number of the lot the tested material comes from and "
-        "the address of its staff page, where the person signs in to see the trigger, the "
-        "entries, the retests and the signed conclusion before acting. An investigation exists "
-        "only for a test whose result or readings were outside the limits; Closed does not say "
-        "whether the conclusion confirmed the result or invalidated it. For a test of a "
-        "stability pull or a reassessment (including additional testing of a released lot) the "
-        "lot is the one studied or reassessed: the investigation holds the pull, the "
-        "reassessment or the additional testing, and is not part of that lot's record. For a "
-        "test of a cleaning sample, taken from production equipment, the lot number is null. "
-        "Environmental excursion investigations (EI-) are not found here. No result is "
-        "returned. Read only: nothing is changed or signed."
+        "test it investigates, the number of the lot the tested material comes from and the "
+        "address of its staff page, where the person signs in to see the trigger, the entries, "
+        "the retests and the signed conclusion before acting. An investigation exists only for "
+        "a test with a result that did not meet its acceptance criteria or with readings "
+        "outside the limits; Closed does not say whether the conclusion confirmed the result "
+        "or invalidated it. For a test of a stability pull or a reassessment (including "
+        "additional testing of a released lot) the lot is the one studied or reassessed: the "
+        "investigation holds the pull, the reassessment or the additional testing, and is not "
+        "part of that lot's record. For a test of a cleaning sample, taken from production "
+        "equipment, the lot number is null. Environmental excursion investigations (EI-) are "
+        "not found here. No result is returned. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",

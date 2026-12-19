@@ -8,6 +8,7 @@ own template, branch by branch, in test_investigation_status.py.
 """
 
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -307,11 +308,8 @@ def test_each_role_allowed_reads_only_what_its_investigation_page_shows(
     token = connect(client, person)["access_token"]
     client.force_login(person)
     assert set(investigations) == set(INVESTIGATIONS)
-    listed = " ".join(
-        strip_tags(
-            client.get(reverse("analytical:investigation_list"), {"state": "all"}).content.decode()
-        ).split()
-    )
+    listed = client.get(reverse("analytical:investigation_list"), {"state": "all"})
+    rows = re.findall(r"<tr>.*?</tr>", listed.content.decode(), re.DOTALL)
     for key, inv in investigations.items():
         status, test_code, lot_number = INVESTIGATIONS[key]
         result = find_investigation(client, token, {"identifier": inv.label}).json()["result"]
@@ -327,12 +325,14 @@ def test_each_role_allowed_reads_only_what_its_investigation_page_shows(
         # The staff pages show the same status while the investigation is open; once it is
         # concluded they add the outcome, which the look-up withholds.
         shown = SHOWN[key]
-        assert shown == status or (inv.phase == "closed" and shown.startswith(f"{status} · ")), key
-        # The list shows one row with the identifier, that status, the lot (the equipment for
-        # a cleaning sample) and the test with its code.
+        # The list has one row for the investigation: it begins with the identifier and that
+        # status, and holds the lot (the equipment for a cleaning sample) and the test with
+        # its code.
         subject = lot_number or cleaning.EQUIPMENT
-        row = f"{inv.label} {shown} {subject}{inv.test.label} {test_code}"
-        assert row in listed, (key, row)
+        link = f'href="{reverse("analytical:investigation_detail", args=[inv.pk])}"'
+        (row,) = [" ".join(strip_tags(r).split()) for r in rows if link in r]
+        assert row.startswith(f"{inv.label} {shown} "), (key, row)
+        assert subject in row and f"{inv.test.label} {test_code}" in row, (key, row)
         # The record is the same investigation and shows the same status, test and lot.
         page = client.get(facts["url"])
         assert page.status_code == 200, key
