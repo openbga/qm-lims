@@ -44,6 +44,14 @@ GROUPS = {
         "staff page of an out-of-specification investigation named by its exact identifier, "
         "with the identifier and code of the test it investigates"
     ),
+    "specifications": (
+        "Specifications: the code, material code, stage, approval status, whether a draft is "
+        "pending and staff page of a specification named by its exact code"
+    ),
+    "methods": (
+        "Methods: the code, approval status, whether a draft is pending and staff page of a "
+        "test method named by its exact code"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -54,9 +62,10 @@ ALIQUOT_IDENTIFIER_LENGTH = 120  # sampling.SampleAliquot.identifier
 ALIQUOT_NOT_FOUND = "Not found: no aliquot you may open has this exact identifier."
 PLAN_CODE_LENGTH = 60  # sampling.SamplingPlan.code
 PLAN_NOT_FOUND = "Not found: no sampling plan you may open has this exact code."
-# The Status column of the staff sampling plan list (sampling/plan_list.html).
-PLAN_APPROVED = "Has approved version"
-PLAN_NOT_APPROVED = "No approved version"
+# The Status column of the staff sampling plan, specification and method lists
+# (sampling/plan_list.html, catalog/specification_list.html, catalog/method_list.html).
+HAS_APPROVED = "Has approved version"
+NO_APPROVED = "No approved version"
 PREPARATION_PREFIX = "PREP-"  # sampling.SamplePreparation.identifier
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 PREPARATION_IDENTIFIER_LENGTH = len(PREPARATION_PREFIX) + 18
@@ -81,6 +90,10 @@ INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exa
 # group gives the state of the investigated test, which can show the outcome all the same (a
 # reviewed original becomes Invalidated when the conclusion invalidates it).
 INVESTIGATION_CLOSED = "Closed"
+SPECIFICATION_CODE_LENGTH = 60  # catalog.Specification.code
+SPECIFICATION_NOT_FOUND = "Not found: no specification you may open has this exact code."
+METHOD_CODE_LENGTH = 60  # catalog.Method.code
+METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -391,6 +404,87 @@ FIND_INVESTIGATION = {
 }
 
 
+FIND_SPECIFICATION = {
+    "name": "find_specification",
+    "title": "Find a specification",
+    "description": (
+        "Look up one specification by its exact code and return the code, the code of its "
+        "material, the stage it covers, its status on the staff specification list (Has "
+        "approved version or No approved version), whether a draft version is pending and the "
+        "address of its staff page, where the person signs in to see each version's tests, "
+        "limits, basis and effective dates before acting. An approved version may have expired "
+        "or been superseded. No test, limit or method is returned. Read only: nothing is "
+        "changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": SPECIFICATION_CODE_LENGTH,
+                "description": "The exact specification code, as the specification list shows it.",
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string"},
+            "material_code": {"type": "string"},
+            "stage": {"type": "string"},
+            "status": {"type": "string"},
+            "draft_pending": {"type": "boolean"},
+            "url": {"type": "string"},
+        },
+        "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_METHOD = {
+    "name": "find_method",
+    "title": "Find a test method",
+    "description": (
+        "Look up one test method by its exact code and return the code, its status on the "
+        "staff method list (Has approved version or No approved version), whether a draft "
+        "version is pending and the address of its staff page, where the person signs in to "
+        "see each version's procedure reference, suitability evidence, resources and "
+        "effective dates before acting. An approved version may have expired or been "
+        "superseded. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": METHOD_CODE_LENGTH,
+                "description": "The exact method code, as the method list shows it.",
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string"},
+            "status": {"type": "string"},
+            "draft_pending": {"type": "boolean"},
+            "url": {"type": "string"},
+        },
+        "required": ["code", "status", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
 @dataclass(frozen=True)
 class Call:
     """What a tool may know about the call: who it acts for and where the staff pages are."""
@@ -434,6 +528,14 @@ def exact(arguments, tool, name, length, what, not_found):
     if "\x00" in value or any(0xD800 <= ord(c) <= 0xDFFF for c in value):
         raise mcp.NotFound(not_found)  # PostgreSQL refuses these in text
     return value
+
+
+def having_revision(revisions, parent, status):
+    """Whether the record of the outer query has a version in ``status``, as the Status column
+    of its staff list counts it (an approved version that expired or was superseded counts)."""
+    from django.db.models import Exists, OuterRef
+
+    return Exists(revisions.objects.filter(**{parent: OuterRef("pk"), "status": status}))
 
 
 def find_lot(call, arguments):
@@ -532,8 +634,6 @@ def find_sampling_plan(call, arguments):
     code = exact(
         arguments, "find_sampling_plan", "code", PLAN_CODE_LENGTH, "plan code", PLAN_NOT_FOUND
     )
-    from django.db.models import Exists, OuterRef
-
     from catalog import web as staff_pages
     from catalog.models import RevisionStatus
     from sampling.models import SamplingPlan, SamplingPlanRevision
@@ -545,14 +645,14 @@ def find_sampling_plan(call, arguments):
     except PermissionDenied:
         raise mcp.NotFound(PLAN_NOT_FOUND) from None
 
-    def having(status):
-        return Exists(SamplingPlanRevision.objects.filter(plan=OuterRef("pk"), status=status))
-
     plan = (
         SamplingPlan.objects.filter(code=code)
         .select_related("material")
         .only("pk", "code", "stage", "material__code")
-        .annotate(approved=having(RevisionStatus.APPROVED), drafts=having(RevisionStatus.DRAFT))
+        .annotate(
+            approved=having_revision(SamplingPlanRevision, "plan", RevisionStatus.APPROVED),
+            drafts=having_revision(SamplingPlanRevision, "plan", RevisionStatus.DRAFT),
+        )
         .first()
     )
     if plan is None:
@@ -561,7 +661,7 @@ def find_sampling_plan(call, arguments):
         "code": plan.code,
         "material_code": plan.material.code,
         "stage": plan.get_stage_display(),
-        "status": PLAN_APPROVED if plan.approved else PLAN_NOT_APPROVED,
+        "status": HAS_APPROVED if plan.approved else NO_APPROVED,
         "draft_pending": plan.drafts,
         "url": call.site + reverse("sampling:plan", args=[plan.pk]),
     }
@@ -743,6 +843,80 @@ def find_investigation(call, arguments):
     }
 
 
+def find_specification(call, arguments):
+    code = exact(
+        arguments,
+        "find_specification",
+        "code",
+        SPECIFICATION_CODE_LENGTH,
+        "specification code",
+        SPECIFICATION_NOT_FOUND,
+    )
+    from catalog import web as staff_pages
+    from catalog.models import RevisionStatus, Specification, SpecificationRevision
+
+    try:
+        # The rule of the staff specification list and page (catalog.views.specification_list
+        # and specification_detail), given the call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(SPECIFICATION_NOT_FOUND) from None
+    spec = (
+        Specification.objects.filter(code=code)
+        .select_related("material")
+        .only("pk", "code", "stage", "material__code")
+        .annotate(
+            approved=having_revision(
+                SpecificationRevision, "specification", RevisionStatus.APPROVED
+            ),
+            drafts=having_revision(SpecificationRevision, "specification", RevisionStatus.DRAFT),
+        )
+        .first()
+    )
+    if spec is None:
+        raise mcp.NotFound(SPECIFICATION_NOT_FOUND)
+    return {
+        "code": spec.code,
+        "material_code": spec.material.code,
+        "stage": spec.get_stage_display(),
+        "status": HAS_APPROVED if spec.approved else NO_APPROVED,
+        "draft_pending": spec.drafts,
+        "url": call.site + reverse("catalog:specification", args=[spec.pk]),
+    }
+
+
+def find_method(call, arguments):
+    code = exact(
+        arguments, "find_method", "code", METHOD_CODE_LENGTH, "method code", METHOD_NOT_FOUND
+    )
+    from catalog import web as staff_pages
+    from catalog.models import Method, MethodRevision, RevisionStatus
+
+    try:
+        # The rule of the staff method list and page (catalog.views.method_list and
+        # method_detail), given the call in place of a request as find_sample does.
+        staff_pages.read_access(call)
+    except PermissionDenied:
+        raise mcp.NotFound(METHOD_NOT_FOUND) from None
+    method = (
+        Method.objects.filter(code=code)
+        .only("pk", "code")
+        .annotate(
+            approved=having_revision(MethodRevision, "method", RevisionStatus.APPROVED),
+            drafts=having_revision(MethodRevision, "method", RevisionStatus.DRAFT),
+        )
+        .first()
+    )
+    if method is None:
+        raise mcp.NotFound(METHOD_NOT_FOUND)
+    return {
+        "code": method.code,
+        "status": HAS_APPROVED if method.approved else NO_APPROVED,
+        "draft_pending": method.drafts,
+        "url": call.site + reverse("catalog:method", args=[method.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -754,6 +928,8 @@ TOOLS = {
         Tool(FIND_PREPARATION, "preparations", find_preparation),
         Tool(FIND_TEST, "tests", find_test),
         Tool(FIND_INVESTIGATION, "investigations", find_investigation),
+        Tool(FIND_SPECIFICATION, "specifications", find_specification),
+        Tool(FIND_METHOD, "methods", find_method),
     )
 }
 

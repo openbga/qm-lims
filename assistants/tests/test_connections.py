@@ -747,8 +747,8 @@ def test_admin_quality_and_auditor_read_the_record_of_calls(client, users, enabl
 def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, users, enabled):
     """Every tool, with every look-up group on; each look-up is checked further in
     test_lookups.py, test_sample_lookups.py, test_aliquot_lookups.py,
-    test_sampling_plan_lookups.py, test_preparation_lookups.py, test_test_lookups.py and
-    test_investigation_lookups.py."""
+    test_sampling_plan_lookups.py, test_preparation_lookups.py, test_test_lookups.py,
+    test_investigation_lookups.py and test_specification_method_lookups.py."""
     sign(users["admin"], lookups=list(lookups.GROUPS))
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
@@ -762,6 +762,8 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "find_preparation": {"identifier": "PREP-999999"},
         "find_test": {"identifier": "T-999999"},
         "find_investigation": {"identifier": "INV-999999"},
+        "find_specification": {"code": "syn-spec-none"},
+        "find_method": {"code": "syn-method-none"},
     }
     assert set(arguments) == set(lookups.TOOLS), "give each new tool valid arguments here"
     for name, tool in lookups.TOOLS.items():

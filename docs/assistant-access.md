@@ -16,7 +16,10 @@ The Tests group returns the identifier, test code, kind, state, lot number and s
 analytical test named by its exact identifier, without its result. The Investigations group
 returns the identifier, status (the open phase or closed), lot number and staff link of an
 out-of-specification investigation named by its exact identifier, with the identifier and code
-of the test it investigates.
+of the test it investigates. The Specifications group returns the code, material code, stage,
+approval status, whether a draft is pending and staff link of a specification named by its exact
+code, and the Methods group the code, approval status, whether a draft is pending and staff link
+of a test method named by its exact code, without limits, tests or procedures.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
