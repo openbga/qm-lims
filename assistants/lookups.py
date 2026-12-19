@@ -54,7 +54,7 @@ GROUPS = {
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
-        "analysis named by its exact number, without its recipient or contents"
+        "analysis named by its exact number, without its recipient, scope or contents"
     ),
 }
 
@@ -501,9 +501,9 @@ FIND_CERTIFICATE = {
         "earlier ones; or Withdrawn, a signed withdrawal that ends the certificate for good), "
         "the number of the lot it certifies and the address of its staff page, where the "
         "person signs in to see the recipient, the issued versions and their files, the "
-        "withdrawal and whether every recipient was told before acting. A withdrawn "
-        "certificate is no longer valid. No recipient, scope, result or file is returned. Read "
-        "only: nothing is changed or signed."
+        "withdrawal and, for a withdrawn certificate, which recipients were told before "
+        "acting. A withdrawn certificate is no longer valid. No recipient, scope, result or "
+        "file is returned. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
