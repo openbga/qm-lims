@@ -21,7 +21,9 @@ approval status, whether a draft is pending and staff link of a specification na
 code, and the Methods group the code, approval status, whether a draft is pending and staff link
 of a test method named by its exact code, without limits, tests or procedures. The Certificates
 group returns the number, status, lot number and staff link of a certificate of analysis named
-by its exact number, without its recipient, scope or contents.
+by its exact number, without its recipient, scope or contents. The Stability studies group
+returns the identifier, state, protocol, lot number and staff link of a stability study named by
+its exact identifier, without its pulls or results.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
