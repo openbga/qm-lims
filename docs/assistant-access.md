@@ -28,7 +28,9 @@ fitness for use and staff link of an instrument named by its exact asset ID, and
 standards group the identifier, kind, state and staff link of a reagent, reference standard or
 prepared solution lot named by its exact identifier, without dates, calibrations, suppliers or
 certificates. The Suppliers group returns the code, best qualification state and staff link of a
-supplier named by its exact code, without its name, location, materials or lots.
+supplier named by its exact code, without its name, location, materials or lots. The Impact
+assessments group returns the identifier, cause, status and staff link of an impact assessment
+named by its exact identifier, without its problem, records, decisions or nonconformance.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

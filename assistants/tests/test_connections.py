@@ -749,8 +749,8 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
     test_lookups.py, test_sample_lookups.py, test_aliquot_lookups.py,
     test_sampling_plan_lookups.py, test_preparation_lookups.py, test_test_lookups.py,
     test_investigation_lookups.py, test_specification_method_lookups.py,
-    test_certificate_lookups.py, test_stability_lookups.py, test_equipment_reagent_lookups.py
-    and test_supplier_lookups.py."""
+    test_certificate_lookups.py, test_stability_lookups.py, test_equipment_reagent_lookups.py,
+    test_supplier_lookups.py and test_impact_assessment_lookups.py."""
     sign(users["admin"], lookups=list(lookups.GROUPS))
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
@@ -771,6 +771,7 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "find_equipment": {"asset_id": "EQ-SYN-NONE"},
         "find_reagent_lot": {"identifier": "RG-SYN-NONE"},
         "find_supplier": {"code": "syn-supplier-none"},
+        "find_impact_assessment": {"identifier": "IA-999999"},
     }
     assert set(arguments) == set(lookups.TOOLS), "give each new tool valid arguments here"
     for name, tool in lookups.TOOLS.items():

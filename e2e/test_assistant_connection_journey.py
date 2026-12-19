@@ -1,8 +1,8 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
 out-of-specification investigation, a specification, a test method, a certificate of analysis,
-a stability study, a piece of equipment, a reagent lot and a supplier by their exact
-identifiers, and the person ends the connection under Account access
+a stability study, a piece of equipment, a reagent lot, a supplier and an impact assessment by
+their exact identifiers, and the person ends the connection under Account access
 (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
@@ -32,6 +32,7 @@ from assistants.services import change_access, current_access
 from catalog.services import create_material, create_method, create_specification
 from core.models import RuleSet
 from core.services import set_pin
+from impact.models import Assessment
 from laboratory.models import Equipment, ReagentLot
 from quality.models import Lot, Sample
 from reporting.services import open_report
@@ -102,6 +103,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "equipment",
             "reagents",
             "suppliers",
+            "impact_assessments",
         ],
         reason="Synthetic browser journey",
     )
@@ -306,6 +308,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         valid_until=timezone.localdate() + timedelta(days=365),
         recorded_by=admin,
     )
+    # An open assessment of what the balance's failed check affected.
+    assessment = Assessment.objects.create(
+        cause="equipment",
+        equipment=balance,
+        title="Synthetic balance check out of tolerance",
+        description="Synthetic: the weekly check failed.",
+        found_on=timezone.localdate(),
+        period_from=timezone.localdate() - timedelta(days=7),
+        period_until=timezone.localdate(),
+        started_by=admin,
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -346,6 +359,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["equipment"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["reagents"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["suppliers"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["impact_assessments"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -637,6 +651,25 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(base + reverse("suppliers:list") + "?q=sup-test-001")
         row = page.get_by_role("row").filter(has_text="sup-test-001")
         expect(row.get_by_text("Awaiting approval")).to_be_visible()
+        assessment_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_impact_assessment", "arguments": {"identifier": assessment.label}},
+        ).json()["result"]["structuredContent"]
+        assert assessment_facts == {
+            "identifier": assessment.label,
+            "cause": "Equipment",
+            "status": "Open",
+            "url": base + reverse("impact:detail", args=[assessment.pk]),
+        }
+        page.goto(assessment_facts["url"])
+        expect(page.get_by_role("heading", name=re.compile(assessment.label))).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-assessment-page.png"), full_page=True)
+        page.goto(base + reverse("impact:list") + "?q=" + assessment.label)
+        row = page.get_by_role("row").filter(has_text=assessment.label)
+        expect(row.get_by_text("Equipment", exact=False)).to_be_visible()
+        expect(row.get_by_text("Open", exact=True)).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
