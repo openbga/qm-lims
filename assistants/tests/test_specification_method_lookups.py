@@ -1,0 +1,475 @@
+"""Assistant access, second increment: the specification and method look-up groups.
+
+The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
+Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
+and Django's test client in place of an assistant.
+"""
+
+import json
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.db import connection as db
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.services import ROLES, assign_roles
+from assistants import lookups
+from assistants.models import AssistantCall
+from assistants.services import current_access
+from assistants.tests.test_connections import CLIENT, call, connect, sign
+from assistants.tests.test_connections import client as client  # noqa: F401
+from assistants.tests.test_connections import enabled as enabled  # noqa: F401
+from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog import services as catalog_services
+from catalog.models import Method, MethodRevision, Specification, SpecificationRevision
+from catalog.tests.factories import (
+    approve,
+    material,
+    method_revision,
+    numeric_line,
+    person,
+    specification,
+)
+from core.audit import snapshot
+from core.models import AuditEvent, ElectronicSignature
+
+pytestmark = pytest.mark.django_db(transaction=True)
+SPEC = "syn-spec-approved"
+METHOD = "syn-method-approved"
+MATERIAL = "syn-mat-0091"
+# Each specification of the fixture: its stage label, the Status column of the staff
+# specification list and whether that column also shows Draft pending.
+SPECIFICATIONS = {
+    "syn-spec-approved": ("Incoming material", "Has approved version", False),
+    "syn-spec-draft": ("In-process", "No approved version", True),
+    "syn-spec-revising": ("Finished product", "Has approved version", True),
+    "syn-spec-withdrawn": ("Stability", "No approved version", False),
+    # An approved version keeps counting once it has expired or been superseded, as on the list.
+    "syn-spec-expired": ("Incoming material", "Has approved version", False),
+    "syn-spec-superseded": ("In-process", "Has approved version", False),
+}
+# Each method of the fixture: the Status column of the staff method list and Draft pending.
+METHODS = {
+    "syn-method-approved": ("Has approved version", False),
+    "syn-method-draft": ("No approved version", True),
+    "syn-method-revising": ("Has approved version", True),
+    "syn-method-withdrawn": ("No approved version", False),
+    "syn-method-expired": ("Has approved version", False),
+    "syn-method-superseded": ("Has approved version", False),
+}
+
+
+def withdraw(revision, actor):
+    revision.refresh_from_db()
+    catalog_services.withdraw_revision(
+        actor=actor, revision=revision, expected_revision=revision.revision, reason="Synthetic"
+    )
+
+
+@pytest.fixture
+def records():
+    author = person("syn-catalog-author", "quality")
+    approver = person("syn-catalog-approver", "quality")
+
+    def method(code, days=(-1, 365)):
+        return method_revision(author, code=code, start_days=days[0], end_days=days[1])
+
+    approved = method("syn-method-approved")
+    approve(approved, approver)
+    method("syn-method-draft")
+    revising = method("syn-method-revising")
+    approve(revising, approver)
+    method_revision(author, code="syn-method-revising", method=revising.method)
+    withdraw(method("syn-method-withdrawn"), author)
+    approve(method("syn-method-expired", (-30, -1)), approver)
+    superseded = method("syn-method-superseded")
+    approve(superseded, approver)
+    approve(method_revision(author, method=superseded.method), approver)
+    superseded.refresh_from_db()
+    assert superseded.superseded_by is not None
+    methods = {m.code: m for m in Method.objects.filter(code__in=METHODS)}
+
+    # Each specification tests with the approved method, as approval requires a test line.
+    line_method = approved.method
+    mat = material(author, code=MATERIAL)
+    other = material(author, code="syn-mat-0092")
+
+    def spec(code, stage, of=mat, days=(-1, 365)):
+        found, revision = specification(author, of, code=code, stage=stage, days=days)
+        numeric_line(author, revision, line_method)
+        return found, revision
+
+    found, first = spec("syn-spec-approved", "incoming")
+    approve(first, approver)
+    spec("syn-spec-draft", "in_process")
+    revising, first = spec("syn-spec-revising", "finished")
+    approve(first, approver)
+    start, end = first.effective_from, first.effective_until
+    catalog_services.new_specification_revision(
+        actor=author,
+        specification=revising,
+        basis="Synthetic limits, version 2",
+        effective_from=start,
+        effective_until=end,
+        reason="Synthetic revision",
+    )
+    _, first = spec("syn-spec-withdrawn", "stability")
+    withdraw(first, author)
+    expired, first = spec("syn-spec-expired", "incoming", other, (-30, -1))
+    approve(first, approver)
+    superseded, first = spec("syn-spec-superseded", "in_process", other)
+    approve(first, approver)
+    second = catalog_services.new_specification_revision(
+        actor=author,
+        specification=superseded,
+        basis="Synthetic limits, version 2",
+        effective_from=first.effective_from,
+        effective_until=first.effective_until,
+        reason="Synthetic revision",
+    )
+    approve(second, approver)
+    first.refresh_from_db()
+    assert first.superseded_by == second
+    assert not SpecificationRevision.objects.get(specification=expired).is_effective(timezone.now())
+    specs = {s.code: s for s in Specification.objects.filter(code__in=SPECIFICATIONS)}
+    return {"specifications": specs, "methods": methods}
+
+
+# One entry per group: the tool, the staff page of a record, the list and the constants.
+GROUPS = {
+    "specifications": (
+        "find_specification",
+        "catalog:specification",
+        "catalog:specifications",
+        "spec",
+        lookups.SPECIFICATION_NOT_FOUND,
+        SPEC,
+    ),
+    "methods": (
+        "find_method",
+        "catalog:method",
+        "catalog:methods",
+        "method",
+        lookups.METHOD_NOT_FOUND,
+        METHOD,
+    ),
+}
+
+
+def find(client, token, group, arguments):
+    name = GROUPS[group][0]
+    return call(client, token, "tools/call", {"name": name, "arguments": arguments})
+
+
+def tool_names(client, token):
+    return [t["name"] for t in call(client, token, "tools/list").json()["result"]["tools"]]
+
+
+def staff_link(group, record):
+    return "https://testserver" + reverse(GROUPS[group][1], args=[record.pk])
+
+
+def expected(group, code, record):
+    if group == "specifications":
+        stage, status, draft_pending = SPECIFICATIONS[code]
+        return {
+            "code": code,
+            "material_code": record.material.code,
+            "stage": stage,
+            "status": status,
+            "draft_pending": draft_pending,
+            "url": staff_link(group, record),
+        }
+    status, draft_pending = METHODS[code]
+    return {
+        "code": code,
+        "status": status,
+        "draft_pending": draft_pending,
+        "url": staff_link(group, record),
+    }
+
+
+def recorded(group):
+    return AssistantCall.objects.filter(operation=f"tools/call {GROUPS[group][0]}")
+
+
+# Settings
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_an_administrator_signs_each_group_on_its_own(client, users, enabled, group):
+    sign(users["admin"], lookups=[group])
+    assert current_access().lookups == [group]
+    event = AuditEvent.objects.get(
+        action="signed.assistant_access_authorized",
+        electronicsignature__revision=current_access().revision,
+    )
+    assert (event.before["lookups"], event.after["lookups"]) == ([], [group])
+
+    client.force_login(users["admin"])
+    assert (
+        f'name="lookups" value="{group}"'
+        in client.get(reverse("assistants:access_change")).content.decode()
+    )
+    assert lookups.GROUPS[group] in client.get(reverse("assistants:access")).content.decode()
+
+
+def test_each_group_offers_only_its_own_look_up(client, users, enabled):
+    sign(users["admin"], lookups=["specifications"])
+    token = connect(client, users["quality"])["access_token"]
+    assert tool_names(client, token) == ["who_am_i", "find_specification"]
+    sign(users["admin"], lookups=["methods"])
+    assert tool_names(client, token) == ["who_am_i", "find_method"]
+    sign(users["admin"], lookups=["specifications", "methods"])
+    assert tool_names(client, token) == ["who_am_i", "find_specification", "find_method"]
+    sign(users["admin"], lookups=list(lookups.GROUPS))
+    assert tool_names(client, token) == list(lookups.TOOLS)
+
+
+def test_the_code_lengths_are_the_ones_a_record_can_hold():
+    assert lookups.SPECIFICATION_CODE_LENGTH == Specification._meta.get_field("code").max_length
+    assert lookups.METHOD_CODE_LENGTH == Method._meta.get_field("code").max_length
+
+
+# The look-ups
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_a_quality_person_finds_a_record_by_its_exact_code(client, users, enabled, records, group):
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    listed = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert listed["name"] == GROUPS[group][0]
+    assert listed["annotations"]["readOnlyHint"] is True
+
+    code = GROUPS[group][5]
+    record = records[group][code]
+    result = find(client, token, group, {"code": code}).json()["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"] == expected(group, code, record)
+    assert set(result["structuredContent"]) == set(listed["outputSchema"]["required"])
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    # Record facts only: no title, basis, limit, test line, procedure or evidence reference.
+    text = result["content"][0]["text"]
+    for withheld in ("Synthetic", "SOP-SYN", "VAL-SYN", "HPLC", "assay", "%"):
+        assert withheld not in text
+
+    # The link opens the staff page, which asks for the usual sign-in.
+    client.logout()
+    assert client.get(staff_link(group, record)).status_code == 302
+
+
+@pytest.mark.parametrize(
+    ("group", "code"),
+    [
+        *[
+            ("specifications", code)
+            for code in (
+                "syn-spec-none",
+                "SYN-SPEC-APPROVED",
+                "syn-spec-approve",
+                f" {SPEC}",
+                f"{SPEC} ",
+                "syn-spec",
+                "syn-spec-%",
+                "syn-spec-_pproved",
+                MATERIAL,
+                METHOD,
+            )
+        ],
+        *[
+            ("methods", code)
+            for code in (
+                "syn-method-none",
+                "SYN-METHOD-APPROVED",
+                "syn-method-approve",
+                f" {METHOD}",
+                f"{METHOD} ",
+                "syn-method",
+                "syn-method-%",
+                "syn-method-_pproved",
+                SPEC,
+            )
+        ],
+    ],
+)
+def test_an_unknown_or_inexact_code_answers_as_not_found(
+    client, users, enabled, records, group, code
+):
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    response = find(client, token, group, {"code": code})
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["isError"] is True
+    assert result["content"] == [{"type": "text", "text": GROUPS[group][4]}]
+    assert "structuredContent" not in result
+    assert [(c.outcome, c.refusal) for c in recorded(group)] == [(AssistantCall.ANSWERED, "")]
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_a_record_the_person_may_not_open_answers_exactly_as_not_found(
+    client, users, enabled, records, monkeypatch, group
+):
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find(client, token, group, {"code": "syn-none"}).json()["result"]
+
+    checked = []
+
+    def refused(request):
+        checked.append(request.user)
+        raise PermissionDenied
+
+    # The rule the staff specification and method pages apply (catalog.views, read_access).
+    # Every laboratory role passes it today, so the refusal is simulated. The look-ups must call
+    # it through the module (catalog.web.read_access) for this replacement to apply.
+    monkeypatch.setattr("catalog.web.read_access", refused)
+    hidden = find(client, token, group, {"code": GROUPS[group][5]}).json()["result"]
+    assert checked == [users["quality"]], "the look-up must apply catalog.web.read_access"
+    assert hidden == unknown
+    # The record of calls cannot tell them apart either.
+    assert [(c.outcome, c.refusal) for c in recorded(group)] == [(AssistantCall.ANSWERED, "")] * 2
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+@pytest.mark.parametrize("group", GROUPS)
+def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records, group, role):
+    sign(users["admin"], enabled=True, roles=[role], clients=[CLIENT], lookups=[group])
+    person_ = users[role]
+    token = connect(client, person_)["access_token"]
+    client.force_login(person_)
+    _tool, page_name, list_name, context_name, _missing, _code = GROUPS[group]
+    shown = SPECIFICATIONS if group == "specifications" else METHODS
+    assert set(records[group]) == set(shown)
+    for code, record in records[group].items():
+        facts = find(client, token, group, {"code": code}).json()["result"]["structuredContent"]
+        assert facts == expected(group, code, record)
+        page = client.get(facts["url"])
+        assert page.status_code == 200
+        assert page.context[context_name] == record
+        content = page.content.decode()
+        assert facts["code"] in content
+        if group == "specifications":
+            assert facts["material_code"] in content and facts["stage"] in content
+        # The status as the list's own row shows it.
+        listing = client.get(reverse(list_name), {"q": code})
+        assert [r.code for r in listing.context["page_obj"]] == [code]
+        link = f'href="{reverse(page_name, args=[record.pk])}"'
+        row = listing.content.decode().split(link, 1)[1].split("</tr>", 1)[0]
+        assert facts["status"] in row
+        assert ("Draft pending" in row) is facts["draft_pending"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"code": 42},
+        {"code": ""},
+        {"code": "a" * 61},
+        {"number": "syn-code"},
+        {"code": "syn-code", "stage": "incoming"},
+    ],
+)
+@pytest.mark.parametrize("group", GROUPS)
+def test_arguments_that_do_not_fit_are_a_tool_error_the_model_can_correct(
+    client, users, enabled, group, arguments
+):
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    body = find(client, token, group, arguments).json()
+    assert "error" not in body
+    result = body["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    what = "specification code" if group == "specifications" else "method code"
+    assert f"exact {what}" in result["content"][0]["text"]
+    assert [(c.outcome, c.refusal) for c in recorded(group)] == [
+        (AssistantCall.REFUSED, "invalid_request")
+    ]
+
+
+@pytest.mark.parametrize("code", ["syn\u0000spec", "syn-\ud800"])
+@pytest.mark.parametrize("group", GROUPS)
+def test_characters_no_code_can_hold_answer_as_not_found(client, users, enabled, group, code):
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    body = find(client, token, group, {"code": code})
+    assert body.status_code == 200
+    assert body.json()["result"]["content"][0]["text"] == GROUPS[group][4]
+
+
+@pytest.mark.parametrize("group", GROUPS)
+def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
+    client, users, enabled, records, group
+):
+    sign(users["admin"], lookups=[group])
+    code = GROUPS[group][5]
+    token = connect(client, users["quality"])["access_token"]
+    assert find(client, token, group, {"code": code}).json()["result"]["isError"] is False
+    other = "methods" if group == "specifications" else "specifications"
+    sign(users["admin"], lookups=["lots", other])
+    assert tool_names(client, token) == ["who_am_i", "find_lot", GROUPS[other][0]]
+    assert "result" not in find(client, token, group, {"code": code}).json()
+    sign(users["admin"], lookups=[group])
+    assert find(client, token, group, {"code": code}).status_code == 200
+    assign_roles(actor=users["admin"], user=users["quality"], roles=[], reason="End pilot")
+    response = find(client, token, group, {"code": code})
+    assert response.status_code == 401
+    assert code not in response.content.decode()
+
+
+# Nothing the look-ups reach signs or changes a record, and the record of calls holds no content
+
+
+def test_the_look_ups_only_read(client, users, enabled, records):
+    sign(users["admin"], lookups=list(GROUPS))
+    token = connect(client, users["quality"])["access_token"]
+    every = [*records["specifications"].values(), *records["methods"].values()]
+    before = [snapshot(r) for r in every]
+    versions = [
+        list(model.objects.order_by("pk").values())
+        for model in (SpecificationRevision, MethodRevision)
+    ]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        for group in GROUPS:
+            for code in [*records[group], "syn-none"]:
+                assert find(client, token, group, {"code": code}).status_code == 200
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    # Only the record of calls and the connection's time of last call are written.
+    assert writes and all(
+        sql.split()[0] in ("INSERT", "UPDATE")
+        and any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    for record in every:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in every] == before
+    assert [
+        list(model.objects.order_by("pk").values())
+        for model in (SpecificationRevision, MethodRevision)
+    ] == versions
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+
+
+def test_the_record_of_calls_never_holds_the_code_asked_for(client, users, enabled, records):
+    sign(users["admin"], lookups=list(GROUPS))
+    token = connect(client, users["quality"])["access_token"]
+    for group in GROUPS:
+        find(client, token, group, {"code": GROUPS[group][5]})
+        find(client, token, group, {"code": "syn-none"})
+    for row in AssistantCall.objects.values():
+        assert not any(
+            fragment in str(value) for value in row.values() for fragment in ("syn-spec", "syn-m")
+        ), row
+    assert [recorded(group).count() for group in GROUPS] == [2, 2]

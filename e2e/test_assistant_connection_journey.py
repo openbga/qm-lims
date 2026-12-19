@@ -1,7 +1,7 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
-and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test and an
-out-of-specification investigation by their exact identifiers, and the person ends the connection
-under Account access (website/roadmap.html#assistant-access).
+and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
+out-of-specification investigation, a specification and a test method by their exact identifiers,
+and the person ends the connection under Account access (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -27,7 +27,7 @@ from analytical.fixtures import requirement_payload
 from analytical.models import AnalyticalTest, Investigation
 from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
-from catalog.services import create_material
+from catalog.services import create_material, create_method, create_specification
 from core.models import RuleSet
 from core.services import set_pin
 from quality.models import Lot, Sample
@@ -90,6 +90,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "preparations",
             "tests",
             "investigations",
+            "specifications",
+            "methods",
         ],
         reason="Synthetic browser journey",
     )
@@ -185,17 +187,18 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         trigger="Out-of-specification identity result 1.50",
         opened_by=analyst,
     )
+    material = create_material(
+        actor=person,
+        code="mat-test-001",
+        name="Synthetic material",
+        kind="raw_material",
+        reason="Synthetic browser journey",
+    )
     plan, _draft = create_plan(
         actor=person,
         code="plan-test-001",
         title="Synthetic sampling plan",
-        material=create_material(
-            actor=person,
-            code="mat-test-001",
-            name="Synthetic material",
-            kind="raw_material",
-            reason="Synthetic browser journey",
-        ),
+        material=material,
         stage="incoming",
         reason="Synthetic browser journey",
         basis="sqrt_plus_one",
@@ -205,6 +208,30 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         rationale="Synthetic rationale.",
         effective_from=timezone.now() - timedelta(days=1),
         effective_until=timezone.now() + timedelta(days=365),
+    )
+    specification, _draft = create_specification(
+        actor=person,
+        code="spec-test-001",
+        title="Synthetic specification",
+        material=material,
+        stage="incoming",
+        scope="general",
+        basis="Synthetic limits for a browser journey",
+        effective_from=timezone.now() - timedelta(days=1),
+        effective_until=timezone.now() + timedelta(days=365),
+        reason="Synthetic browser journey",
+    )
+    method, _draft = create_method(
+        actor=person,
+        code="method-test-001",
+        title="Synthetic method",
+        technique="HPLC-UV",
+        document_ref="SOP-SYN-001 rev 1",
+        suitability_kind="validation",
+        suitability_ref="VAL-SYN-001",
+        effective_from=timezone.now() - timedelta(days=1),
+        effective_until=timezone.now() + timedelta(days=365),
+        reason="Synthetic browser journey",
     )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
@@ -239,6 +266,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["preparations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["tests"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["investigations"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["specifications"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["methods"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -390,6 +419,47 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row", name=re.compile(failed.label))
         expect(row.get_by_text("Out of specification", exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-investigation-page.png"), full_page=True)
+        specified = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_specification", "arguments": {"code": specification.code}},
+        ).json()["result"]["structuredContent"]
+        assert specified == {
+            "code": "spec-test-001",
+            "material_code": "mat-test-001",
+            "stage": "Incoming material",
+            "status": "No approved version",
+            "draft_pending": True,
+            "url": base + reverse("catalog:specification", args=[specification.pk]),
+        }
+        page.goto(specified["url"])
+        expect(page.get_by_role("heading", name="spec-test-001")).to_be_visible()
+        expect(page.get_by_text("Incoming material").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-specification-page.png"), full_page=True)
+        page.goto(base + reverse("catalog:specifications") + "?q=spec-test-001")
+        row = page.get_by_role("row").filter(has_text="spec-test-001")
+        expect(row.get_by_text("No approved version")).to_be_visible()
+        expect(row.get_by_text("Draft pending")).to_be_visible()
+        described = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_method", "arguments": {"code": method.code}},
+        ).json()["result"]["structuredContent"]
+        assert described == {
+            "code": "method-test-001",
+            "status": "No approved version",
+            "draft_pending": True,
+            "url": base + reverse("catalog:method", args=[method.pk]),
+        }
+        page.goto(described["url"])
+        expect(page.get_by_role("heading", name="method-test-001")).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-method-page.png"), full_page=True)
+        page.goto(base + reverse("catalog:methods") + "?q=method-test-001")
+        row = page.get_by_role("row").filter(has_text="method-test-001")
+        expect(row.get_by_text("No approved version")).to_be_visible()
+        expect(row.get_by_text("Draft pending")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

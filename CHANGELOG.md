@@ -931,6 +931,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tool `find_sampling_plan` (argument `code`, 1 to 60 characters, matched exactly; structured result `code`, `material_code`, `stage`, `status`, `draft_pending`, `url`), listed by `tools/list` only while the **Sampling plans** group (`sampling_plans` in `AssistantAccess.lookups`) is on. Not-found answers, schema errors and the record of calls (`tools/call find_sampling_plan`) behave as for `find_sample`. No migration: the group is a new allowed value of the existing setting.
 
+- **Added**: A connected AI assistant can look up a specification or a test method by its exact code, once an administrator allows it · Account access · 2026-12-18 · [#244](https://github.com/openbga/qm-lims/pull/244)
+
+  **Assistant access** has two more look-ups, **Specifications** and **Methods**, each off until an administrator signs it on. With **Specifications** on, a connected assistant gives an exact specification code and receives the code, the material code, the stage, the status as the specification list shows it (**Has approved version** or **No approved version**), whether a draft version is pending and the link to the specification's page. With **Methods** on, it gives an exact method code and receives the code, the status as the method list shows it, whether a draft version is pending and the link to the method's page. Neither returns anything else: no title, scope, basis, tests, limits, technique, procedure reference, suitability evidence, resources or proficiency testing. Each reads only what the person's own specification and method pages show, an unknown code and a record the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the code asked for.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - New MCP tools `find_specification` (structured result `code`, `material_code`, `stage`, `status`, `draft_pending`, `url`) and `find_method` (structured result `code`, `status`, `draft_pending`, `url`), each taking one argument `code` (1 to 60 characters, matched exactly) and listed by `tools/list` only while its group (`specifications` or `methods` in `AssistantAccess.lookups`) is on. Both apply the rule of the staff catalog pages (`catalog.web.read_access`). Not-found answers, schema errors and the record of calls behave as for `find_sampling_plan`. No migration: each group is a new allowed value of the existing setting.
+
 - **Added**: A connected AI assistant can look up an aliquot by its exact identifier, once an administrator allows it · Account access · 2026-12-18 · [#239](https://github.com/openbga/qm-lims/pull/239)
 
   **Assistant access** has a third look-up, **Aliquots**, off until an administrator signs it on. A connected assistant gives an exact aliquot identifier and receives the identifier, the aliquot's handling state (stored, used up, disposed of or withdrawn), the reference of the sample it came from, the number of its lot and the link to the aliquot's page, and nothing else. It reads only what the person's own aliquot pages show, an unknown aliquot and one the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the identifier asked for.
