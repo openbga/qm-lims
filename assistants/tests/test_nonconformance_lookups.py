@@ -344,8 +344,77 @@ def test_a_request_not_yet_delivered_or_cancelled_is_not_found(
     )
     facts = find(client, token, {"number": "NC-SYN-0310"}).json()["result"]["structuredContent"]
     assert facts["records"] == [row(SYSTEM, waiting, "Open")]
-    # Lab Ops numbers start NC- like these; the request never had one, so none matches it.
-    assert find(client, token, {"number": "NC-000778"}).json()["result"]["isError"] is True
+
+
+def conclude_investigation(people, inv):
+    inv = fresh(inv)
+    test = fresh(inv.test)
+    analytical.review_test(
+        actor=people["reviewer"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        reason="Raw data checked",
+    )
+    analytical.add_entry(
+        actor=people["analyst"], investigation=inv, kind="assessment", text="No error found"
+    )
+    inv = fresh(inv)
+    analytical.conclude(
+        actor=people["quality2"],
+        pin=PIN,
+        investigation=inv,
+        expected_revision=inv.revision,
+        outcome="confirmed",
+        assignable_cause="",
+        reason=CONCLUSION,
+    )
+
+
+def test_a_lab_ops_request_counts_once_delivered_before_or_after_the_conclusion(
+    client, users, enabled, records, people, monkeypatch
+):
+    """The page shows the request's number once Lab Ops delivers it: before the conclusion
+    (which then keeps the reference, with no row recorded by hand) or after it (the conclusion
+    kept the waiting request)."""
+    sign(users["admin"], lookups=["nonconformances"])
+    token = connect(client, users["quality"])["access_token"]
+    late = "NC-000779"
+    monkeypatch.setattr(lab_ops, "deliver", lambda item: ("", "", "Synthetic outage", True))
+    inv = out_of_specification(people, "SYN-LOT-0399", "SYN-SMP-NC-LATE")
+    handoff.request_from_record(
+        actor=people["reviewer"],
+        subject=inv,
+        expected_revision=fresh(inv).revision,
+        severity="major",
+    )
+    assert handoff.deliver_waiting() == 1
+    conclude_investigation(people, inv)
+    assert fresh(inv).nonconformance["kind"] == "lab_ops_request"
+    assert find(client, token, {"number": late}).json()["result"]["content"] == [
+        {"type": "text", "text": lookups.NONCONFORMANCE_NOT_FOUND}
+    ]
+    monkeypatch.setattr(lab_ops, "deliver", lambda item: (late, LAB_OPS + "/nc/779/", "", False))
+    LabOpsRequest.objects.filter(investigation=inv).update(next_attempt_at=timezone.now())
+    assert handoff.deliver_waiting() == 1
+    facts = find(client, token, {"number": late}).json()["result"]["structuredContent"]
+    assert facts["records"] == [row(LabOpsRequest.SYSTEM, fresh(inv), lookups.INVESTIGATION_CLOSED)]
+    client.force_login(users["quality"])
+    assert late in client.get(facts["records"][0]["url"]).content.decode()
+
+    # Delivered before the conclusion: the conclusion keeps the reference, no row exists.
+    target = fresh(records["lab ops"])
+    impact.conclude(
+        actor=people["quality2"],
+        pin=PIN,
+        assessment=target,
+        expected_revision=target.revision,
+        reason=CONCLUSION,
+    )
+    assert fresh(target).evidence["nonconformance"]["number"] == LAB_OPS_NUMBER
+    assert not Nonconformance.objects.filter(assessment=target).exists()
+    facts = find(client, token, {"number": LAB_OPS_NUMBER}).json()["result"]["structuredContent"]
+    assert facts["records"] == [row(LabOpsRequest.SYSTEM, target, "Concluded")]
 
 
 @pytest.mark.parametrize(
@@ -588,6 +657,22 @@ def test_the_look_up_only_reads(client, users, enabled, records):
         found.refresh_from_db()
     assert [snapshot(r) for r in rows] == before
     assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+
+
+def test_the_number_of_queries_does_not_grow_with_the_rows(client, users, enabled, records, people):
+    sign(users["admin"], lookups=["nonconformances"])
+    token = connect(client, users["quality"])["access_token"]
+
+    def queries_for(rows):
+        with CaptureQueriesContext(db) as queries:
+            facts = find(client, token, {"number": NUMBER}).json()["result"]
+        assert len(facts["structuredContent"]["records"]) == rows
+        return len(queries.captured_queries)
+
+    before = queries_for(4)
+    record(people, records["other"], Reference(SYSTEM, NUMBER), reason=CORRECTION)
+    begin(people, nonconformance=Reference(SYSTEM, NUMBER))
+    assert queries_for(6) == before
 
 
 def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enabled, records):

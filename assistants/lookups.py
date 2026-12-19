@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied
+from django.db.models.fields.json import KeyTransform
 from django.urls import reverse
 
 from . import mcp
@@ -809,8 +810,9 @@ FIND_NONCONFORMANCE = {
         "records and to several systems, so compare the system. A number corrected since, or a "
         "Lab Ops request not yet delivered, is not found. Rows come in pages of at most "
         f"{PAGE_SIZE}, investigations first, each kind in the order the records were made; "
-        "next_page is the page to ask for next, or null after the last. No link, person, date, "
-        "result or text people wrote is returned. Read only: nothing is changed or signed."
+        "next_page is the page to ask for next, or null after the last. The system is returned "
+        "as it was entered; no link, person, date, result or other text people wrote is "
+        "returned. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1532,8 +1534,14 @@ def nonconformance_records(number, field, records, kept, row_of):
     # A record has at most one reference row and one Lab Ops request (one-to-one); which of
     # them its page shows, if either, is decided as the page decides it.
     within = {f"{column}__in": candidates}
-    rows = {getattr(row, column): row for row in Nonconformance.objects.filter(**within)}
-    items = {getattr(item, column): item for item in LabOpsRequest.objects.filter(**within)}
+    rows = {
+        getattr(row, column): row
+        for row in Nonconformance.objects.filter(**within).only(column, "system", "number", "link")
+    }
+    items = {
+        getattr(item, column): item
+        for item in LabOpsRequest.objects.filter(**within).only(column, "number", "cancelled_at")
+    }
     found = []
     for record in records.filter(pk__in=candidates).order_by("pk"):
         shown = shown_nonconformance(rows.get(record.pk), items.get(record.pk), kept(record))
@@ -1598,8 +1606,11 @@ def find_nonconformance(call, arguments):
         found += nonconformance_records(
             number,
             "assessment",
-            Assessment.objects.only("pk", "state", "evidence"),
-            lambda assessment: assessment.evidence.get("nonconformance", {}),
+            # Only the copy of the nonconformance from the signed conclusion's evidence.
+            Assessment.objects.annotate(kept=KeyTransform("nonconformance", "evidence")).only(
+                "pk", "state"
+            ),
+            lambda assessment: assessment.kept or {},
             lambda system, assessment: {
                 "system": system,
                 "kind": ASSESSMENT_KIND,
