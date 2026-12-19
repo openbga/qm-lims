@@ -40,8 +40,9 @@ GROUPS = {
         "analytical test named by its exact identifier, without its result"
     ),
     "investigations": (
-        "Investigations: the identifier, status, test identifier, test code, lot number and "
-        "staff page of an out-of-specification investigation named by its exact identifier"
+        "Investigations: the identifier, status, lot number and staff page of an "
+        "out-of-specification investigation named by its exact identifier, with the identifier "
+        "and code of the test it investigates, without how it concluded"
     ),
 }
 
@@ -75,6 +76,9 @@ INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
 INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exact identifier."
+# A concluded investigation, without the outcome the staff pages add to it (OOS confirmed or
+# original invalidated): what a conclusion says of the result is not a record fact.
+INVESTIGATION_CLOSED = "Closed"
 
 FIND_LOT = {
     "name": "find_lot",
@@ -333,15 +337,18 @@ FIND_INVESTIGATION = {
     "title": "Find an out-of-specification investigation",
     "description": (
         "Look up one out-of-specification investigation by its exact identifier (INV- and a "
-        "number) and return the identifier, its status as the staff investigation list shows "
-        "it (Phase I open or Phase II open, each with what it holds: the lot, the stability "
-        "pull, the reassessment, the additional testing or the cleaning verification; Closed · "
-        "OOS confirmed; or Closed · original invalidated), the identifier and test code of the "
+        "number) and return the identifier, its status (Phase I open or Phase II open, each "
+        "with what it holds: the lot, the stability pull, the reassessment, the additional "
+        "testing or the cleaning verification; or Closed), the identifier and test code of the "
         "test whose result opened it, the number of the lot the tested material comes from and "
         "the address of its staff page, where the person signs in to see the trigger, the "
-        "entries, the retests and the signed conclusion before acting. For a test of a "
-        "stability pull or a reassessment the lot is the one studied or reassessed; for a test "
-        "of a cleaning sample, taken from production equipment, the lot number is null. "
+        "entries, the retests and the signed conclusion before acting. An investigation exists "
+        "only for a test whose result or readings were outside the limits; Closed does not say "
+        "whether the conclusion confirmed the result or invalidated it. For a test of a "
+        "stability pull or a reassessment (including additional testing of a released lot) the "
+        "lot is the one studied or reassessed: the investigation holds the pull, the "
+        "reassessment or the additional testing, and is not part of that lot's record. For a "
+        "test of a cleaning sample, taken from production equipment, the lot number is null. "
         "Environmental excursion investigations (EI-) are not found here. No result is "
         "returned. Read only: nothing is changed or signed."
     ),
@@ -663,23 +670,25 @@ def find_test(call, arguments):
 
 
 def investigation_status(inv):
-    """The status of an out-of-specification investigation as the staff list and record show it
-    (analytical/_investigation_status.html), in words."""
-    if inv.is_open:
-        phase = "Phase I open" if inv.phase == inv.Phase.LABORATORY else "Phase II open"
-        test = inv.test
-        if inv.lot_id is not None:
-            held = "lot"
-        elif test.reassessment_id is not None:
-            held = "additional testing" if test.reassessment.event else "reassessment"
-        elif test.cleaning_sample_id is not None:
-            held = "verification"
-        else:
-            held = "pull"
-        return f"{phase} · {held} held"
-    if inv.outcome == inv.Outcome.CONFIRMED:
-        return "Closed · OOS confirmed"
-    return "Closed · original invalidated"
+    """The status of an out-of-specification investigation in words. While it is open, as the
+    staff list and record show it (analytical/_investigation_status.html): the phase and what
+    the investigation holds. Once concluded, INVESTIGATION_CLOSED without the outcome."""
+    if inv.phase == inv.Phase.LABORATORY:
+        phase = "Phase I open"
+    elif inv.phase == inv.Phase.FULL:
+        phase = "Phase II open"
+    else:
+        return INVESTIGATION_CLOSED
+    test = inv.test
+    if inv.lot_id is not None:
+        held = "lot"
+    elif test.reassessment_id is not None:
+        held = "additional testing" if test.reassessment.event else "reassessment"
+    elif test.cleaning_sample_id is not None:
+        held = "verification"
+    else:
+        held = "pull"
+    return f"{phase} · {held} held"
 
 
 def find_investigation(call, arguments):
@@ -709,7 +718,6 @@ def find_investigation(call, arguments):
         .only(
             "pk",
             "phase",
-            "outcome",
             "lot",
             "test__test_code",
             "test__cleaning_sample",

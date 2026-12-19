@@ -1,14 +1,14 @@
 """Assistant access, second increment: the out-of-specification investigation look-up group.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
-Investigations group, with synthetic accounts, lots, samples, stability pulls, tests and
-investigations made through the production services, and Django's test client in place of an
-assistant.
+Investigations group, with synthetic accounts, lots, samples, stability pulls, reassessments,
+cleaning samples, tests and investigations made through the production services, and Django's
+test client in place of an assistant. The status in words is checked against the staff pages'
+own template, branch by branch, in test_investigation_status.py.
 """
 
 import json
 from decimal import Decimal
-from itertools import product
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -21,7 +21,7 @@ from django.utils.html import strip_tags
 from accounts.services import ROLES, assign_roles
 from analytical import fixtures
 from analytical import services as analytical
-from analytical.models import AnalyticalTest, Investigation
+from analytical.models import Investigation
 from assistants import lookups
 from assistants.models import AssistantCall
 from assistants.services import current_access
@@ -29,14 +29,17 @@ from assistants.tests.test_connections import CLIENT, call, connect, sign
 from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
+from cleaning.tests import conftest as cleaning
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.tests.conftest import people as people  # noqa: F401
 from laboratory.tests.helpers import PIN, make_lot, make_sample
 from monitoring.models import Investigation as ExcursionInvestigation
 from nonconformances.services import Reference
-from quality.models import Lot, Reassessment
+from quality.models import Lot
 from stability.tests import helpers as stability
+from tests import test_reassessment as reassessment
+from tests.issuer_setup import approved_issuer as approved_issuer  # noqa: F401
 
 pytestmark = pytest.mark.django_db(transaction=True)
 STUDIED_LOT = "SYN-STB-LOT-1"  # stability.tests.helpers.lot_of
@@ -45,8 +48,14 @@ STUDIED_LOT = "SYN-STB-LOT-1"  # stability.tests.helpers.lot_of
 INVESTIGATIONS = {
     "phase I": ("Phase I open · lot held", "identity", "SYN-LOT-0094"),
     "phase II": ("Phase II open · lot held", "identity", "SYN-LOT-0095"),
-    "confirmed": ("Closed · OOS confirmed", "identity", "SYN-LOT-0096"),
+    # Concluded: the pages say how, the look-up gives only that it is closed.
+    "confirmed": (lookups.INVESTIGATION_CLOSED, "identity", "SYN-LOT-0096"),
     "stability": ("Phase I open · pull held", "assay", STUDIED_LOT),
+    "cleaning": ("Phase I open · verification held", "api", None),
+}
+# What the staff list and record show for each: the same, with the outcome once concluded.
+SHOWN = {key: status for key, (status, _code, _lot) in INVESTIGATIONS.items()} | {
+    "confirmed": "Closed · OOS confirmed"
 }
 
 
@@ -87,9 +96,9 @@ def out_of_specification(people, number, reference):
 
 
 @pytest.fixture
-def investigations(synthetic_testing, people):
+def investigations(synthetic_testing, people, django_user_model):
     """Keyed as INVESTIGATIONS: a Phase I, a Phase II and a concluded investigation of three
-    lots, and a Phase I investigation of a stability pull."""
+    lots, and Phase I investigations of a stability pull and of a cleaning sample."""
     found = {
         key: out_of_specification(people, INVESTIGATIONS[key][2], f"SYN-SMP-INV-{index}")
         for index, key in enumerate(("phase I", "phase II", "confirmed"))
@@ -131,6 +140,12 @@ def investigations(synthetic_testing, people):
     (test,) = stability.assign(people, stability.pulled(people, study))
     stability.observe(people, test, "90.0")  # the assay limits are 95.0 to 105.0
     _, found["stability"] = stability.submit(people, test)
+    crew = cleaning.make_people(django_user_model)
+    verification = cleaning.start(crew, cleaning.make_plan(crew, cleaning.make_method(crew)))
+    cleaning.log_all(crew, verification)
+    swab = cleaning.by_key(verification)[("bowl", "api")]
+    _, found["cleaning"] = cleaning.result(crew, swab, "12.4")  # the limit is 10 µg/swab
+    assert all(found.values())
     return {key: fresh(inv) for key, inv in found.items()}
 
 
@@ -188,36 +203,6 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
     assert tool_names(client, token) == ["who_am_i", "find_test"]
 
 
-def test_the_identifier_length_fits_every_canonical_record_number():
-    longest = lookups.INVESTIGATION_PREFIX + "9" * 18
-    assert len(longest) == lookups.INVESTIGATION_IDENTIFIER_LENGTH
-    assert Investigation(pk=int("9" * 18)).label == longest
-
-
-@pytest.mark.parametrize(
-    ("phase", "outcome", "subject", "event"),
-    [
-        *product(("laboratory", "full"), [""], ("lot", "pull", "cleaning_sample"), [""]),
-        *product(("laboratory", "full"), [""], ["reassessment"], ("", "complaint")),
-        ("closed", "confirmed", "lot", ""),
-        ("closed", "invalidated", "lot", ""),
-        ("closed", "confirmed", "pull", ""),
-        ("closed", "invalidated", "cleaning_sample", ""),
-    ],
-)
-def test_the_status_is_the_one_the_staff_pages_show(phase, outcome, subject, event):
-    """Every branch of analytical/_investigation_status.html, on unsaved records."""
-    test = AnalyticalTest(pk=2)
-    if subject == "lot":
-        test.lot_id = 3
-    elif subject == "reassessment":
-        test.reassessment = Reassessment(pk=4, event=event)
-    else:
-        setattr(test, f"{subject}_id", 5)
-    inv = Investigation(pk=1, phase=phase, outcome=outcome, lot_id=test.lot_id, test=test)
-    assert lookups.investigation_status(inv) == shown_status(inv)
-
-
 # The investigation look-up
 
 
@@ -234,28 +219,16 @@ def test_a_quality_person_finds_an_investigation_by_its_exact_identifier(
     assert result["isError"] is False
     assert result["structuredContent"] == {
         "identifier": inv.label,
-        "status": "Closed · OOS confirmed",
+        "status": "Closed",
         "test_identifier": inv.test.label,
         "test_code": "identity",
         "lot_number": "SYN-LOT-0096",
         "url": staff_link(inv),
     }
+    # Record facts only, and the text holds nothing more: not the result, the trigger, the
+    # entries, the outcome of the conclusion, the nonconformance, the people or the times.
     assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
-    # Record facts only: not the result, the trigger, the entries, the conclusion, the
-    # nonconformance, the people or the times.
-    text = result["content"][0]["text"]
-    for withheld in (
-        "1.50",
-        "1.5",
-        inv.trigger,
-        "laboratory error",
-        "NC-SYN",
-        "Independent",
-        "analyst",
-        "quality",
-        "_at",
-    ):
-        assert withheld not in text, withheld
+    assert fresh(inv).outcome == "confirmed" and "1.50" in inv.trigger
 
     # The link opens the staff page, which asks for the usual sign-in.
     client.logout()
@@ -268,6 +241,8 @@ def test_an_unknown_or_inexact_identifier_answers_as_not_found(
     token = connect(client, users["quality"])["access_token"]
     inv = investigations["phase I"]
     pk = inv.pk
+    excursion = ExcursionInvestigation.objects.create(opened_by=users["quality"])
+    assert excursion.identifier == f"EI-{excursion.pk}"
     asked = [
         f"INV-{Investigation.objects.order_by('-pk').first().pk + 1}",
         f"inv-{pk}",
@@ -285,10 +260,12 @@ def test_an_unknown_or_inexact_identifier_answers_as_not_found(
         "INV-١",  # a non-ASCII digit
         "INV-" + "9" * 18,
         inv.test.label,  # the test that opened it
-        f"EI-{pk}",  # an environmental excursion investigation's prefix
+        # An environmental excursion investigation is not found here, by its own identifier
+        # or under this prefix.
+        excursion.identifier,
+        f"INV-{excursion.identifier}",
         INVESTIGATIONS["phase I"][2],
     ]
-    assert not ExcursionInvestigation.objects.exists()
     for identifier in asked:
         response = find_investigation(client, token, {"identifier": identifier})
         assert response.status_code == 200
@@ -347,16 +324,47 @@ def test_each_role_allowed_reads_only_what_its_investigation_page_shows(
             "lot_number": lot_number,
             "url": staff_link(inv),
         }, key
-        # The list shows the same status beside the identifier, and the record the same
-        # investigation, test, code and lot.
-        assert f"{inv.label} {status}" in listed, key
+        # The staff pages show the same status while the investigation is open; once it is
+        # concluded they add the outcome, which the look-up withholds.
+        shown = SHOWN[key]
+        assert shown == status or (inv.phase == "closed" and shown.startswith(f"{status} · ")), key
+        # The list shows one row with the identifier, that status, the lot (the equipment for
+        # a cleaning sample) and the test with its code.
+        subject = lot_number or cleaning.EQUIPMENT
+        row = f"{inv.label} {shown} {subject}{inv.test.label} {test_code}"
+        assert row in listed, (key, row)
+        # The record is the same investigation and shows the same status, test and lot.
         page = client.get(facts["url"])
         assert page.status_code == 200, key
         assert page.context["inv"].pk == inv.pk, key
-        assert shown_status(page.context["inv"]) == status, key
-        content = page.content.decode()
-        for shown in (inv.label, inv.test.label, test_code, lot_number):
-            assert shown in content, (key, shown)
+        assert shown_status(page.context["inv"]) == shown, key
+        content = " ".join(strip_tags(page.content.decode()).split())
+        for fact in (inv.label, shown, inv.test.label, subject):
+            assert fact in content, (key, fact)
+
+
+def test_an_investigation_of_a_reassessment_names_the_lot_reassessed(
+    client, users, investigation_lookups, django_user_model, approved_issuer
+):
+    world = reassessment.released_world(django_user_model)
+    item = reassessment.begin(world)
+    test, inv = reassessment.submit_all(world, item, impurity="5.50")["impurity"]
+    assert inv is not None and inv.lot_id is None
+    token = connect(client, users["quality"])["access_token"]
+    facts = find_investigation(client, token, {"identifier": inv.label}).json()["result"]
+    assert facts["structuredContent"] == {
+        "identifier": inv.label,
+        "status": "Phase I open · reassessment held",
+        "test_identifier": test.label,
+        "test_code": "impurity",
+        "lot_number": world["lot"].number,
+        "url": staff_link(inv),
+    }
+    client.force_login(users["quality"])
+    page = client.get(staff_link(inv))
+    assert shown_status(page.context["inv"]) == "Phase I open · reassessment held"
+    content = page.content.decode()
+    assert item.label in content and world["lot"].number in content
 
 
 @pytest.mark.parametrize(

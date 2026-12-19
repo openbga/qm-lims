@@ -99,7 +99,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         author=admin,
         status="approved",
         effective_from=timezone.now() - timedelta(hours=1),
-        policy={"required_tests": ["assay"]},
+        policy={"required_tests": ["assay", "identity"]},
     )
     lot = Lot.objects.create(
         number="LOT-TEST-001", material="Synthetic material", rules=rules, created_by=admin
@@ -157,6 +157,12 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         requirement_hash=canonical_hash(payload),
         created_by=admin,
     )
+    # An identity result of 1.50 against limits of 0.90 to 1.10, as submitted by an analyst,
+    # and the investigation its submission opens.
+    analyst = django_user_model.objects.create_user(
+        "analyst.test", password=PASSWORD, first_name="Test", last_name="Analyst"
+    )
+    analyst.groups.add(Group.objects.get_or_create(name="analyst")[0])
     identity = requirement_payload("identity")
     failed = AnalyticalTest.objects.create(
         lot=lot,
@@ -165,10 +171,19 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         requirement=identity,
         requirement_hash=canonical_hash(identity),
         state=AnalyticalTest.State.SUBMITTED,
-        created_by=admin,
+        mean_value=Decimal("1.50"),
+        reportable_value=Decimal("1.50"),
+        reportable_text="1.50",
+        conforms=False,
+        evaluated_at=timezone.now(),
+        submitted_by=analyst,
+        created_by=analyst,
     )
     investigation = Investigation.objects.create(
-        lot=lot, test=failed, trigger="Synthetic out-of-specification result", opened_by=admin
+        lot=lot,
+        test=failed,
+        trigger="Out-of-specification identity result 1.50",
+        opened_by=analyst,
     )
     plan, _draft = create_plan(
         actor=person,
@@ -370,8 +385,10 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             page.get_by_role("heading", name=re.compile(investigated["identifier"]))
         ).to_be_visible()
         expect(page.get_by_text(investigated["status"], exact=True).first).to_be_visible()
-        expect(page.get_by_text(failed.label, exact=True).first).to_be_visible()
-        expect(page.get_by_text("LOT-TEST-001").first).to_be_visible()
+        header = page.locator(".vr-page-meta")
+        expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
+        row = page.get_by_role("row", name=re.compile(failed.label))
+        expect(row.get_by_text("Out of specification", exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-investigation-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
