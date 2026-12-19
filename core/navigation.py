@@ -181,7 +181,7 @@ SECTIONS = (
                 "assistants:calls",
                 "list",
                 views=("assistants:calls",),
-                requires="can_view_audit",
+                requires="can_view_assistant_calls",
             ),
         ),
         requires="can_view_workspace",

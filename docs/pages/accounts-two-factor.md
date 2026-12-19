@@ -4,7 +4,7 @@ urls: accounts:two_factor
 views: accounts.views.two_factor_page
 templates: accounts/two_factor.html, accounts/two_factor_codes.html
 models: accounts.User, accounts.SecurityKey, accounts.RecoveryCode, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Manage your own second sign-in factor: security keys and passkeys, an authenticator app and one-time recovery codes. Add or remove factors, make new codes, or turn it off.
 ---
 
@@ -82,6 +82,8 @@ Every action needs your current password. When two-factor sign-in is on it also 
 | Status values | `User`, authenticator device, `SecurityKey`, `RecoveryCode.used_at` | Display | — | Since, keys, app, last accepted code, unused count, required |
 
 ## Rules and hidden logic
+
+A role that requires two-factor sign-in in any laboratory makes it mandatory for the whole account.
 
 - **Re-authentication**: every change needs your current password; with two-factor on it also needs a current code or key answer. Wrong passwords, wrong codes and refused keys count toward the same consecutive-failure limit and lock as sign-in (default five failures, 15 minutes). A wrong password shows **Current password was not accepted.**, a wrong code **The code was not accepted.** and a refused key **The security key was not accepted.**; while the account is locked, even the correct password and code get these messages. A key request older than 10 minutes, or one the page has since replaced (another tab, a reload, the same answer sent twice), shows **The security key request expired. Try again.** and is not counted. Pressing Enter in the form does nothing: choose an action button, so that Enter can never remove a key. With two-factor on, an empty code and no key answer shows **Use your security key, or enter a code.** (when a key is usable here) or **Enter the 6-digit code from your authenticator app, or a recovery code.**
 - **Validation messages**: **Enter the 6-digit code from your authenticator app, or a recovery code.** for text of neither shape; **This field is required.** for a missing password; **Two-factor sign-in is required for your account, so it cannot be turned off. Set up a new authenticator app instead.** for a required account. Errors return status 422 with the password and code blank.

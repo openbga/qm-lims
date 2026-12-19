@@ -3,14 +3,14 @@
 {% comment %}One account (admin): identity, roles, status, credentials, the signed account actions and the account's history (newest first). Context: target, evidence, two_factor, single_sign_on, single_sign_on_configured, single_sign_on_issuer, actions [(label, url)], history (a page of audit events).{% endcomment %}
 {% block page_title_class %} vr-data{% endblock %}
 {% block breadcrumbs %}{% url 'accounts:user_list' as users_url %}{% breadcrumbs section="Users and roles" section_url=users_url current=target.username %}{% endblock %}
-{% block page_meta %}{% page_meta %}<li>{% if target.is_active %}{% status label="Active" tone="success" %}{% else %}{% status label="Inactive" tone="neutral" %}{% endif %}</li><li>{{ evidence.roles|join:", "|default:"No role assigned" }}</li>{% endpage_meta %}{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% if target.is_active %}{% status label="Active" tone="success" %}{% else %}{% status label="Inactive" tone="neutral" %}{% endif %}</li><li>{% if current_lab %}{{ current_lab.code }} · {% endif %}{{ evidence.roles|join:", "|default:"No role assigned" }}</li>{% endpage_meta %}{% endblock %}
 {% block page_actions %}{% for label, url in actions %}{% if forloop.counter <= 3 %}<a class="btn btn-outline-secondary" href="{{ url }}">{{ label }}</a>{% endif %}{% endfor %}{% if actions|length > 3 %}{% more_actions %}{% for label, url in actions %}{% if forloop.counter > 3 %}<li><a class="dropdown-item" href="{{ url }}">{{ label }}</a></li>{% endif %}{% endfor %}{% endmore_actions %}{% endif %}{% endblock %}
 {% block content %}
 {% panel title="Account" heading_id="account-heading" class="mb-3" %}
   <dl class="vr-facts mb-0">
     {% fact label="Identity" value=target.get_full_name|default:"Not supplied" %}
     {% fact label="Email" value=target.email|default:"Not supplied" %}
-    {% fact label="Roles" value=evidence.roles|join:", "|default:"No role assigned" %}
+    {% fact label="Roles" %}{% if current_lab %}{{ current_lab.code }} · {% endif %}{{ evidence.roles|join:", "|default:"No role assigned" }}{% endfact %}
     {% fact label="Status" value=target.is_active|yesno:"Active,Inactive" %}
     {% fact label="Last sign-in" %}{% if target.last_login %}{{ target.last_login|when }}{% else %}Never signed in{% endif %}{% endfact %}
     {% if target.lab_ops_delivery %}
@@ -26,6 +26,14 @@
     {% fact label="Django staff / superuser" %}{{ target.is_staff|yesno:"Yes,No" }} / {{ target.is_superuser|yesno:"Yes,No" }} (read-only){% endfact %}
   </dl>
 {% endpanel %}
+{% if lab_choices %}
+{% panel title="Laboratory assignments" class="mb-3" %}
+  <p>Assign roles separately for each laboratory. Admin manages accounts across the organization from the original laboratory.</p>
+  <ul>{% for laboratory, roles in lab_choices %}<li>{{ laboratory }} · {{ roles|join:", "|default:"No access" }}
+  {% if laboratory.primary %} · <a href="{% url 'accounts:user_action' target.pk 'roles' %}">Assign roles</a> (original laboratory)
+  {% elif target.pk != user.pk %} · <a href="{% url 'accounts:user_action' target.pk laboratory.code|add:'-assignment' %}">Assign laboratory roles</a>{% endif %}</li>{% endfor %}</ul>
+{% endpanel %}
+{% endif %}
 {% history_panel events=history title="Account history" heading_id="account-history-heading" empty_title="No account events recorded" %}
   {% for event in history %}{% history_item title=event.action|action_label action=event.action at=event.occurred_at actor=event.actor reason=event.reason extra="accounts/includes/account_evidence.html" %}{% endfor %}
   {% fill footer %}{% if history %}{% pagination page_obj=history noun="account events" %}{% endif %}{% endfill %}

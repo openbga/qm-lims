@@ -4,7 +4,7 @@ urls: laboratory:equipment_work_new, laboratory:service_report_download
 views: laboratory.work_views.equipment_work_new, laboratory.work_views.service_report_download
 templates: ops/upload.html, 413.html
 models: laboratory.Equipment, laboratory.EquipmentWork, laboratory.ServiceReport, core.AuditEvent
-reviewed: 2026-12-15
+reviewed: 2026-12-19
 summary: Record who worked on the instrument and what they did. Attach the service report and decide whether the instrument needs a check or calibration before use.
 ---
 
@@ -65,6 +65,8 @@ The dialog or page shows the equipment ID and size limit above the form. The dow
 | Expected revision (hidden) | `Equipment.revision` | Integer | Yes | Equipment version shown |
 
 ## Rules and hidden logic
+
+After lab registration, the staff list offers active people assigned to the current lab.
 
 Select exactly one performer. Work in the future, an invalid date or a changed equipment revision is refused. A rejected form returns status 422. File names must have a usable base name of at most 200 characters. Empty files and uploads above the per-file or shared storage limit are refused. A request over the request limit returns 413. Downloads are private, uncached binary attachments. A download adds no audit event.
 

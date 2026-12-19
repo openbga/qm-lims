@@ -158,6 +158,7 @@
     "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
 ]
 "OQ-004" = [
+    "tests/test_workspaces.py",
     "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
     "assistants/tests/test_lookups.py",
@@ -198,6 +199,7 @@
     "e2e/test_admin_dashboard_journey.py",
     "e2e/test_auditor_dashboard_journey.py",
     "e2e/test_account_access.py",
+    "e2e/test_multi_lab_journey.py",
     "e2e/test_analyst_dashboard_journey.py",
     "e2e/test_reviewer_dashboard_journey.py",
     "e2e/test_quality_dashboard_journey.py",
@@ -288,6 +290,8 @@
     "worksheets/tests/test_links.py::test_frozen_hashes_and_unique_assigned_line_are_verified",
 ]
 "OQ-006" = [
+    "tests/test_workspaces.py",
+    "e2e/test_multi_lab_journey.py",
     "analytical/tests/test_contract_mass_variation.py",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_contract_staged.py",

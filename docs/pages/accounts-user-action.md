@@ -3,8 +3,8 @@ title: Account action
 urls: accounts:user_action
 views: accounts.views.user_action
 templates: accounts/form.html
-models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-14
+models: accounts.User, auth.Group, workspaces.Laboratory, workspaces.Assignment, core.PINCredential, core.AuditEvent, core.ElectronicSignature
+reviewed: 2026-12-19
 summary: Authorize one change to an existing account: identity, roles, activation, password, PIN, two-factor sign-in or organization link. Admin role, a reason and your signature PIN are required.
 ---
 
@@ -13,8 +13,8 @@ summary: Authorize one change to an existing account: identity, roles, activatio
 1. Change [[First name]], [[Last name]] or [[Email]], then enter a [[Reason]].
 2. Enter your [[Signing username]] and [[Signature PIN]], then select [[Sign and update identity]].
 ### Change roles
-1. Under [[Roles]], check every role the account should hold. Leave all unchecked to revoke all roles.
-2. Enter a [[Reason]] and your signing username and PIN, then select [[Sign and assign roles]].
+1. Check which laboratory you are changing. Under [[Roles]], check every role the account should hold there. Clear all to remove access to that lab.
+2. Enter a [[Reason]] and your signing username and PIN. Select [[Sign and assign roles]] for the original lab or [[Sign and assign laboratory roles]] for an additional lab.
 ### Force a password reset
 1. Optionally enter a [[Temporary password]] and [[Confirm temporary password]]. Leave both blank to keep the current password for the next sign-in.
 2. Enter a [[Reason]] and your signing username and PIN, then select [[Sign and force password reset]].
@@ -50,7 +50,8 @@ Submit buttons and editable fields below appear only when the form is available.
 | Page action / submit label | Conditional fields | Effect and guard |
 |---|---|---|
 | Update identity / Sign and update identity | First name, Last name, Email | Updates name/contact; username stays unchanged |
-| Assign roles / Sign and assign roles | Roles | Replaces the entire role set; none revokes all roles. No self-addition; preserve at least one active admin |
+| Assign roles / Sign and assign roles | Roles | Replaces roles in the original lab. Preserve at least one active admin |
+| Assign laboratory roles / Sign and assign laboratory roles | Roles | Replaces roles in the named additional lab only. A second administrator must change your assignments |
 | Deactivate account / Sign and deactivate account | None beyond reason/signing | Disables login; already-inactive accounts and the last active admin are refused. Existing roles and history remain |
 | Reactivate account / Sign and reactivate account | None beyond reason/signing | Enables login; already-active accounts are refused. Does not add roles or clear a required password change |
 | Force password reset / Sign and force password reset | Optional Temporary password and confirmation | Requires a new password after sign-in. Blank keeps the current password for that sign-in; an account without a usable password requires a temporary one. Ends a shared demonstration account's lock on its own password and PIN. Also removes the account's organization sign-in link, if any (whoever knew the old password could have linked their own organization account); the owner links again after signing in |
@@ -70,7 +71,8 @@ Submit buttons and editable fields below appear only when the form is available.
 | Reviewing / resulting revision | `User.management_revision` | Display integer | — | Signature binds current revision + 1 |
 | First name / Last name | `User.first_name`, `last_name` | Text, max 150 each | Identity action | Prefilled current names; both required |
 | Email | `User.email` | Email address | No | Prefilled contact on identity action; blank removes it |
-| Roles | `User.groups` | Role checkboxes | No | Prefilled current roles; select every intended Admin, Analyst, Auditor, Quality or Reviewer role |
+| Laboratory / Current roles | `Laboratory`, `Assignment` | Display values | Additional lab | The site, lab and roles you are changing |
+| Roles | `User.groups` or `Assignment` | Role checkboxes | No | Prefilled current roles; select every intended Admin, Analyst, Auditor, Quality or Reviewer role |
 | Temporary password | `User.password` (hashed if replaced) | Masked text | Conditional | Optional initial reset credential; never displayed back or emailed |
 | Confirm temporary password | — | Masked text | When temporary password supplied | Must match, otherwise Passwords do not match. |
 | Revision (hidden) | `User.management_revision` | Integer | Yes | Rejects an action prepared against an outdated account |
@@ -80,6 +82,8 @@ Submit buttons and editable fields below appear only when the form is available.
 | Signer / meaning | `ElectronicSignature.signer_name`, `meaning` | Display text | — | Names who authorizes the change; the meaning shows as "account authorized" (stored as `account_authorized`) |
 
 ## Rules and hidden logic
+
+**Assign laboratory roles** shows the lab code in its heading and the site and lab under **Laboratory**. The checkboxes replace the roles in just that additional lab. Choose Analyst, Reviewer, Quality or Auditor. Clear all to revoke that lab. Another administrator must manage your own additional lab assignments. **Assign roles** controls the original lab, including the organization’s Admin role. No site gives access to other labs. A signed change records the lab and role sets in account history as `account.lab_roles` and revokes existing sessions across labs.
 
 The inactive Lab Ops delivery account is read-only. Attempting an action on it returns 403 before the signing form opens.
 

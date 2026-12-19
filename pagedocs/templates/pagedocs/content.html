@@ -35,11 +35,11 @@ reference HTML comes from pagedocs.markdown. The review date closes the article.
     </div>
     {% for section in doc.reference %}<details class="pagedocs-section" id="{{ section.anchor }}" data-pagedocs-section>
       <summary>{% icon name="chevron-right" class="pagedocs-chevron" %}<h4 class="pagedocs-section-title">{{ section.title }}</h4></summary>
-      <div class="pagedocs-section-body">{{ section.html }}</div>
+      <div class="pagedocs-section-body">{{ section.html|laboratory_links:current_lab }}</div>
     </details>
     {% endfor %}<p class="pagedocs-none" role="status" data-pagedocs-none hidden>No field or action matches.</p>
   </section>
-  {% else %}<div class="pagedocs-plain">{{ doc.html }}</div>{% endif %}
+  {% else %}<div class="pagedocs-plain">{{ doc.html|laboratory_links:current_lab }}</div>{% endif %}
   <p class="pagedocs-reviewed">Last reviewed <time datetime="{{ doc.reviewed }}">{{ doc.reviewed }}</time></p>
 </article>{% else %}<article class="pagedocs-doc pagedocs-missing" data-pagedocs-for="{{ url_name }}"{% if shell_rtl %} lang="en" dir="ltr"{% endif %}>
   <h2 class="pagedocs-title" id="pagedocs-title" tabindex="-1">Not documented yet</h2>

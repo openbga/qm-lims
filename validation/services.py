@@ -912,7 +912,11 @@ def record_decision(
         raise PermissionDenied(refusal)
     if decision not in AccessDecision.Decision.values:
         raise ValidationError({"decision": "Choose a decision."})
-    account = get_user_model().objects.get(pk=account.pk)
+    from workspaces.access import review_users
+
+    account = review_users().filter(pk=account.pk).first()
+    if account is None:
+        raise PermissionDenied("This account is outside the laboratory's access review.")
     finding = None
     if decision == AccessDecision.Decision.CHANGE:
         if not (note or "").strip():

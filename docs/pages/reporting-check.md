@@ -4,7 +4,7 @@ urls: reporting:check
 views: reporting.views.check, reporting.views.public_check
 templates: reporting/check.html, reporting/_check_answer.html, reporting/check_public.html
 models: reporting.CertificateCheck, reporting.ReportVersion, reporting.Report
-reviewed: 2026-11-18
+reviewed: 2026-12-19
 summary: Find out whether a certificate file someone holds was issued here and whether it is the current version, replaced or withdrawn. Recipients can do the same without an account where the laboratory offers it.
 ---
 
@@ -63,6 +63,8 @@ Compares a certificate file, or its SHA-256, with every version of every certifi
 | Issued to | `Report.recipient` | Display, signed in only | — | The certificate's recipient, or "General certificate (no named recipient)". |
 
 ## Rules and hidden logic
+
+A signed-in check searches the current lab only. The public address checks the original lab only, so additional labs do not show that link.
 
 - **Validation**: "Give the file or its SHA-256, not both."; "Choose the certificate file, or enter its SHA-256."; "A SHA-256 is 64 characters, 0-9 and a-f."; a file over the upload limit: "The file is larger than the limit of …. No issued certificate is that large." A request that declares more than the limit is refused with 413 before it is read.
 - **Answer**: **Withdrawn** for every version of a withdrawn certificate; otherwise **Replaced** for a version an amendment replaced; otherwise **Genuine and current**. It is read under a lock on the certificate, so a check made while an amendment or a withdrawal is signed answers as before or after it, never a mix, and the database refuses to keep a check with any other answer.

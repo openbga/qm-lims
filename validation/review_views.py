@@ -766,7 +766,9 @@ def _form_errors(form, exc):
 def review_decide(request, pk, account):
     require_role(request.user, *services.REVIEWERS)
     review = _review(pk)
-    target = get_object_or_404(get_user_model(), pk=account)
+    from workspaces.access import review_users
+
+    target = get_object_or_404(review_users(), pk=account)
     detail = review_url(review)
     if refusal := services.decision_denial(request.user, review, target):
         messages.warning(request, refusal)

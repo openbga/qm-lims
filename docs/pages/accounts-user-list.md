@@ -4,7 +4,7 @@ urls: accounts:user_list
 views: accounts.views.user_list
 templates: accounts/users.html
 models: accounts.User, accounts.SecurityKey, accounts.LoginThrottle, accounts.InactivityThreshold, core.PINCredential, auth.Group
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Every named account with its roles, status and two-factor sign-in. Find an account, open its record, or create a new one. Admin role only.
 ---
 
@@ -35,6 +35,8 @@ Find an individual account, inspect its access and open a signed account-managem
 Signed-in, active users with the explicit **admin** role. Others receive 403, including superusers without that role. A pending required password change redirects to Change password before management can continue.
 
 ## Layout
+
+When labs are registered, the roles column pairs each role with its laboratory code. The role filter, unused account check and PIN enrollment check include additional labs. Open the account for the site names and assignment actions.
 
 The header has **Inactivity threshold** and **New account**. The accounts card opens with the filter toolbar (Find account, Attention, Two-factor sign-in, Role and Status under **More filters**, **Apply**, and **Clear all** when a filter is set), then a table with Account (the username, with the full name or "Not supplied" and the email below), Roles, Status (Active or Inactive, with "Password change required", "Sign-in locked", "Signature PIN locked" (a lock time still ahead) and "Two-factor sign-in stopped" (too many wrong codes, with a second factor set up) below when they apply), Two-factor sign-in and Last sign-in, then the footer "Showing X–Y of N accounts" with **Columns** (choose and order the columns, saved for your account; Two-factor sign-in and Last sign-in give way first on narrow screens) and paging. Empty states: **No accounts found** with **New account**; **No accounts match these filters** with "Clear or adjust the filters." and **Clear filters**; **These filters cannot be applied** for an invalid filter.
 

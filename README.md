@@ -53,6 +53,10 @@ docker compose exec web python manage.py seed_demo --actor admin --journey   # o
 
 Sign in at <http://127.0.0.1:8000/accounts/login/>. Nothing is seeded automatically; [Synthetic demonstration](#synthetic-demonstration) explains what the optional seed creates and the accounts it prompts for. If port 8000 or 55433 is taken, prefix the `up` command with `WEB_PORT=8080 DB_PORT=55434`. Stop with `docker compose --profile evaluation down`; add `--volumes` to delete the local database.
 
+## Multiple sites and laboratories
+
+One account can have separate roles at each assigned laboratory. Labs share client codes and names. Each keeps its own lots, scientific configuration, results, signatures and certificates. Existing installations keep their original roles and URLs. See [set up multiple laboratories](docs/operations.md#multiple-sites-and-laboratories).
+
 ## Local development
 
 Use Python 3.14, [uv](https://docs.astral.sh/uv/) and Docker Compose. The PostgreSQL port is **55433**. The example database credentials are local-only. Settings read environment variables: copy `.env.example` to `.env` (ignored by Git) and export `UV_ENV_FILE=.env` so that every `uv run` command loads it.

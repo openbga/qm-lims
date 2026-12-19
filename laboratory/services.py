@@ -502,8 +502,13 @@ def record_qualification(*, actor, reason, user=None, equipment=None, training=(
     require_role(actor, *ANY_SCIENTIFIC)
     if user is not None and user.pk == actor.pk:
         raise PermissionDenied("You cannot record qualification evidence for yourself.")
-    if user is not None and not user.is_active:
-        raise ValidationError("The qualified person's account is inactive.")
+    if user is not None:
+        from workspaces.access import laboratory_users
+
+        if not user.is_active:
+            raise ValidationError("The qualified person's account is inactive.")
+        if not laboratory_users().filter(pk=user.pk, is_active=True).exists():
+            raise ValidationError({"user": "Choose an active person assigned to this laboratory."})
     if equipment is not None and (training or values.get("work", "perform") != "perform"):
         raise ValidationError(
             "An instrument is qualified for its use; it has no training and reviews nothing."

@@ -37,6 +37,7 @@ CONCURRENT_DUPLICATES = frozenset(
         ("catalog_specification", "specification_applicability_unique"),
         ("sampling_samplingplan", "sampling_samplingplan_code_key"),
         ("sampling_samplingplan", "sampling_plan_unique"),
+        ("workspaces_client", "workspaces_client_code_key"),
         ("quality_sample", "quality_sample_reference_key"),
         ("quality_lot", "quality_lot_number_key"),
         ("suppliers_supplier", "suppliers_supplier_code_key"),

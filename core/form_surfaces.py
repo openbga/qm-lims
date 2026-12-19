@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from functools import cache
 
-from django.urls import URLResolver, get_resolver
+from django.urls import URLResolver, get_resolver, get_urlconf
 
 # view name -> (dialog size, roles that may open it). Size by the form's fields: sm one column of
 # a few fields; md two columns (the default); lg wide forms, tables of inputs and signing over a
@@ -48,6 +48,7 @@ FORM_SURFACES = {
     # Rule sets
     "core:rule_approve": ("lg", ("quality",)),
     # Lots, receipt, certificates, samples, results, disposition
+    "quality:client_new": ("sm", ("quality",)),
     "quality:lot_new": ("md", ("analyst",)),
     "quality:lot_record": ("md", ("admin", "auditor", "quality")),
     "quality:receipt_new": ("md", ("analyst",)),
@@ -423,13 +424,13 @@ def form_route_patterns(user=None):
     roles = set(user.groups.values_list("name", flat=True))
     return [
         {"pattern": route["pattern"], "size": route["size"]}
-        for route in _route_patterns()
+        for route in _route_patterns(get_urlconf())
         if roles & set(FORM_SURFACES[route["name"]][1])
     ]
 
 
 @cache
-def _route_patterns():
+def _route_patterns(urlconf=None):
     """JavaScript-compatible path regexes of the listed routes, from Django's own routes.
 
     The application's converters use regex syntax shared by Python and JavaScript; Python's
@@ -453,7 +454,7 @@ def _route_patterns():
                 pattern += "$"
             result.append({"name": name, "pattern": "^/" + pattern, "size": FORM_SURFACES[name][0]})
 
-    visit(get_resolver())
+    visit(get_resolver(urlconf))
     return result
 
 

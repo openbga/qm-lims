@@ -1,13 +1,34 @@
 """Shell hooks for the page documentation panel. See pagedocs/templates/pagedocs/*.html."""
 
+import re
+from urllib.parse import urlsplit
+
 from django import template
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils.http import urlencode
 
 from pagedocs.markdown import label_text
 
 register = template.Library()
 register.filter("label_text", label_text, is_safe=True)
+
+
+@register.filter(is_safe=True)
+def laboratory_links(html, lab):
+    """Adjust links after rendering so cached help remains independent of the reader's lab."""
+    if not lab or lab.primary:
+        return html
+
+    def local(match):
+        target = lab.url + match[1]
+        try:
+            resolve(urlsplit(target).path)
+        except Resolver404:
+            # Account and other shared pages stay at their normal URLs.
+            return match[0]
+        return f'href="{target}"'
+
+    return re.sub(r'href="/([^"]*)"', local, html)
 
 
 def _context(context):

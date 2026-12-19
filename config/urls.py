@@ -8,7 +8,7 @@ from reporting.views import public_check
 
 handler403 = "accounts.views.permission_denied"
 
-urlpatterns = [
+common_patterns = [
     path("health/", views.health, name="health"),
     path("ready/", views.ready, name="ready"),
     path("accounts/login/", SignIn.as_view(), name="login"),
@@ -21,6 +21,10 @@ urlpatterns = [
     path("check/", public_check, name="certificate_check"),
     path("accounts/", include("accounts.urls")),
     path("admin/", admin.site.urls),
+    path("", include("assistants.urls")),
+]
+
+laboratory_patterns = [
     path("page-docs/", include("pagedocs.urls")),
     path("whats-new/", include("whatsnew.urls")),
     path("", include("core.urls")),
@@ -41,5 +45,6 @@ urlpatterns = [
     path("cleaning/", include("cleaning.urls")),
     path("", include("labels.urls")),
     path("", include("reporting.urls")),
-    path("", include("assistants.urls")),
 ]
+
+urlpatterns = [*common_patterns, *laboratory_patterns]

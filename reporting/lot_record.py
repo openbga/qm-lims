@@ -1175,10 +1175,14 @@ def _build(actor, lot_pk, purpose, archive):
         }
         for label, title in REFERENCED.items()
     ]
+    from workspaces.schemas import current_laboratory
+
     from .issuer import current, provenance
 
     laboratory = current()
+    workspace = current_laboratory()
     meta = {
+        **({"workspace": workspace.identity()} if workspace else {}),
         "issuing_laboratory": laboratory,
         "provenance": provenance(lot, laboratory),
         "id": export_id,
@@ -1190,6 +1194,7 @@ def _build(actor, lot_pk, purpose, archive):
             "id": lot.pk,
             "number": lot.number,
             "material": lot.material,
+            **lot.client_identity(),
             "state": lot.state,
             "revision": lot.revision,
         },

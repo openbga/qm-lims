@@ -58,9 +58,20 @@ class CreateAccountForm(SignForm):
 
 
 class AccountChangeForm(SignForm):
-    def __init__(self, *args, action, user, **kwargs):
+    def __init__(self, *args, action, user, lab=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if action == "roles":
+        self.lab_assignment = lab if action == "lab_roles" else None
+        if self.lab_assignment:
+            from workspaces.access import LAB_ROLES, assigned_roles
+
+            self.fields["roles"] = forms.MultipleChoiceField(
+                choices=[(r, r.title()) for r in sorted(LAB_ROLES)],
+                required=False,
+                widget=forms.CheckboxSelectMultiple,
+                initial=assigned_roles(user).get(lab.code, []),
+                help_text=f"Clear every role to remove access to {lab}.",
+            )
+        elif action == "roles":
             self.fields["roles"] = forms.MultipleChoiceField(
                 choices=ROLE_CHOICES,
                 required=False,

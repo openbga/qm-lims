@@ -272,7 +272,7 @@ SUPPLIER_RESULTS = "supplier_results"
 OWN_TESTS = "own_tests"
 # Optional. A rule set that carries it is not chosen when a lot is received: it applies, in
 # addition to the lot's own rule set, to every lot whose material, stage and scopes it names.
-# A dimension it leaves out matches every lot. The site is the deployment.
+# A dimension it leaves out matches every lot. The selected laboratory owns the rules.
 APPLIES_TO = "applies_to"
 APPLIES_TO_KEYS = ("materials", "stages", "scopes")
 # Optional. Which of a lot's dates the rule set requires before it is released: its expiry date,

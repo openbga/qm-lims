@@ -4,7 +4,7 @@ urls: quality:lot_record
 views: reporting.views.lot_record_export
 templates: reporting/lot_record.html, reporting/pdf/lot_record.html, reporting/pdf/_lot_record_entry.html
 models: quality.Lot, core.AuditEvent, core.ElectronicSignature, core.AuditReview, analytical.RawDataFile, reporting.ReportVersion, impact.Item, nonconformances.LabOpsRequest, manufacturing.Batch, manufacturing.Link, sampling.SamplePreparation, catalog.InspectionDecision, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.ProductionFacts, stability.StabilityReport, stability.StabilityReportStudy, worksheets.Worksheet, worksheets.Entry, worksheets.Checklist, worksheets.ReadingOrigin, analytical.Observation
-reviewed: 2026-12-17
+reviewed: 2026-12-19
 summary: Download one lot's complete record as a single ZIP file, to keep or hand over for an inspection or review. Exporting changes nothing and is recorded in the lot's audit trail.
 ---
 
@@ -58,6 +58,8 @@ Downloads one lot's complete record as a single ZIP file, to keep or to hand ove
 | Record counts | — | Integers | — | What an export would hold if it were made now; the package counts what it read at its own instant |
 
 ## Rules and hidden logic
+
+When laboratories are registered, the PDF and electronic copy identify the site and lab. The exported lot identity includes the client code and name when one was recorded. Export covers this laboratory only.
 
 The printed record uses the issuing laboratory in force at export, when available. The manufacturer, batch number, distinct supplier and date of manufacture appear where recorded. Each certificate in the package keeps its own issued details.
 

@@ -406,6 +406,9 @@ def nav_values(values, body, slots, has_body):
     flags = {name: values[name] for name in NAV_FLAGS}
     flags["is_authenticated"] = bool(getattr(user, "is_authenticated", False))
     request = values["request"]
+    flags["can_view_assistant_calls"] = flags["can_view_audit"] and not getattr(
+        request, "laboratory", None
+    )
     return {"sections": nav_sections(request, flags) if request else []}
 
 

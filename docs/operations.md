@@ -6,6 +6,26 @@ A restore rehearsal takes a backup with its manifest (`backup_manifest`), restor
 
 Use a fixture that exercises every populated workflow you rely on: approved native specifications, analytical observations, QC and OOS records, laboratory resources and qualifications, stability records and issued PDFs. Test negative trigger mutations, point-in-time recovery, encrypted off-machine backups, runtime-role separation, identity recovery and file media restoration separately. A rehearsal that uses the trusted service channel does not exercise interactive username/PIN signing. A rehearsal alone does not establish RPO/RTO or production recovery acceptance.
 
+## Multiple sites and laboratories
+
+Read [access across sites and laboratories](multi-lab.md) before enabling this on an installation. Each additional lab starts empty. Use a controlled operator shell connected to the intended PostgreSQL 17 database. Use direct or session-pooled connections. Transaction pooling cannot retain the selected schema between statements. Require a trusted schema owner, no untrusted schema writers and a search path that starts in `public` for the original installation. Keep the configured time zone the same across labs.
+
+1. Rehearse the upgrade on a restored copy. Keep a verified whole-database backup and the running revision. Stop concurrent schema changes, record writers and scheduled jobs while enabling labs. Review the client directory and the accounts that already have roles. Existing roles belong to the original lab only.
+2. Run `python manage.py migrate_labs` once per release before starting the new application. It runs Django migrations for the original installation, then every additional lab. A new single-lab installation needs no registration. The original lab’s URL and data are unchanged.
+3. To enable multiple labs, register the existing site and lab first. Substitute the exact codes, names, active administrator username and reason approved for this installation. These commands are synthetic examples.
+
+```sh
+python manage.py provision_lab --primary --site north --site-name North --code chemistry --name Chemistry --actor synthetic.admin --reason "Register the existing laboratory"
+python manage.py provision_lab --site north --site-name North --code physical --name Physical --actor synthetic.admin --reason "Add a second lab at North"
+python manage.py provision_lab --site south --site-name South --code materials --name Materials --actor synthetic.admin --reason "Register Materials at South"
+```
+
+4. Codes start with a lowercase ASCII letter and use up to 24 lowercase letters, digits or hyphens. Use the same name for an existing site code. Lab codes are unique across sites. Registration records the administrator and reason. An interrupted addition stays unavailable. Diagnose the failed migration and resume with `migrate_labs`. Never drop, rename or reuse the schema. Do not register labs on a database scheduled for demonstration reset. Registration blocks `reset_demo` and `seed_demo`.
+5. In **Users and roles**, open a named account. **Assign roles** sets the roles for the original lab. Leave those blank for someone who works only in additional labs. Under **Laboratory assignments**, choose **Assign laboratory roles**, check the roles to keep in that lab, enter a reason and sign. A second administrator must assign you. Clearing all roles removes that lab. A change ends existing sessions. The account history records the signed assignment in the original lab.
+6. Sign in again and open **Account access**. Confirm the site and lab in each link, then check the lab code in the top bar or above the page on smaller screens. Configure the new lab’s rules, methods, qualifications and certificate issuer independently. Verify a shared client with separate synthetic lots and test a denied action and a removed assignment. Keep the results.
+7. Once registered, pass `--lab CODE` even for the original lab on `seed_rules`, `seed_qc_profiles`, `import_erp_lot`, `export_erp_decision`, `archive_records`, `deliver_lab_ops_requests` and `refresh_lab_ops_statuses`. Use separate schedules and output directories per lab. The operator still needs the stated role there. The public certificate check and assistant endpoints serve the original lab only.
+8. Back up and restore the entire database. The manifest compares all registered lab schemas and access views. Verify the copy with the same release and exercise a separate login and assigned lab journey before cutover. Do not restore one lab over another. After adding labs or client links, an older application cannot present those records correctly. Stop writes, retain new evidence and use a reviewed forward fix or a separately verified whole-database recovery point. Do not reverse migrations to roll back code.
+
 ## Laboratory time
 
 `TIME_ZONE` sets one time zone for the installation and defaults to `UTC`. Staff signatures, audit events, histories and records of sampling, test work, QC checks, investigations and supplier certificates show the current laboratory zone. For other zones, the offset is calculated at each recorded instant, so two events in a repeated hour can be distinguished. A change to this setting can change the displayed local day of a past event. Account activity, dashboard times and retirement notices use the zone abbreviation at the recorded instant. Check local date boundaries and filters before changing the zone. The audit CSV and timestamps on issued certificates remain in UTC.
@@ -432,13 +452,13 @@ The repository is <https://github.com/openbga/qm-lims>. Keep `SOURCE_CODE_URL` p
 
 1. Select the reviewed commit whose checks all passed. Record its identifier, keep its [validation pack](#validation-pack-of-a-release) and record a verified backup/recovery point. Inspect pending migrations and compatibility with the currently running version.
 2. Verify that the OpenBGA QM LIMS web service targets its own database and that auto-deploy remains off. In Render's Manual Deploy menu choose the exact reviewed commit. Avoid “latest” when it may have advanced beyond the tested revision.
-3. The configured pre-deploy command is `python manage.py migrate --noinput`. Allow this single serialized migration owner to run; do not launch a second migration from a shell. A failed pre-deploy requires inspection, not bypassing the migration gate.
+3. The configured pre-deploy command is `python manage.py migrate_labs`. Allow this single serialized migration owner to run; do not launch a second migration from a shell. A failed pre-deploy requires inspection, not bypassing the migration gate.
 4. Inspect deploy/migration logs, then verify `/health/`, `/ready/`, login and authorized read/signing flows using controlled synthetic records. Record outcomes and operator/time.
 5. If code is rolled back, first verify compatibility with the already-migrated schema. Code rollback does not reverse migrations. For incompatible/destructive changes, use the separately rehearsed recovery plan and reconcile lost work.
 
 Render supports automatic deployment after CI checks, manual deployment of a selected commit and a pre-deploy stage. Current service configuration remains the source of truth. [Render deployment documentation](https://render.com/docs/deploys), accessed 2026-11-12.
 
-For an exceptional operator-run migration, stop competing deployment attempts first, confirm the shell contains the intended application revision and database, and run `python manage.py showmigrations --plan`, then the reviewed `python manage.py migrate --noinput`, followed by `python manage.py migrate --check` and `python manage.py check`. Never run `makemigrations` on a deployed instance or edit historical migrations to resolve a failure. Do not run seed/reset commands during routine deployment.
+For an exceptional operator-run migration, stop competing deployment attempts first, confirm the shell contains the intended application revision and database, and run `python manage.py showmigrations --plan`, then the reviewed `python manage.py migrate_labs`, followed by `python manage.py migrate --check` and `python manage.py check`. Never run `makemigrations` on a deployed instance or edit historical migrations to resolve a failure. Do not run seed/reset commands during routine deployment.
 
 ## Validation pack of a release
 
@@ -673,7 +693,7 @@ A lot's requirements are assigned under one or more **scopes**: `general`, and a
 | Tests that must be performed for a market, a customer, a material or a stage, whatever the specification says | A rule set whose policy carries `applies_to`, for example `{"scopes": ["eu-market"]}`, `{"materials": ["mat-001"], "stages": ["incoming"]}`. Each key is a list; a key left out matches every lot; one of the listed scopes is enough. The rule set then applies to every such lot beside the lot's own rule set, from the next time the lot's requirements are assigned or replaced |
 | Reliance on a supplier's results under such a rule set | `supplier_results` in that rule set's policy as well: every rule set a lot is under must allow the reliance, and a test any of them lists under `own_tests` stays with the laboratory |
 
-An additional rule set is not offered when a lot is received, and a rule set keeps its kind: create an additional rule set under its own code. Approval refuses a material or stage that does not exist. The site is the deployment; there is no site key.
+An additional rule set is not offered when a lot is received, and a rule set keeps its kind: create an additional rule set under its own code. Approval refuses a material or stage that does not exist. Each lab applies its own rule sets. Site and client do not select rules.
 
 The lot is placed on an **applicability hold** with the reasons when a named scope has nothing configured, a specification or method has no version in force, or a rule set requires a test that no specification applying to the lot requires. Resolve these in the configuration and assign the requirements again.
 

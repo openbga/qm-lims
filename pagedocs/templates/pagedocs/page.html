@@ -3,5 +3,5 @@
 {% block page_header %}{% endblock %}
 {% block content %}
 {% if target %}{% breadcrumbs record="Back to the page" record_url=target current="Page documentation" %}{% else %}{% breadcrumbs current="Page documentation" %}{% endif %}
-<div class="pagedocs-standalone">{% include "pagedocs/content.html" with doc=doc url_name=url_name only %}</div>
+<div class="pagedocs-standalone">{% include "pagedocs/content.html" with doc=doc url_name=url_name current_lab=current_lab only %}</div>
 {% endblock %}

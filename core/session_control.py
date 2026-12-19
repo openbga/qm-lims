@@ -120,9 +120,13 @@ def two_factor_missing(user):
 
 
 def signing_context(actor):
+    from workspaces.schemas import current_laboratory
+
+    lab = current_laboratory()
+    location = {"laboratory": lab.identity()} if lab else {}
     request = current_request.get()
     if request is None:
-        return {"channel": "trusted-service", "components": ["pin"]}
+        return {"channel": "trusted-service", "components": ["pin"], **location}
     if request.method != "POST" or not request.user.is_authenticated or request.user.pk != actor.pk:
         raise ValidationError("Sign in again before signing.")
     if (
@@ -151,6 +155,7 @@ def signing_context(actor):
         raise ValidationError("Session expired. Sign in again before signing.")
     return {
         "channel": "web",
+        **location,
         "components": ["username", "pin"],
         "authenticated_at": started,
         "sign_in_factors": request.session.get("sign_in_factors", ["password"]),
