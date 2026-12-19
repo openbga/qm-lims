@@ -127,12 +127,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     fridge = StorageLocation.objects.create(
         code="FRIDGE-TEST", name="Synthetic refrigerator", condition="2–8 °C", created_by=admin
     )
+    # Minutes in the past: the database refuses a preparation after its own clock, which can lag
+    # this process's.
     portioned = Sample.objects.create(
-        lot=lot, reference="SMP-TEST-002", collected_at=timezone.now(), created_by=admin
+        lot=lot,
+        reference="SMP-TEST-002",
+        collected_at=timezone.now() - timedelta(minutes=3),
+        created_by=admin,
     )
     SampleReceipt.objects.create(
         sample=portioned,
-        received_at=timezone.now(),
+        received_at=timezone.now() - timedelta(minutes=2),
         received_by=admin,
         quantity=Decimal("50"),
         quantity_unit="g",
@@ -151,7 +156,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         quantity_unit="g",
         purpose="Synthetic assay portion",
         location=fridge,
-        taken_at=timezone.now(),
+        taken_at=timezone.now() - timedelta(minutes=1),
         taken_by=admin,
     )
     preparation = SamplePreparation.objects.create(
@@ -160,8 +165,6 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         procedure="SYN-PROC-GRIND",
         procedure_version="2",
         work="Synthetic grinding of the portion.",
-        # The database refuses a time after its own clock, which can lag this process's by a
-        # millisecond; the time the aliquot was taken is past on both and not before it.
         prepared_at=aliquot.taken_at,
         prepared_by=admin,
         recorded_by=admin,
