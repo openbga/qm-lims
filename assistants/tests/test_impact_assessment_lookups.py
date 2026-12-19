@@ -250,7 +250,8 @@ def test_record_facts_only_no_problem_period_records_decisions_or_references(
 @pytest.mark.parametrize(
     "value",
     ["IA-999999", "ia-{pk}", "IA{pk}", "IA-0{pk}", "IA-+{pk}", " IA-{pk}", "IA-{pk} ", "{pk}"]
-    + ["INV-{pk}", "IA-", "IA-%", "IA-1e3", "IA-{pk}.0", "IA-١", "IA-one"],
+    + ["INV-{pk}", "IA-", "IA-%", "IA-1e3", "IA-{pk}.0", "IA-١", "IA-one", "IA-0", "IA- {pk}"]
+    + ["IA-" + "9" * 18],
 )
 def test_an_unknown_or_inexact_identifier_answers_as_not_found(
     client, users, enabled, assessments, value
@@ -348,6 +349,7 @@ def test_characters_no_identifier_can_hold_answer_as_not_found(client, users, en
 
 def test_the_longest_identifier_an_assessment_can_have_fits():
     longest = "IA-" + "9" * 18
+    assert Assessment(pk=int("9" * 18)).label == longest
     assert len(longest) == lookups.ASSESSMENT_IDENTIFIER_LENGTH
     assert lookups.FIND_IMPACT_ASSESSMENT["inputSchema"]["properties"]["identifier"][
         "maxLength"
