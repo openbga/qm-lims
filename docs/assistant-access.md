@@ -30,7 +30,11 @@ prepared solution lot named by its exact identifier, without dates, calibrations
 certificates. The Suppliers group returns the code, best qualification state and staff link of a
 supplier named by its exact code, without its name, location, materials or lots. The Impact
 assessments group returns the identifier, cause, status and staff link of an impact assessment
-named by its exact identifier, without its problem, records, decisions or nonconformance.
+named by its exact identifier, without its problem, records, decisions or nonconformance. The
+Nonconformances group goes the other way: an exact nonconformance number returns the quality
+system and the identifier, status and staff link of each investigation and impact assessment
+whose page shows it, in pages of at most 50, without the link into the quality system or who
+recorded it.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
