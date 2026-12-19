@@ -77,6 +77,11 @@ GROUPS = {
         "Impact assessments: the identifier, cause, status and staff page of an impact "
         "assessment named by its exact identifier, without its problem, records or decisions"
     ),
+    "nonconformances": (
+        "Nonconformances: the investigations and impact assessments that show a nonconformance "
+        "named by its exact number, with its system and the identifier, status and staff page "
+        "of each, without its link or who recorded it"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -135,6 +140,19 @@ ASSESSMENT_PREFIX = "IA-"  # impact.Assessment.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 ASSESSMENT_IDENTIFIER_LENGTH = len(ASSESSMENT_PREFIX) + 18
 ASSESSMENT_NOT_FOUND = "Not found: no impact assessment you may open has this exact identifier."
+NONCONFORMANCE_NUMBER_LENGTH = 60  # nonconformances.Nonconformance.number and LabOpsRequest.number
+NONCONFORMANCE_NOT_FOUND = (
+    "Not found: no investigation or impact assessment you may open shows a nonconformance with "
+    "this exact number."
+)
+NONCONFORMANCE_USAGE = (
+    "find_nonconformance takes number, the exact nonconformance number (1 to "
+    f"{NONCONFORMANCE_NUMBER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+PAGE_SIZE = 50  # rows in one answer of a look-up that can find several records
+# The kind of record as the look-up names it.
+INVESTIGATION_KIND = "Out-of-specification investigation"
+ASSESSMENT_KIND = "Impact assessment"
 
 FIND_LOT = {
     "name": "find_lot",
@@ -770,6 +788,73 @@ FIND_IMPACT_ASSESSMENT = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "cause", "status", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_NONCONFORMANCE = {
+    "name": "find_nonconformance",
+    "title": "Find the records of a nonconformance",
+    "description": (
+        "Look up the out-of-specification investigations and impact assessments that show a "
+        "nonconformance with this exact number on their staff pages, as the person can open "
+        "them, and return for each the quality system that holds the nonconformance (as "
+        "recorded, or OpenBGA Lab Ops for a request Lab Ops delivered), the kind of record, its "
+        "identifier, its status as the investigation or assessment look-up states it and the "
+        "address of its staff page, where the person signs in before acting to see who "
+        "recorded the nonconformance, its link and the record itself. A nonconformance is held "
+        "in a quality system outside this application: the same number can belong to several "
+        "records and to several systems, so compare the system. A number corrected since, or a "
+        "Lab Ops request not yet delivered, is not found. Rows come in pages of at most "
+        f"{PAGE_SIZE}, investigations first, each kind in the order the records were made; "
+        "next_page is the page to ask for next, or null after the last. No link, person, date, "
+        "result or text people wrote is returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "number": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": NONCONFORMANCE_NUMBER_LENGTH,
+                "description": "The exact nonconformance number, such as NC-000123.",
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": "The page of rows to return, from 1.",
+            },
+        },
+        "required": ["number"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "number": {"type": "string"},
+            "records": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "system": {"type": "string"},
+                        "kind": {"type": "string"},
+                        "identifier": {"type": "string"},
+                        "status": {"type": "string"},
+                        "url": {"type": "string"},
+                    },
+                    "required": ["system", "kind", "identifier", "status", "url"],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
+        },
+        "required": ["number", "records", "page", "next_page"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1416,6 +1501,129 @@ def find_impact_assessment(call, arguments):
     }
 
 
+def shown_nonconformance(row, item, kept):
+    """(system, number) of the nonconformance a staff investigation or assessment page shows,
+    or None: an active Lab Ops request once delivered, else the reference recorded, as the
+    signed conclusion kept it once concluded (nonconformances.services.shown)."""
+    from nonconformances import services as nonconformances
+
+    if item is not None and item.active:
+        return (item.SYSTEM, item.number) if item.number else None
+    if shown := nonconformances.shown(row, kept):
+        return shown["system"], shown["number"]
+    return None
+
+
+def nonconformance_records(number, field, records, kept, row_of):
+    """The answer rows (``row_of(system, subject)``) of the investigations or assessments
+    (``field`` and the queryset ``records``) whose staff page shows a nonconformance numbered
+    exactly ``number``, by pk. ``kept`` reads the copy their signed conclusion kept."""
+    from nonconformances.models import LabOpsRequest, Nonconformance
+
+    column = f"{field}_id"
+    candidates = {
+        pk
+        for model in (Nonconformance, LabOpsRequest)
+        for pk in model.objects.filter(number=number).values_list(column, flat=True)
+        if pk is not None
+    }
+    if not candidates:
+        return []
+    # A record has at most one reference row and one Lab Ops request (one-to-one); which of
+    # them its page shows, if either, is decided as the page decides it.
+    within = {f"{column}__in": candidates}
+    rows = {getattr(row, column): row for row in Nonconformance.objects.filter(**within)}
+    items = {getattr(item, column): item for item in LabOpsRequest.objects.filter(**within)}
+    found = []
+    for record in records.filter(pk__in=candidates).order_by("pk"):
+        shown = shown_nonconformance(rows.get(record.pk), items.get(record.pk), kept(record))
+        if shown is not None and shown[1] == number:
+            found.append(row_of(shown[0], record))
+    return found
+
+
+def find_nonconformance(call, arguments):
+    number = arguments.get("number")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"number", "page"}
+        or not isinstance(number, str)
+        or not 1 <= len(number) <= NONCONFORMANCE_NUMBER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(NONCONFORMANCE_USAGE)
+    if "\x00" in number or any(0xD800 <= ord(c) <= 0xDFFF for c in number):
+        raise mcp.NotFound(NONCONFORMANCE_NOT_FOUND)  # PostgreSQL refuses these in text
+    from analytical import views as investigation_pages
+    from analytical.models import Investigation
+    from impact import services as impact_rules
+    from impact import views as assessment_pages
+    from impact.models import Assessment
+
+    found = []
+    try:
+        # The rule of the staff investigation list and record (investigation_detail).
+        investigation_pages.access(call.user)
+    except PermissionDenied:
+        pass
+    else:
+        found += nonconformance_records(
+            number,
+            "investigation",
+            Investigation.objects.select_related("test__reassessment").only(
+                "pk",
+                "phase",
+                "lot",
+                "nonconformance",
+                "test__cleaning_sample",
+                "test__reassessment__event",
+            ),
+            lambda inv: inv.nonconformance,
+            lambda system, inv: {
+                "system": system,
+                "kind": INVESTIGATION_KIND,
+                "identifier": inv.label,
+                "status": investigation_status(inv),
+                "url": call.site + reverse("analytical:investigation_detail", args=[inv.pk]),
+            },
+        )
+    try:
+        # The rule of the staff assessment list and page (impact.views.assessment_list and
+        # assessment_detail).
+        assessment_pages.access(call.user)
+    except PermissionDenied:
+        pass
+    else:
+        found += nonconformance_records(
+            number,
+            "assessment",
+            Assessment.objects.only("pk", "state", "evidence"),
+            lambda assessment: assessment.evidence.get("nonconformance", {}),
+            lambda system, assessment: {
+                "system": system,
+                "kind": ASSESSMENT_KIND,
+                "identifier": assessment.label,
+                "status": impact_rules.status_of(assessment)[0],  # as the list's Status column
+                "url": call.site + reverse("impact:detail", args=[assessment.pk]),
+            },
+        )
+    if not found:
+        raise mcp.NotFound(NONCONFORMANCE_NOT_FOUND)
+    last = -(-len(found) // PAGE_SIZE)
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_nonconformance has {last} page{'s' if last > 1 else ''} for this number: "
+            f"ask for a page from 1 to {last}"
+        )
+    return {
+        "number": number,
+        "records": found[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1435,6 +1643,7 @@ TOOLS = {
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier),
         Tool(FIND_IMPACT_ASSESSMENT, "impact_assessments", find_impact_assessment),
+        Tool(FIND_NONCONFORMANCE, "nonconformances", find_nonconformance),
     )
 }
 

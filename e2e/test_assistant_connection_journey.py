@@ -2,7 +2,8 @@
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
 out-of-specification investigation, a specification, a test method, a certificate of analysis,
 a stability study, a piece of equipment, a reagent lot, a supplier and an impact assessment by
-their exact identifiers, and the person ends the connection under Account access
+their exact identifiers and the records of a nonconformance by its exact number, and the person
+ends the connection under Account access
 (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
@@ -34,6 +35,7 @@ from core.models import RuleSet
 from core.services import set_pin
 from impact.models import Assessment
 from laboratory.models import Equipment, ReagentLot
+from nonconformances.models import Nonconformance
 from quality.models import Lot, Sample
 from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
@@ -104,6 +106,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "reagents",
             "suppliers",
             "impact_assessments",
+            "nonconformances",
         ],
         reason="Synthetic browser journey",
     )
@@ -319,6 +322,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         period_until=timezone.localdate(),
         started_by=admin,
     )
+    # The nonconformance raised with it in the laboratory's quality system.
+    Nonconformance.objects.create(
+        assessment=assessment,
+        system="Synthetic QMS",
+        number="NC-SYN-0500",
+        link="https://qms.example.test/nc/500",
+        step="start",
+        recorded_by=admin,
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -360,6 +372,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["reagents"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["suppliers"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["impact_assessments"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["nonconformances"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -670,6 +683,29 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text=assessment.label)
         expect(row.get_by_text("Equipment", exact=False)).to_be_visible()
         expect(row.get_by_text("Open", exact=True)).to_be_visible()
+        nonconformance_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_nonconformance", "arguments": {"number": "NC-SYN-0500"}},
+        ).json()["result"]["structuredContent"]
+        assert nonconformance_facts == {
+            "number": "NC-SYN-0500",
+            "records": [
+                {
+                    "system": "Synthetic QMS",
+                    "kind": "Impact assessment",
+                    "identifier": assessment.label,
+                    "status": "Open",
+                    "url": base + reverse("impact:detail", args=[assessment.pk]),
+                }
+            ],
+            "page": 1,
+            "next_page": None,
+        }
+        page.goto(nonconformance_facts["records"][0]["url"])
+        expect(page.get_by_text("Synthetic QMS · NC-SYN-0500")).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-nonconformance-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
