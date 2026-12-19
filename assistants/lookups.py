@@ -52,6 +52,10 @@ GROUPS = {
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
         "test method named by its exact code"
     ),
+    "certificates": (
+        "Certificates: the number, status, lot number and staff page of a certificate of "
+        "analysis named by its exact number, without its recipient or contents"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -94,6 +98,8 @@ SPECIFICATION_CODE_LENGTH = 60  # catalog.Specification.code
 SPECIFICATION_NOT_FOUND = "Not found: no specification you may open has this exact code."
 METHOD_CODE_LENGTH = 60  # catalog.Method.code
 METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
+CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
+CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -479,6 +485,48 @@ FIND_METHOD = {
             "url": {"type": "string"},
         },
         "required": ["code", "status", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_CERTIFICATE = {
+    "name": "find_certificate",
+    "title": "Find a certificate of analysis",
+    "description": (
+        "Look up one certificate of analysis by its exact number (such as CoA-LOT-1-1) and "
+        "return the number, its status on the staff certificate list (Not issued; Issued, with "
+        "one issued version; Amended, issued again in a later version that supersedes the "
+        "earlier ones; or Withdrawn, a signed withdrawal that ends the certificate for good), "
+        "the number of the lot it certifies and the address of its staff page, where the "
+        "person signs in to see the recipient, the issued versions and their files, the "
+        "withdrawal and whether every recipient was told before acting. A withdrawn "
+        "certificate is no longer valid. No recipient, scope, result or file is returned. Read "
+        "only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "number": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": CERTIFICATE_NUMBER_LENGTH,
+                "description": "The exact certificate number, as printed on the certificate.",
+            }
+        },
+        "required": ["number"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "number": {"type": "string"},
+            "status": {"type": "string"},
+            "lot_number": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["number", "status", "lot_number", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -917,6 +965,40 @@ def find_method(call, arguments):
     }
 
 
+def find_certificate(call, arguments):
+    number = exact(
+        arguments,
+        "find_certificate",
+        "number",
+        CERTIFICATE_NUMBER_LENGTH,
+        "certificate number",
+        CERTIFICATE_NOT_FOUND,
+    )
+    from reporting import services as staff_rules
+    from reporting.models import Report
+
+    try:
+        # The rule of the staff certificate list and page (reporting.views.report_list and
+        # report_detail).
+        staff_rules.require_reader(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(CERTIFICATE_NOT_FOUND) from None
+    report = (
+        Report.objects.filter(number=number)
+        .select_related("lot")
+        .only("pk", "number", "state", "version_count", "lot__number")
+        .first()
+    )
+    if report is None:
+        raise mcp.NotFound(CERTIFICATE_NOT_FOUND)
+    return {
+        "number": report.number,
+        "status": report.status_label,  # as the Status column of the staff list shows it
+        "lot_number": report.lot.number,
+        "url": call.site + reverse("reporting:detail", args=[report.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -930,6 +1012,7 @@ TOOLS = {
         Tool(FIND_INVESTIGATION, "investigations", find_investigation),
         Tool(FIND_SPECIFICATION, "specifications", find_specification),
         Tool(FIND_METHOD, "methods", find_method),
+        Tool(FIND_CERTIFICATE, "certificates", find_certificate),
     )
 }
 

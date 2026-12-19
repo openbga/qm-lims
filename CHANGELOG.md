@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-18)
+## December 2026 (2026-12-01 to 2026-12-19)
 
 ### High impact
 
@@ -888,6 +888,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Added**: A connected AI assistant can look up a certificate of analysis by its exact number, once an administrator allows it · Account access · 2026-12-19
+
+  **Assistant access** has one more look-up, **Certificates**, off until an administrator signs it on. With it on, a connected assistant gives an exact certificate number and receives the number, the status as the certificate list shows it (**Not issued**, **Issued**, **Amended** or **Withdrawn**), the number of the lot it certifies and the link to the certificate's page. It returns nothing else: no recipient, scope, issued versions, files, certificate data, results, withdrawal reason or reference, or whether recipients were told of a withdrawal. It reads only what the person's own certificate pages show, an unknown number and a certificate the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the number asked for.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - New MCP tool `find_certificate` (structured result `number`, `status`, `lot_number`, `url`), taking one argument `number` (1 to 100 characters, matched exactly) and listed by `tools/list` only while the `certificates` group is in `AssistantAccess.lookups`. It applies the rule of the staff certificate pages (`reporting.services.require_reader`) and never reads the issued versions. Not-found answers, schema errors and the record of calls behave as for `find_specification`. No migration: the group is a new allowed value of the existing setting.
 
 - **Added**: A connected AI assistant can look up a lot's QC state by its exact number, once an administrator allows it · Account access · 2026-12-18 · [#237](https://github.com/openbga/qm-lims/pull/237)
 

@@ -1,7 +1,8 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
-out-of-specification investigation, a specification and a test method by their exact identifiers,
-and the person ends the connection under Account access (website/roadmap.html#assistant-access).
+out-of-specification investigation, a specification, a test method and a certificate of analysis
+by their exact identifiers, and the person ends the connection under Account access
+(website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
 content security policy names that one address in form-action.
@@ -31,6 +32,7 @@ from catalog.services import create_material, create_method, create_specificatio
 from core.models import RuleSet
 from core.services import set_pin
 from quality.models import Lot, Sample
+from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability.models import StorageLocation
@@ -92,6 +94,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "investigations",
             "specifications",
             "methods",
+            "certificates",
         ],
         reason="Synthetic browser journey",
     )
@@ -233,6 +236,18 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         effective_until=timezone.now() + timedelta(days=365),
         reason="Synthetic browser journey",
     )
+    # A certificate series opened for a released lot and not yet issued (reporting.services).
+    certificate = open_report(
+        actor=person,
+        lot=Lot.objects.create(
+            number="LOT-TEST-002",
+            material="Synthetic material",
+            rules=rules,
+            state="released",
+            created_by=admin,
+        ),
+        recipient="Synthetic Customer A",
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -268,6 +283,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["investigations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["specifications"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["methods"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["certificates"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -460,6 +476,25 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="method-test-001")
         expect(row.get_by_text("No approved version")).to_be_visible()
         expect(row.get_by_text("Draft pending")).to_be_visible()
+        certified = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_certificate", "arguments": {"number": certificate.number}},
+        ).json()["result"]["structuredContent"]
+        assert certified == {
+            "number": "CoA-LOT-TEST-002-1",
+            "status": "Not issued",
+            "lot_number": "LOT-TEST-002",
+            "url": base + reverse("reporting:detail", args=[certificate.pk]),
+        }
+        page.goto(certified["url"])
+        expect(page.get_by_role("heading", name="CoA-LOT-TEST-002-1")).to_be_visible()
+        expect(page.get_by_text("Not issued").first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-certificate-page.png"), full_page=True)
+        page.goto(base + reverse("reporting:list") + "?q=CoA-LOT-TEST-002-1")
+        row = page.get_by_role("row").filter(has_text="CoA-LOT-TEST-002-1")
+        expect(row.get_by_text("Not issued").first).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
