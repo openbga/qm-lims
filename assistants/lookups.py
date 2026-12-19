@@ -60,6 +60,15 @@ GROUPS = {
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
         "stability study named by its exact identifier, without its pulls or results"
     ),
+    "equipment": (
+        "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
+        "exact asset ID, without its calibrations, checks or history"
+    ),
+    "reagents": (
+        "Reagents and standards: the identifier, kind, state and staff page of a reagent, "
+        "reference standard or prepared solution lot named by its exact identifier, without its "
+        "supplier, dates or certificates"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -106,6 +115,12 @@ CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
 CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
 STUDY_IDENTIFIER_LENGTH = 60  # stability.Study.identifier
 STUDY_NOT_FOUND = "Not found: no stability study you may open has this exact identifier."
+ASSET_ID_LENGTH = 60  # laboratory.Equipment.asset_id
+EQUIPMENT_NOT_FOUND = "Not found: no equipment you may open has this exact asset ID."
+REAGENT_IDENTIFIER_LENGTH = 60  # laboratory.ReagentLot.identifier
+REAGENT_NOT_FOUND = (
+    "Not found: no reagent, standard or solution lot you may open has this exact identifier."
+)
 
 FIND_LOT = {
     "name": "find_lot",
@@ -575,6 +590,85 @@ FIND_STABILITY_STUDY = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "state", "protocol", "lot_number", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_EQUIPMENT = {
+    "name": "find_equipment",
+    "title": "Find equipment",
+    "description": (
+        "Look up one instrument or other piece of laboratory equipment by its exact asset ID and "
+        "return the asset ID, its fitness for use as the staff equipment list shows it today "
+        "(Ready, Due soon, Not calibrated, Calibration failed, Calibration overdue, Not "
+        "qualified, Check required, Check after the work recorded on it, or Out of service) and "
+        "the address of its staff page, where the person signs in before acting to see the "
+        "calibration due date, the calibrations, qualifications, checks, work and use. No date, "
+        "calibration, reading or history is returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": ASSET_ID_LENGTH,
+                "description": "The exact asset ID, as the equipment list shows it.",
+            }
+        },
+        "required": ["asset_id"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "asset_id": {"type": "string"},
+            "fitness": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["asset_id", "fitness", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_REAGENT_LOT = {
+    "name": "find_reagent_lot",
+    "title": "Find a reagent, standard or solution lot",
+    "description": (
+        "Look up one reagent, reference standard or prepared solution lot by its exact "
+        "identifier and return the identifier, its kind, its state as the staff reagents and "
+        "standards list shows it today (Awaiting release, Released, Expiring soon, Expired, "
+        "Used up, Rejected or Failed in use) and the address of its staff page, where the "
+        "person signs in before acting to see the last day of use, the supplier, the "
+        "certificates and the uses. No name, supplier, date, certificate, stock or use is "
+        "returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": REAGENT_IDENTIFIER_LENGTH,
+                "description": "The exact lot identifier, as the reagents list shows it.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "kind": {"type": "string"},
+            "state": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "kind", "state", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1082,6 +1176,75 @@ def find_stability_study(call, arguments):
     }
 
 
+def find_equipment(call, arguments):
+    asset_id = exact(
+        arguments, "find_equipment", "asset_id", ASSET_ID_LENGTH, "asset ID", EQUIPMENT_NOT_FOUND
+    )
+    from laboratory import views as staff_pages
+    from laboratory.eligibility import equipment_queryset, equipment_status
+
+    try:
+        # The rule of the staff equipment list and page (laboratory.views.equipment_list and
+        # equipment_detail): laboratory.ui.access as laboratory.views imports it.
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(EQUIPMENT_NOT_FOUND) from None
+    # The annotations the Fitness column and the page's status pill are computed from.
+    item = (
+        equipment_queryset()
+        .filter(asset_id=asset_id)
+        .only("pk", "asset_id", "state", "requires_qualification")
+        .first()
+    )
+    if item is None:
+        raise mcp.NotFound(EQUIPMENT_NOT_FOUND)
+    fitness, _tone, _key = equipment_status(item)
+    return {
+        "asset_id": item.asset_id,
+        "fitness": fitness,
+        "url": call.site + reverse("laboratory:equipment_detail", args=[item.pk]),
+    }
+
+
+def find_reagent_lot(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_reagent_lot",
+        "identifier",
+        REAGENT_IDENTIFIER_LENGTH,
+        "lot identifier",
+        REAGENT_NOT_FOUND,
+    )
+    from django.utils import timezone
+
+    from laboratory import views as staff_pages
+    from laboratory.eligibility import failed_in_use_exists, reagent_status
+    from laboratory.models import ReagentLot
+
+    try:
+        # The rule of the staff reagents list and lot page (laboratory.views.reagent_list and
+        # reagent_detail): laboratory.ui.access as laboratory.views imports it.
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(REAGENT_NOT_FOUND) from None
+    lot = (
+        ReagentLot.objects.filter(identifier=identifier)
+        # As the State column of the staff list computes it.
+        .annotate(failed_in_use=failed_in_use_exists())
+        .only("pk", "identifier", "kind", "state", "used_up_at", "culture_medium", "last_use_on")
+        .first()
+    )
+    if lot is None:
+        raise mcp.NotFound(REAGENT_NOT_FOUND)
+    state, _tone = reagent_status(lot, timezone.localdate())
+    return {
+        "identifier": lot.identifier,
+        "kind": lot.get_kind_display(),
+        "state": state,
+        "url": call.site + reverse("laboratory:reagent_detail", args=[lot.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1097,6 +1260,8 @@ TOOLS = {
         Tool(FIND_METHOD, "methods", find_method),
         Tool(FIND_CERTIFICATE, "certificates", find_certificate),
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
+        Tool(FIND_EQUIPMENT, "equipment", find_equipment),
+        Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
     )
 }
 
