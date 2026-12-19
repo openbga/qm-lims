@@ -8,7 +8,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -17,6 +17,7 @@ from catalog.models import Material, Method, Specification
 from core.models import AuditEvent
 from sampling import services as sampling
 from sampling.models import SamplingPlan
+from workspaces.commands import LaboratoryCommand
 
 # Methods that run in a QC batch, with illustrative batch QC checks (synthetic limits).
 BATCH_QC = {
@@ -203,7 +204,7 @@ PROFILES = [
 ]
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = "Create draft synthetic QC profiles for five segments; never approves anything."
 
     def add_arguments(self, parser):

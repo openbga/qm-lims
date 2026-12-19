@@ -198,6 +198,7 @@ REMOTE_FIELDS = [
     (lambda: PlanForm(), "material"),
     (lambda: AssignForm(), "material"),
     (lambda: MaterialChoiceForm(), "material"),
+    (lambda: LotForm(), "client"),
     (lambda: LotForm(), "supplier"),
     (lambda: manufacturing_forms.BatchForm(), "lot"),
     (lambda: manufacturing_forms.MaterialForm(), "lot"),

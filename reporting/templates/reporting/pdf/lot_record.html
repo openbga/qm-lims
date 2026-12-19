@@ -54,6 +54,8 @@ document's own title, section and record rules. Layout only: every printed word 
 {% include "reporting/_issuer.html" with laboratory=meta.issuing_laboratory only %}
 <dl class="vr-facts">
   <div><dt>Material</dt><dd>{{ meta.lot.material }}</dd></div>
+  {% if meta.workspace %}<div><dt>Laboratory</dt><dd>{{ meta.workspace.site_name }} · {{ meta.workspace.lab_name }} ({{ meta.workspace.lab }})</dd></div>{% endif %}
+  {% if meta.lot.client %}<div><dt>Client</dt><dd>{{ meta.lot.client.code }} · {{ meta.lot.client.name }}</dd></div>{% endif %}
   {% include "reporting/_manufacturer.html" with details=meta.provenance only %}
   <div><dt>Status</dt><dd>{{ meta.lot.state|capfirst }}</dd></div>
   {% if container_requirements %}<div><dt>Tests for each sampled container</dt><dd>{{ container_requirements.tests|join:", " }}. {{ container_requirements.exclusions }}</dd></div>{% endif %}

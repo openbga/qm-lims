@@ -2,7 +2,6 @@
 
 from datetime import UTC
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -10,6 +9,7 @@ from django.utils import timezone
 from core.audit import record_event, snapshot
 from core.services import require_role
 from core.uploads import refuse_over_ceiling
+from workspaces.access import laboratory_users
 
 from .models import Equipment, EquipmentWork, ServiceReport
 from .services import RECORDERS, _bump, lock_account
@@ -101,7 +101,7 @@ def record_work(
     if (
         performed_by
         and not (prior and prior.performed_by_id == performed_by.pk)
-        and not get_user_model().objects.filter(pk=performed_by.pk, is_active=True).exists()
+        and not laboratory_users().filter(pk=performed_by.pk, is_active=True).exists()
     ):
         raise ValidationError("Choose an active staff member.")
     stored = prior.report_id if prior else None

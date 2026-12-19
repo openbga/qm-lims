@@ -18,12 +18,12 @@ from django.utils.cache import patch_vary_headers
 from .form_surfaces import FORM_HEADER, FORM_SURFACES, is_dialog_request
 
 
-def is_dialog_form(destination):
+def is_dialog_form(destination, urlconf=None):
     parsed = urlsplit(destination)
     if parsed.scheme or parsed.netloc or not parsed.path.startswith("/"):
         return False
     try:
-        return resolve(parsed.path).view_name in FORM_SURFACES
+        return resolve(parsed.path, urlconf=urlconf).view_name in FORM_SURFACES
     except Resolver404:
         return False
 
@@ -41,7 +41,7 @@ class FormDialogMiddleware:
         result = HttpResponse(status=204, headers=dict(response.headers))
         result.cookies = response.cookies
         del result["Location"]
-        if is_dialog_form(destination):
+        if is_dialog_form(destination, getattr(request, "urlconf", None)):
             result["HX-Location"] = json.dumps(
                 {
                     "path": destination,

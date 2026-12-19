@@ -31,7 +31,7 @@
   }
 
   function post(key, value) {
-    return fetch("/preferences/", {
+    return fetch(document.body.dataset.preferencesUrl || "/preferences/", {
       method: "POST",
       credentials: "same-origin",
       keepalive: true, // completes even if the user leaves the page right after the change

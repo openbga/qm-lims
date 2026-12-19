@@ -144,6 +144,10 @@ class Command(BaseCommand):
                 "seed_demo is available only with DEBUG=true, or on a demonstration deployment "
                 "that sets ALLOW_DEMO_RESET=true."
             )
+        from workspaces.models import Laboratory
+
+        if Laboratory.objects.exists():
+            raise CommandError("Use a separate demonstration database without registered labs.")
         users = get_user_model()
         try:
             actor = users.objects.get(username=options["actor"], is_active=True)

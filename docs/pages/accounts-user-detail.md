@@ -4,7 +4,7 @@ urls: accounts:user_detail
 views: accounts.views.user_detail
 templates: accounts/user.html, includes/history_item.html
 models: accounts.User, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: One account's identity, roles, sign-in and PIN state, and its full history. Start any signed account change from here. Admin role only.
 ---
 
@@ -43,6 +43,8 @@ Sign-in times include the laboratory time zone abbreviation in effect at that in
 The two-factor start date and the organization sign-in link date use the laboratory’s calendar and date format. Last use keeps its time and zone.
 
 ## Actions
+
+**Laboratory assignments** lists each ready lab with its site, code and roles. **Assign roles** controls the original lab. Use **Assign laboratory roles** beside an additional lab for another account. Another administrator must change your own additional lab assignments. The account history keeps the signed changes.
 
 | Action | Shown when | Result |
 |---|---|---|

@@ -767,8 +767,10 @@ def single_sign_on_page(request):
 def access(request):
     from assistants.models import AssistantConnection
     from assistants.services import is_enabled
+    from workspaces.access import choices
 
     context = access_context(request.user)
+    context["laboratories"] = list(choices(request.user))
     context["assistant_access"] = is_enabled()
     context["assistant_connections"] = list(
         AssistantConnection.objects.filter(user=request.user, ended_at=None).order_by(
@@ -776,7 +778,9 @@ def access(request):
         )
     )
     context["page_title"] = (
-        "Account access" if context["has_laboratory_role"] else "No laboratory role assigned"
+        "Account access"
+        if context["has_laboratory_role"] or context["laboratories"]
+        else "No laboratory role assigned"
     )
     return render(request, "accounts/access.html", context)
 
@@ -806,9 +810,10 @@ USER_COLUMNS = (
 def user_list(request):
     from django import forms
     from django.core.paginator import Paginator
-    from django.db.models import Q
+    from django.db.models import Prefetch, Q
 
     from core.services import require_role
+    from workspaces.models import Assignment, Laboratory
 
     from .account_lists import (
         ATTENTION,
@@ -843,6 +848,17 @@ def user_list(request):
         )
     now = timezone.now()
     users = account_states(now).defer("password").prefetch_related("groups").order_by("username")
+    primary = Laboratory.objects.filter(primary=True).first()
+    if primary:
+        users = users.prefetch_related(
+            Prefetch(
+                "assignment_set",
+                queryset=Assignment.objects.select_related("lab", "group").order_by(
+                    "lab__code", "group__name"
+                ),
+                to_attr="grants",
+            )
+        )
     valid = filters.is_valid()
     if valid:
         data = filters.cleaned_data
@@ -854,7 +870,9 @@ def user_list(request):
                 | Q(email__icontains=data["q"])
             )
         if data["role"]:
-            users = users.filter(groups__name=data["role"])
+            users = users.filter(
+                Q(groups__name=data["role"]) | Q(assignment__group__name=data["role"])
+            ).distinct()
         if data["status"]:
             users = users.filter(is_active=data["status"] == "active")
         users = with_two_factor(users, data["two_factor"])
@@ -869,6 +887,7 @@ def user_list(request):
         {
             "page_title": "Users and roles",
             "columns": USER_COLUMNS,
+            "primary_lab": primary,
             "filters": filters,
             "inline_filters": [filters[name] for name in ("q", "attention", "two_factor")],
             "more_filters": [filters[name] for name in ("role", "status")],
@@ -891,6 +910,7 @@ def user_detail(request, pk):
 
     from core.models import AuditEvent
     from core.services import require_role
+    from workspaces.access import choices
 
     from . import two_factor
     from .administration import ACTIONS, safe_snapshot
@@ -924,6 +944,9 @@ def user_detail(request, pk):
         {
             "page_title": target.username,
             "target": target,
+            "lab_choices": list(choices(target, managing=True))
+            if not target.lab_ops_delivery
+            else [],
             "evidence": evidence,
             "two_factor": two_factor.status(target),
             "single_sign_on": SingleSignOnLink.objects.filter(user_id=target.pk).first(),
@@ -1018,7 +1041,19 @@ def user_action(request, pk, action):
     from .forms import AccountChangeForm
 
     require_role(request.user, "admin")
-    if action not in ACTIONS:
+    lab = None
+    if action.endswith("-assignment"):
+        from workspaces.models import Laboratory
+
+        lab = get_object_or_404(
+            Laboratory, code=action.removesuffix("-assignment"), primary=False, ready=True
+        )
+        if pk == request.user.pk:
+            from django.core.exceptions import PermissionDenied
+
+            raise PermissionDenied
+        action = "lab_roles"
+    elif action not in ACTIONS:
         raise Http404
     if request.method not in {"GET", "POST"}:
         return HttpResponseNotAllowed(["GET", "POST"])
@@ -1030,6 +1065,7 @@ def user_action(request, pk, action):
     form = AccountChangeForm(
         request.POST or None,
         action=action,
+        lab=lab,
         user=target,
         initial={"revision": target.management_revision},
     )
@@ -1044,6 +1080,7 @@ def user_action(request, pk, action):
                 actor=request.user,
                 user=target,
                 action=action,
+                lab=lab,
                 expected_revision=form.cleaned_data["revision"],
                 **data,
             )
@@ -1085,10 +1122,11 @@ def user_action(request, pk, action):
     return _account_form(
         request,
         form,
-        ACTIONS[action],
+        f"Assign laboratory roles · {lab.code}" if lab else ACTIONS[action],
         reverse("accounts:user_detail", args=[pk]),
         target,
         unavailable=unavailable,
+        submit="Sign and assign laboratory roles" if lab else "",
     )
 
 

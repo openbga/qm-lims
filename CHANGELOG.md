@@ -8,6 +8,18 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### High impact
 
+- **Added**: Work in several laboratories with different roles at each · Account access · 2026-12-19
+
+  Choose an assigned laboratory under **Account access**. Administrators can sign separate role assignments for each lab, even at the same site. Quality can register a **Client** once and analysts can select it when receiving lots in any lab.
+
+  In the application: **Account access**
+
+  > **Technical notes**
+  >
+  > Apply the workspaces migrations and quality.0018 with `python manage.py migrate_labs`. The original laboratory retains its data, roles and URLs. Register it first with `provision_lab --primary`, then provision each additional lab separately as described in the operations guide. Registering a lab prevents `reset_demo`.
+  >
+  > The shared directory stores immutable site, laboratory and client identities. Additional laboratories have their own PostgreSQL schemas and migration histories. Account changes record `account.lab_roles`. Registration records `laboratory.registered` or `client.registered`. A lot may carry a client in its receipt history and record export. Existing certificate files stay unchanged.
+
 - **Changed**: A withdrawn certificate waits until every recipient it was sent to has been told · Certificates · 2026-12-17
 
   Signing a certificate withdrawal now asks for **Recipients to notify**, each person or company it was sent to, or why no one outside the laboratory needs a notice. The certificate shows **Awaiting notification** until each listed recipient has a recorded notice or a signed statement that it cannot be notified, and **Add recipient** on the certificate record lists one found later. The record's **Recipients to notify** panel, the certificate list, the **Awaiting notification** filter, the QC flow and the quality dashboard all follow this rule.

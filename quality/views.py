@@ -10,10 +10,12 @@ from django.views.decorators.http import require_http_methods
 from accounts.services import ROLES
 from catalog.web import form_status, run
 from core.grids import Column, paginate
+from core.lookups import RemoteSelect
 from core.models import ElectronicSignature
 from core.services import AUDIT_READ_ROLES, MATERIAL_DATES_RULES, require_role
 from stability import enrolment
 from worksheets.models import Worksheet
+from workspaces.models import Client
 
 from . import (
     authority,
@@ -108,6 +110,9 @@ class LotFilterForm(forms.Form):
         choices=[("", "Any queue"), *_queue_choices()],
         required=False,
     )
+    client = forms.ModelChoiceField(
+        queryset=Client.objects.all(), required=False, widget=RemoteSelect("clients")
+    )
     dates = forms.ChoiceField(label="Dates", choices=DATE_FILTERS, required=False)
 
 
@@ -121,7 +126,7 @@ def lot_list(request):
     access(request.user)
     current = LotReceipt.objects.filter(corrected_by__isnull=True)
     lots = dates.annotate_in_force(
-        Lot.objects.select_related("rules").prefetch_related(
+        Lot.objects.select_related("rules", "client").prefetch_related(
             Prefetch("receipts", queryset=current.select_related("supplier"), to_attr="current")
         )
     )
@@ -131,6 +136,10 @@ def lot_list(request):
     chosen = {"state": "", "queue": "", "dates": ""} | filters.cleaned_data
     if not valid:
         filters = LotFilterForm(initial=chosen)
+    if chosen.get("client"):
+        lots = lots.filter(client=chosen["client"])
+    elif request.GET.get("client"):
+        lots = lots.none()
     state = chosen["state"]
     if state:
         lots = lots.filter(state=state)
@@ -179,7 +188,9 @@ def lot_list(request):
             "columns": LOT_COLUMNS,
             "query": query,
             "filters": filters,
-            "filtered": bool(query or state or queue or wanted_dates),
+            "inline_filters": [filters[key] for key in ("state", "queue", "dates")],
+            "more_filters": [filters["client"]],
+            "filtered": bool(query or state or queue or wanted_dates or request.GET.get("client")),
             "can_receive": request.user.groups.filter(name="analyst").exists(),
         },
     )
@@ -554,6 +565,7 @@ def lot_new(request):
                 actor=request.user,
                 number=data["number"],
                 material=data["material"],
+                client=data["client"],
                 rules=data["rules"],
                 reason=data["reason"],
                 receipt=form.receipt_values(),

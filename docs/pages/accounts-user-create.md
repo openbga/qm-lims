@@ -4,7 +4,7 @@ urls: accounts:user_create
 views: accounts.views.user_create
 templates: accounts/form.html
 models: accounts.User, auth.Group, core.PINCredential, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Create a named account with its initial password and laboratory roles. Your signature PIN authorizes it, and the new user must change the password at first sign-in.
 ---
 
@@ -63,6 +63,8 @@ A signing card (the signature band with "New account") states the meaning **acco
 | Starting revision | `User.management_revision` | Display integer | — | New account starts at revision 1 |
 
 ## Rules and hidden logic
+
+In a multi-lab installation, **Roles** grants access to the original laboratory. Leave it blank for someone who works only elsewhere. After creation open the account and use **Laboratory assignments** for each additional lab.
 
 The username `system.lab_ops_delivery` is reserved for Lab Ops delivery. Choose a different username for a person.
 

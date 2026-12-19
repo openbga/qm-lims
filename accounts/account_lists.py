@@ -69,7 +69,11 @@ def needing_attention(users, choice, now, *, days=None):
     members = get_user_model().groups.through.objects.filter(
         user_id=OuterRef("pk"), group__name__in=ROLES
     )
-    users = users.filter(Exists(members))
+    from workspaces.models import Assignment
+
+    users = users.filter(
+        Exists(members) | Exists(Assignment.objects.filter(user_id=OuterRef("pk")))
+    )
     if choice == "pin":
         return users.filter(~Exists(_pins()))
 

@@ -1,4 +1,4 @@
 {% extends "base.html" %}
 {% block title %}Page not found · OpenBGA QM LIMS{% endblock %}
 {% block page_header %}<div class="vr-page-header"><div class="vr-page-header-row"><div><h1 class="vr-page-title">Page not found</h1></div></div></div>{% endblock %}
-{% block content %}<p>This page is unavailable. Return to the <a href="/">workspace</a>.</p>{% endblock %}
+{% block content %}<p>This page is unavailable. Return to the <a href="{% url 'quality:dashboard' %}">workspace</a>.</p>{% endblock %}

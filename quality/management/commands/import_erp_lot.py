@@ -1,12 +1,13 @@
 """Receive a lot from a local goods receipt or production order."""
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 
 from quality import erp
+from workspaces.commands import LaboratoryCommand
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = "Receive one new lot into quarantine from a local oq.erp-lot/1 JSON file."
 
     def add_arguments(self, parser):

@@ -4,7 +4,7 @@ urls: quality:lot_new
 views: quality.views.lot_new
 templates: catalog/form.html
 models: quality.Lot, quality.LotReceipt, suppliers.Supplier, core.RuleSet, suppliers.Reconfirmation
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Receive a new material lot into quarantine with its receipt details: where it came from, what arrived and what the examination on receipt found. Analysts only.
 ---
 
@@ -54,6 +54,7 @@ Receive a manufacturing material lot into quarantine under an approved rule set,
 
 | Field | Model field | Type / units | Required | Meaning and use |
 |---|---|---|---|---|
+| Client | `Lot.client` | Search | No | Registered client, fixed at receipt. |
 | Lot number | `Lot.number` | Text, max 80, unique | Yes | Lot identifier. |
 | Material | `Lot.material` | Text, max 160 | Yes | Material name. |
 | Rule set | `Lot.rules` | Choice of approved rule revisions, shown as "code vN" | Yes | Rule set that fixes the required tests for this lot. Additional rule sets (policy with `applies_to`) are not offered. |
@@ -74,6 +75,8 @@ Receive a manufacturing material lot into quarantine under an approved rule set,
 | Reason | `LotReceipt.reason` | Text, max 2000 | Yes | Why the lot is being received; stored on the receipt record and in both audit events. |
 
 ## Rules and hidden logic
+
+**Client** is optional. Search the shared directory by code or name. Quality can add a client from **Clients**. Receipt permanently links the lot to the selected client and records its code and name in the receipt audit event. This selection does not choose a specification or certificate recipient.
 
 - **Supplier comparison counts.** Each current receipt can count once per controlling qualification. Count by day received, then time recorded. Before assignment a matching material name or code counts conservatively. After a correction, cancellation or earlier receipt, the system checks the remaining lots against all overlapping qualifications. A different comparison can become due immediately. The previous count stays in history. A signed comparison or acceptance is never rewritten.
 

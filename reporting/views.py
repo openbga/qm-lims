@@ -847,7 +847,7 @@ def _check_page(request):
             "page_title": "Check a certificate",
             "form": form,
             "result": result,
-            "public_check": settings.CERTIFICATE_CHECK,
+            "public_check": settings.CERTIFICATE_CHECK and not getattr(request, "laboratory", None),
             "public_url": request.build_absolute_uri(reverse("certificate_check")),
         },
         status=422 if form.errors else 200,

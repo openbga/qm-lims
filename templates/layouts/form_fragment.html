@@ -11,6 +11,7 @@ form's options and script come with it; signature-dialog.js stands aside inside 
     {% block breadcrumbs %}{% endblock %}
     <h1 class="vr-page-title">{% block page_heading %}{{ page_title }}{% endblock %}</h1>
   </div>
+  {% if current_lab and request.resolver_match.namespace != "accounts" %}<p class="text-break">{{ current_lab }}</p>{% endif %}
   {% block page_meta %}{% endblock %}
   {% block page_intro %}{% endblock %}
   <div class="vr-page-actions">{% block page_actions %}{% endblock %}</div>

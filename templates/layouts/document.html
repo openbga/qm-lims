@@ -34,7 +34,7 @@ Every page ends with {% app_footer %} outside <main>.
   {# Synchronous on purpose: sets data-bs-theme from the saved choice before the first paint. #}
   <script src="{% static 'js/theme-init.js' %}"></script>
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true}, {"code": "[45]..", "swap": false, "error": true}]}'>
-  <title>{% block title %}{% if page_title %}{{ page_title }} · OpenBGA QM LIMS{% else %}OpenBGA QM LIMS: {% translate "open-source manufacturing QC LIMS" context "Document title" %}{% endif %}{% endblock %}</title>
+  <title>{% if current_lab %}{{ current_lab.code }} · {% endif %}{% block title %}{% if page_title %}{{ page_title }} · OpenBGA QM LIMS{% else %}OpenBGA QM LIMS: {% translate "open-source manufacturing QC LIMS" context "Document title" %}{% endif %}{% endblock %}</title>
   <link rel="icon" href="{% static 'img/mark.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3.8/css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/datatables/dataTables.bootstrap5.min.css' %}">
@@ -60,7 +60,7 @@ Every page ends with {% app_footer %} outside <main>.
   <script src="{% static 'js/grid.js' %}" defer></script>
   <script src="{% static 'js/form-dialog.js' %}" defer></script>
 </head>
-<body class="{% block body_class %}vr-app{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if user.is_authenticated %} data-vr-user="{{ user.pk }}"{% endif %} data-vr-icons="{% static 'img/icons.svg' %}">
+<body class="{% block body_class %}vr-app{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if user.is_authenticated %} data-vr-user="{{ user.pk }}" data-preferences-url="{% url 'core:preference' %}"{% endif %} data-vr-icons="{% static 'img/icons.svg' %}">
   <a class="visually-hidden-focusable vr-skip" href="#main"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %}>{% translate "Skip to main content" context "Staff navigation" %}</a>
   {% block body %}
   {% url 'quality:dashboard' as home_url %}
@@ -69,7 +69,7 @@ Every page ends with {% app_footer %} outside <main>.
   <header class="vr-topbar"{% if shell_rtl %} lang="{{ shell_language }}" dir="rtl"{% endif %}>
     <button class="btn btn-sm vr-topbar-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#vr-nav" aria-controls="vr-nav" aria-label="{{ menu_label }}">{% icon name="list" %}<span class="d-none d-sm-inline">{{ menu_label }}</span></button>
     {% brand href=home_url|default:"/" compact=True %}
-    {% if lab.name %}<span class="vr-lab-name d-none d-md-inline">{{ lab.name }}</span>{% endif %}
+    {% if current_lab %}<a class="vr-lab-name d-none d-xl-inline" href="{% url 'accounts:access' %}#laboratories" title="{% translate 'Switch laboratory' context 'Staff toolbar' %} · {{ current_lab }}">{{ current_lab.code }} · {{ current_lab.site.name }}</a>{% elif lab.name %}<span class="vr-lab-name d-none d-md-inline">{{ lab.name }}</span>{% endif %}
     <div class="vr-topbar-end">
       {% if user.is_authenticated %}{% whatsnew_button %}{% endif %}
       {% theme_menu %}
@@ -94,6 +94,7 @@ Every page ends with {% app_footer %} outside <main>.
     </nav>
     {% endblock sidenav %}
     <main class="vr-main" id="main" tabindex="-1"{% if shell_rtl %} lang="en" dir="ltr"{% endif %}{% if form_surface %} data-vr-form-page data-vr-form-url="{{ request.get_full_path }}" data-vr-form-size="{{ form_surface.size }}"{% endif %}>
+      {% if current_lab %}<p class="d-xl-none mb-3 text-break">{{ current_lab }} · <a href="{% url 'accounts:access' %}#laboratories">{% translate "Switch laboratory" context "Staff toolbar" %}</a></p>{% endif %}
       {% block section_navigation %}{% if tabs %}{% section_tabs tabs=tabs %}{% endif %}{% endblock %}
       {% block page_header %}
       {% if page_title %}<div class="vr-page-header">

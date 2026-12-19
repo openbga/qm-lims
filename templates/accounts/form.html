@@ -10,10 +10,16 @@
   {% if target %}<dl class="vr-facts">
     {% fact label="Account" value=target.username %}
     {% fact label="Identity" value=target.get_full_name|default:"Not supplied" %}
-    {% fact label="Roles" %}{% for role in target.groups.all %}{{ role.name|title }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
+    {% if form.lab_assignment %}
+    {% fact label="Laboratory" value=form.lab_assignment %}
+    {% fact label="Current roles" %}{{ form.fields.roles.initial|join:", "|default:"No access" }}{% endfact %}
+    {% else %}
+    {% fact label="Roles" %}{% if current_lab %}{{ current_lab.code }} · {% endif %}{% for role in target.groups.all %}{{ role.name|title }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endfact %}
+    {% endif %}
     {% fact label="Active" value=target.is_active|yesno:"Yes,No" %}
     {% fact label="Revision" %}Reviewing {{ target.management_revision }}; signature binds revision {{ target.management_revision|add:"1" }}.{% endfact %}
   </dl>{% else %}<p>A new account starts at revision 1 and must change its initial password at first sign-in.</p>{% endif %}
+  {% if current_lab and form.roles and not form.lab_assignment %}<p>These roles apply only to {{ current_lab }}. To give access elsewhere, use Laboratory assignments on the account.</p>{% endif %}
   <p>Existing sessions are revoked after changes. You cannot grant yourself additional roles or remove the last active admin. Staff and superuser flags are never changed here.</p>
   <p>Signer: <strong>{{ user|person }}</strong>. <a href="{% url 'core:pin' %}">Enroll or change your signature PIN</a></p>{% endfill %}
   {% if unavailable %}{% notice tone="info" %}{{ unavailable }}{% endnotice %}<a class="btn btn-link" href="{{ cancel_url }}">Return without changes</a>{% else %}

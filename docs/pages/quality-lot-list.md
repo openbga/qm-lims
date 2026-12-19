@@ -4,7 +4,7 @@ urls: quality:lot_list
 views: quality.views.lot_list
 templates: quality/lot_list.html
 models: quality.QualityEventLink, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 summary: Every material lot in one list. Find a lot, see its status and open its record, or start a new lot in quarantine.
 ---
 
@@ -34,7 +34,7 @@ summary: Every material lot in one list. Find a lot, see its status and open its
 
 ### See every lot again
 
-1. Select [[Clear all]] to remove the search, the status, the queue and the dates.
+1. Select [[Clear all]] to remove the search and all filters, including the client.
 
 ## Good to know
 
@@ -66,6 +66,8 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 ## Actions
 
+**Clients** opens the shared directory. Select **More filters** and choose a **Client** to see only that client’s lots in this lab. An unknown client returns no lots. A lot’s client appears under its number when recorded.
+
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | **Manufacturing batches** | Always | Any viewer | Opens the list of batches, material links and outgoing shipment counts |
@@ -84,6 +86,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 |---|---|---|---|---|
 | Status (`state`) | `Lot.state` | Choice | No | Shows only lots in that state; an unknown value is ignored and the other filters still apply |
 | Queue (`queue`) | derived (`quality/dashboard.py`) | Choice | No | Shows only the lots waiting in that queue, by the same conditions QC flow and the analyst's dashboard count, so their count equals the rows listed; an unknown value is ignored. Supplier results awaiting my acceptance (`supplier-results-mine`): quarantined lots with a proposed supplier result you may accept; reviewer role only, others see no rows. All results reviewed, awaiting my decision (`results-reviewed-mine`): the lots of All results reviewed that you may release or reject; quality role only, others see no rows |
+| Client (`client`) | `Lot.client` | Search | No | Under **More filters**. Only this client’s lots in this lab. |
 | Dates (`dates`) | `LotDates.expiry_on`, `retest_on`, `Reassessment` | Choice | No | Any dates (no filter); Retest due: lots in Quarantine or Released whose retest date is today or earlier and whose expiry date is not past; Expired: lots in Quarantine or Released whose expiry date is before today; Retest or expiry within 30 days: lots in Quarantine or Released with neither date reached and one of them within the next 30 days. Reassessment open: lots in Quarantine or Released with a reassessment open; Use ended: lots in Quarantine or Released whose use a reassessment ended. The first three options leave out lots whose use ended; the retest date they compare is the date in force. Local date; an unknown value is ignored |
 | Rows per page (`per_page`) | — | Choice: 25, 50, 100 | No | Lots per page; default 25 |
 | Find lot (`q`) | — | Text | No | Case-insensitive partial match on the lot number, or on the supplier lot number or manufacturer lot number of the lot's current receipt details, or on the number of a linked quality event |
@@ -105,7 +108,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 - A marked lot stays out of the reviewed queue while it needs another container, an individual receipt or deviation decision, a reviewed conforming marked result from any individual, or an answer for an ordinary requirement. The lot record names the outstanding work. Signing still checks all disposition requirements.
 
 - Receipt, retest and expiry dates use the laboratory's display format. The Dates filter still uses the laboratory's current day. Lot numbers keep every digit and separator.
-- **Scope**: all lots in every state are listed unless the Status or Queue selector narrows them; there is no per-user restriction.
+- **Scope**: only lots in the current laboratory are listed. Status, Queue, Dates and Client can narrow that list.
 - **Search**: matches anywhere in the lot number (`LOT-TEST` finds `LOT-TEST-001`), or anywhere in the supplier lot number or manufacturer lot number of the lot's current receipt details. It also finds current event numbers linked to the lot or to any of its results, including those of stability pulls and reassessments. Replaced receipts, superseded event references and withdrawn links are excluded. Supplier name, material and rule set are not searched. Leading and trailing spaces are ignored.
 - **Receipt columns**: Supplier, Supplier lot and Received come from the lot's current receipt details, the record that no correction has replaced. The manufacturer lot number is searched but not shown; open the lot record to see it.
 - **Receipt not recorded**: shown for a lot received before receipt details were kept. An analyst can record them from the lot record while the lot is in Quarantine.
