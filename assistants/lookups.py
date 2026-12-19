@@ -73,6 +73,10 @@ GROUPS = {
         "Suppliers: the code, qualification state and staff page of a supplier named by its "
         "exact code, without its name, location, materials or lots"
     ),
+    "impact_assessments": (
+        "Impact assessments: the identifier, cause, status and staff page of an impact "
+        "assessment named by its exact identifier, without its problem, records or decisions"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -127,6 +131,10 @@ REAGENT_NOT_FOUND = (
 )
 SUPPLIER_CODE_LENGTH = 60  # suppliers.Supplier.code
 SUPPLIER_NOT_FOUND = "Not found: no supplier you may open has this exact code."
+ASSESSMENT_PREFIX = "IA-"  # impact.Assessment.label
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+ASSESSMENT_IDENTIFIER_LENGTH = len(ASSESSMENT_PREFIX) + 18
+ASSESSMENT_NOT_FOUND = "Not found: no impact assessment you may open has this exact identifier."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -718,6 +726,50 @@ FIND_SUPPLIER = {
             "url": {"type": "string"},
         },
         "required": ["code", "qualification", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_IMPACT_ASSESSMENT = {
+    "name": "find_impact_assessment",
+    "title": "Find an impact assessment",
+    "description": (
+        "Look up one impact assessment by its exact identifier (IA- and a number) and return "
+        "the identifier, the kind of failure it assesses (Equipment, Reagent or standard lot, "
+        "Supplier, Contract laboratory, Storage excursion or Other), its status on the staff "
+        "assessment list (Open; Concluded, signed by a quality person independent of the "
+        "assessment and the work assessed; or Withdrawn, started in error) and the address of "
+        "its staff page, where the person signs in before acting to see the problem, the "
+        "period of concern, the tests, lots, stability studies and certificates it names, the "
+        "decision on each, the holds placed through it and its nonconformance. Concluded does "
+        "not say whether any record was found affected, and an assessment changes none of the "
+        "records it names. No title, description, date, record, decision or reference is "
+        "returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": ASSESSMENT_IDENTIFIER_LENGTH,
+                "description": "The exact assessment identifier, such as IA-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "cause": {"type": "string"},
+            "status": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "cause", "status", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1329,6 +1381,41 @@ def find_supplier(call, arguments):
     }
 
 
+def find_impact_assessment(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_impact_assessment",
+        "identifier",
+        ASSESSMENT_IDENTIFIER_LENGTH,
+        "assessment identifier",
+        ASSESSMENT_NOT_FOUND,
+    )
+    from impact import services as staff_rules
+    from impact import views as staff_pages
+    from impact.models import Assessment
+    from laboratory.ui import CANONICAL_ID
+
+    try:
+        # The rule of the staff assessment list and page (impact.views.assessment_list and
+        # assessment_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(ASSESSMENT_NOT_FOUND) from None
+    number = identifier.removeprefix(ASSESSMENT_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(ASSESSMENT_NOT_FOUND)  # not an identifier an assessment can have
+    assessment = Assessment.objects.filter(pk=int(number)).only("pk", "cause", "state").first()
+    if assessment is None:
+        raise mcp.NotFound(ASSESSMENT_NOT_FOUND)
+    status, _tone = staff_rules.status_of(assessment)  # as the Status column of the list
+    return {
+        "identifier": assessment.label,
+        "cause": assessment.get_cause_display(),
+        "status": status,
+        "url": call.site + reverse("impact:detail", args=[assessment.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1347,6 +1434,7 @@ TOOLS = {
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier),
+        Tool(FIND_IMPACT_ASSESSMENT, "impact_assessments", find_impact_assessment),
     )
 }
 
