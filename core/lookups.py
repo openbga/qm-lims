@@ -20,7 +20,6 @@ from operator import or_
 
 from django import forms
 from django.apps import apps
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
@@ -30,6 +29,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from core.services import require_role
+from workspaces.access import laboratory_users
 
 # Every laboratory role reads laboratory records (the READ_ROLES of each module).
 LAB_READ_ROLES = ("analyst", "reviewer", "quality", "admin", "auditor")
@@ -147,6 +147,14 @@ register(
     )
 )
 
+register(
+    Lookup(
+        "clients",
+        lambda: _model("workspaces.Client").objects.all(),
+        ("code", "name"),
+        ("code", "pk"),
+    )
+)
 register(
     Lookup(
         "materials",
@@ -349,7 +357,7 @@ register(
 register(
     Lookup(
         "active-users",
-        lambda: get_user_model().objects.filter(is_active=True),
+        lambda: laboratory_users().filter(is_active=True),
         ("username", "first_name", "last_name"),
         ("username", "pk"),
     )

@@ -18,6 +18,9 @@ class LotState(models.TextChoices):
 
 
 class Lot(models.Model):
+    client = models.ForeignKey(
+        "workspaces.Client", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     number = models.CharField(max_length=80, unique=True)
     material = models.CharField(max_length=160)
     rules = models.ForeignKey("core.RuleSet", on_delete=models.PROTECT)
@@ -32,6 +35,9 @@ class Lot(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(state__in=LotState.values), name="lot_state_known"),
         ]
+
+    def client_identity(self):
+        return {"client": self.client.identity()} if self.client_id else {}
 
     def __str__(self):
         return self.number

@@ -33,6 +33,8 @@
     "worksheets/tests/test_readings.py::test_current_assignment_must_still_be_the_one_reviewed",
 ]
 "OQ-002" = [
+    "tests/test_workspaces.py",
+    "e2e/test_multi_lab_journey.py",
     "assistants/tests/test_connections.py",
     "assistants/tests/test_lookups.py",
     "assistants/tests/test_sample_lookups.py",
@@ -90,6 +92,7 @@
     "worksheets/tests/test_readings.py::test_no_retrospective_link_to_an_ordinary_or_corrected_observation",
 ]
 "OQ-003" = [
+    "tests/test_workspaces.py::test_assignments_are_signed_scoped_revocable_and_subject_to_mfa",
     "assistants/tests/test_connections.py",
     "assistants/tests/test_lookups.py",
     "assistants/tests/test_sample_lookups.py",
@@ -162,6 +165,7 @@
     "worksheets/tests/test_readings.py::test_role_is_checked_again_after_waiting_for_the_account",
 ]
 "OQ-004" = [
+    "tests/test_workspaces.py",
     "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
     "assistants/tests/test_lookups.py",
@@ -204,6 +208,7 @@
     "e2e/test_admin_dashboard_journey.py",
     "e2e/test_auditor_dashboard_journey.py",
     "e2e/test_account_access.py",
+    "e2e/test_multi_lab_journey.py",
     "e2e/test_analyst_dashboard_journey.py",
     "e2e/test_reviewer_dashboard_journey.py",
     "e2e/test_quality_dashboard_journey.py",
@@ -294,6 +299,8 @@
     "worksheets/tests/test_links.py::test_frozen_hashes_and_unique_assigned_line_are_verified",
 ]
 "OQ-006" = [
+    "tests/test_workspaces.py",
+    "e2e/test_multi_lab_journey.py",
     "analytical/tests/test_contract_mass_variation.py",
     "analytical/tests/test_contract_results.py",
     "analytical/tests/test_contract_staged.py",
@@ -560,6 +567,7 @@
     "worksheets/tests/test_readings.py::test_check_correction_while_saving_rechecks_even_a_second_pass",
 ]
 "OQ-009" = [
+    "tests/test_erp_files.py::test_pre_client_decision_remains_exportable_only_for_an_unlinked_lot",
     "planning/tests/test_figure_candidates.py",
     "planning/tests/test_period_measures.py::test_months_clip_partial_periods_keep_gaps_and_match_all_links",
     "analytical/tests/test_large_unit_disintegration.py",
@@ -808,6 +816,7 @@
     "tests/test_requirement_applicability_views.py",
 ]
 "OQ-016" = [
+    "tests/test_workspaces.py",
     "e2e/test_assistant_connection_journey.py",
     "assistants/tests/test_connections.py",
     "assistants/tests/test_lookups.py",

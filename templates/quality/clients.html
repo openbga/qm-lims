@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'quality:lot_list' as lots_url %}{% breadcrumbs section="Material lots" section_url=lots_url current="Clients" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">All laboratories share these clients. Select a code to see that client’s lots in this laboratory.</p>{% endblock %}
+{% block page_actions %}{% if can_add %}<a class="btn btn-primary" href="{% url 'quality:client_new' %}">{% icon name="plus-lg" %}New client</a>{% endif %}{% endblock %}
+{% block content %}
+{% panel title="Clients" heading_id="clients-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter clients" q=query search_label="Find client" search_id="search" placeholder="Client code or name" active=query %}
+  {% if can_add %}{% url 'quality:client_new' as create_url %}{% endif %}
+  {% list_results items=page grid="quality.clients" noun="clients" filtered=query sizes=True clear_url=request.path empty_title="No clients yet" empty_body="Quality can add a client for all laboratories." action_url=create_url action_label="New client" no_results_body="Check the client code or name." %}
+  {% grid_table grid="quality.clients" columns=columns label="clients-heading" %}
+    <tbody>{% for client in page %}<tr>
+      <th scope="row"><a class="vr-row-link vr-id" href="{% url 'quality:lot_list' %}?client={{ client.pk }}">{{ client.code }}</a></th>
+      <td>{{ client.name }}</td>
+    </tr>{% endfor %}</tbody>
+  {% endgrid_table %}
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

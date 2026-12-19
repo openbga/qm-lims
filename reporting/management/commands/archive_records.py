@@ -1,12 +1,13 @@
 """Write and check a standalone archive of lots or laboratory records."""
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 
 from quality.models import LotState
 from reporting import archive, archive_check, laboratory_archive
+from workspaces.commands import LaboratoryCommand
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = (
         "Export the record of every selected lot (all lots unless --lot or --state is given) "
         "into a new folder with an index, checksums and a check that runs without the system, "

@@ -17,6 +17,7 @@ from core.models import RuleSet
 from core.services import APPLIES_TO, applies_at
 from laboratory.forms import SigningForm as RevisionSigningForm
 from suppliers.models import Supplier
+from workspaces.models import Client
 
 from . import certificates
 from .models import Lot, Reassessment, ReceiptCondition, ReceiptSource, Sample
@@ -137,11 +138,17 @@ class ReceiptCorrectionForm(ReceiptForm):
 
 
 class LotForm(ReceiptForm):
+    client = forms.ModelChoiceField(
+        queryset=Client.objects.all(),
+        required=False,
+        widget=RemoteSelect("clients"),
+        help_text="Optional. Shared across labs. Cannot be changed after receipt.",
+    )
     number = forms.CharField(label="Lot number", max_length=80)
     material = forms.CharField(max_length=160)
     rules = forms.ModelChoiceField(label="Rule set", queryset=RuleSet.objects.none())
     groups = [
-        ("Lot", ["number", "material", "rules"]),
+        ("Lot", ["number", "material", "client", "rules"]),
         *RECEIPT_GROUPS,
         ("Change control", ["reason"]),
     ]

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django_otp",
     "django_otp.plugins.otp_totp",
     "accounts",
+    "workspaces",
     "core",
     "suppliers",
     "quality",
@@ -72,6 +73,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "core.session_control.ControlledSessionMiddleware",
     # Re-applies each user's saved page size and sort to list views (presentation only).
+    "workspaces.middleware.LaboratoryMiddleware",
     "core.preferences.GridPreferenceMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -94,6 +96,7 @@ TEMPLATES = [
         },
     }
 ]
+DATABASE_ROUTERS = ["workspaces.schemas.LabMigrationRouter"]
 DATABASES = {
     "default": dj_database_url.config(
         default="postgresql://open_qual:open_qual@127.0.0.1:55433/open_qual",

@@ -262,10 +262,19 @@ def _decision_signature(lot):
     except (ElectronicSignature.DoesNotExist, ElectronicSignature.MultipleObjectsReturned) as exc:
         raise ValidationError("The lot must have exactly one signed decision.") from exc
     event = signature.audit_event
+    current = snapshot(lot)
+    # Decisions signed before 0018 have no client field. Accept their exact original
+    # shape only for an unlinked lot. The stored content, hash and audit stay intact.
+    if (
+        lot.client_id is None
+        and isinstance(signature.content, dict)
+        and "client" not in signature.content
+    ):
+        current.pop("client")
     if (
         signature.meaning != expected
         or signature.revision != lot.revision
-        or signature.content != snapshot(lot)
+        or signature.content != current
         or signature.content_hash != evidence.canonical_hash(signature.content)
         or event.object_type != signature.object_type
         or event.object_id != signature.object_id

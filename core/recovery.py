@@ -79,6 +79,55 @@ def fix_output(cursor):
         cursor.execute("SELECT set_config(%s, %s, true)", [name, value])
 
 
+def collect_labs(cursor, checks, manifest=None):
+    """Compare each lab within the same exported snapshot, including its role view."""
+    from workspaces.schemas import search_path
+
+    cursor.execute("SELECT nspname FROM pg_namespace WHERE nspname ~ '^oq_lab_[0-9]+$' ORDER BY 1")
+    names = [row[0] for row in cursor.fetchall()]
+    cursor.execute("SELECT to_regclass('public.workspaces_laboratory')")
+    if cursor.fetchone()[0]:
+        cursor.execute('SELECT id, ready FROM public.workspaces_laboratory WHERE NOT "primary"')
+        registered = {f"oq_lab_{pk}": ready for pk, ready in cursor.fetchall()}
+        if registered or names:
+            issues = sorted(set(names) ^ registered.keys())
+            issues.extend(f"{name} unavailable" for name, ready in registered.items() if not ready)
+            checks.append(result("lab directory", issues, "Registered labs and schemas compared"))
+    states = {}
+    expected = manifest.get("laboratories", {}) if manifest is not None else {}
+    if manifest is not None and (names or expected):
+        checks.append(
+            result(
+                "laboratories",
+                sorted(set(names) ^ expected.keys()),
+                "Laboratory schemas compared with the manifest",
+            )
+        )
+    for name in names:
+        with search_path(f"{name}, oq_directory"):
+            current = states[name] = collect(cursor)
+            cursor.execute("""SELECT schemaname || '.' || viewname, definition FROM pg_views
+                              WHERE schemaname IN (current_schema(), 'oq_directory')""")
+            current["views"] = dict(cursor.fetchall())
+            local = evidence_checks(current)
+            if name in expected:
+                previous = expected[name]
+                local.extend(compare(previous, current))
+                local.append(check_sequences(previous, current))
+                local.append(check_application())
+                local.append(
+                    result(
+                        "views",
+                        _differences(previous["views"], current["views"], "View", normalize=True),
+                        "Directory and access views compared with the manifest",
+                    )
+                )
+            for check in local:
+                check["check"] = f"{name} {check['check']}"
+                checks.append(check)
+    return states
+
+
 def collect(cursor):
     """Everything a manifest records about the database, read with ``cursor``."""
     return {
@@ -826,6 +875,8 @@ def build_manifest(*, operator=None, archive=None, archive_stream=None, pg_dump=
             dumped = dump(cursor, executable, archive, archive_stream)
         state = collect(cursor)
         checks = evidence_checks(state)
+        if labs := collect_labs(cursor, checks):
+            state["laboratories"] = labs
     return {
         "format": MANIFEST_FORMAT,
         "taken_at": state["database"]["snapshot_at"],
@@ -875,6 +926,7 @@ def build_report(manifest, manifest_sha256, *, operator=None, archive=None):
         checks.append(check_sequences(manifest, state))
         checks += evidence_checks(state)
         checks.append(check_application())
+        collect_labs(cursor, checks, manifest)
     return {
         "format": REPORT_FORMAT,
         "checked_at": timezone.now().astimezone(UTC).isoformat(),

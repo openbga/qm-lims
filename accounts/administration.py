@@ -91,6 +91,8 @@ def check_role_change(actor, user, roles, *, bootstrap=False):
 
 
 def safe_snapshot(user):
+    from workspaces.access import assigned_roles
+
     from .two_factor import snapshot as two_factor_snapshot
 
     credential = PINCredential.objects.filter(user=user).first()
@@ -102,6 +104,7 @@ def safe_snapshot(user):
         "email": user.email,
         "is_active": user.is_active,
         "roles": sorted(role_names(user)),
+        **({"lab_roles": labs} if (labs := assigned_roles(user)) else {}),
         "revision": user.management_revision,
         "password_change_required": user.password_change_required,
         "credentials_locked": user.credentials_locked,
@@ -141,8 +144,10 @@ def _signer(actor, encoded):
     return copy(actor)
 
 
-def _record(actor, user, action, before, reason, signer_state):
+def _record(actor, user, action, before, reason, signer_state, lab=None):
     after = safe_snapshot(user)
+    if lab is not None:
+        before["laboratory"] = after["laboratory"] = lab.identity()
     event = record_event(
         actor=actor, obj=user, action=action, before=before, after=after, reason=reason
     )
@@ -161,6 +166,24 @@ def _record(actor, user, action, before, reason, signer_state):
         ).hexdigest(),
         audit_event=event,
     )
+    if lab is not None:
+        from workspaces.schemas import workspace
+
+        # Keep a lab's access reviews independent of whoever changed its grants.
+        # Only this lab's changes are visible here. The signed event remains central.
+        with workspace(lab), transaction.atomic():
+            record_event(
+                actor=actor,
+                obj=user,
+                action=action,
+                before={"roles": before.get("lab_roles", {}).get(lab.code, [])},
+                after={
+                    "roles": after.get("lab_roles", {}).get(lab.code, []),
+                    "account_event": str(event.pk),
+                    "revision": user.management_revision,
+                },
+                reason=reason,
+            )
     return user
 
 
@@ -204,6 +227,7 @@ def change_account(
     action,
     pin,
     reason,
+    lab=None,
     roles=None,
     first_name=None,
     last_name=None,
@@ -212,7 +236,7 @@ def change_account(
 ):
     require_role(actor, "admin")
     reason_required(reason)
-    if action not in ACTIONS:
+    if (action not in ACTIONS or lab is not None) and action != "lab_roles":
         raise ValidationError("Choose an account action.")
     signing_context(actor)
     encoded = verify_pin(actor, pin)
@@ -234,7 +258,13 @@ def change_account(
         before = safe_snapshot(user)
         # Written columns; the stored password hash is written only when it is being replaced.
         changed = ["management_revision", "session_epoch"]
-        if action == "roles":
+        if action == "lab_roles":
+            from workspaces.access import replace_roles
+
+            if lab is None:
+                raise ValidationError("Choose a laboratory.")
+            lab = replace_roles(actor, user, lab, set(roles or []))
+        elif action == "roles":
             from django.contrib.auth.models import Group
 
             roles = set(roles or [])
@@ -307,7 +337,7 @@ def change_account(
         user.session_epoch += 1
         user.full_clean()
         user.save(update_fields=changed)
-        return _record(actor, user, f"account.{action}", before, reason, signer_state)
+        return _record(actor, user, f"account.{action}", before, reason, signer_state, lab)
 
 
 @sensitive_variables()

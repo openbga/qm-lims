@@ -105,7 +105,10 @@ def test_menu_after_sign_in(live_server, django_user_model, artifacts, roles):
             panel = page.get_by_role("complementary", name="Page documentation", exact=True)
             expect(panel).to_be_visible()
             expect(panel).to_contain_text("The shared menu shows destinations your assigned roles")
-            expect(panel).to_contain_text("Menu access combines all your assigned roles")
+            expect(panel).to_contain_text(
+                "Menu access combines only the roles you hold in the current lab."
+            )
+            expect(panel).to_contain_text("The account pages show navigation for the original lab.")
         except Exception:
             page.screenshot(path=str(artifacts / "role-navigation-failure.png"), full_page=True)
             raise

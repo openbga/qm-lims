@@ -76,6 +76,10 @@ class Command(BaseCommand):
                 "Never set it where a laboratory keeps its records."
             )
         self._require_this_release()
+        from workspaces.models import Laboratory
+
+        if Laboratory.objects.exists():
+            raise CommandError("Refusing to reset a database with registered laboratories.")
         admin_password, admin_pin = self._credentials(options["publish_accounts"])
         with transaction.atomic():
             self._require_demo_database()

@@ -8,7 +8,6 @@ current state, so historical use is proven by `ResourceUse`, never re-derived.
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 
-from django.contrib.auth import get_user_model
 from django.db.models import BooleanField, Case, Exists, F, OuterRef, Q, Subquery, When
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Least, TruncMinute, TruncSecond
@@ -900,4 +899,6 @@ def equipment_filter(queryset, key, today=None):
 
 
 def users_with_roles():
-    return get_user_model().objects.filter(is_active=True).order_by("username")
+    from workspaces.access import laboratory_users
+
+    return laboratory_users().filter(is_active=True).order_by("username")

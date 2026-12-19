@@ -449,6 +449,7 @@ REFERENCED = {
     "worksheets.checklist": "Worksheet checklists",
     "sampling.samplingplan": "Sampling plans",
     "sampling.samplingplanrevision": "Sampling plan versions",
+    "workspaces.client": "Clients",
     "suppliers.supplier": "Suppliers",
     "suppliers.supplierqualification": "Supplier qualifications",
     "laboratory.equipment": "Equipment",
@@ -1174,11 +1175,16 @@ def _build(actor, lot_pk, purpose, archive):
             "objects": list(c.referenced.get(label, {}).values()),
         }
         for label, title in REFERENCED.items()
+        if label != "workspaces.client" or lot.client_id
     ]
+    from workspaces.schemas import current_laboratory
+
     from .issuer import current, provenance
 
     laboratory = current()
+    workspace = current_laboratory()
     meta = {
+        **({"workspace": workspace.identity()} if workspace else {}),
         "issuing_laboratory": laboratory,
         "provenance": provenance(lot, laboratory),
         "id": export_id,
@@ -1190,6 +1196,7 @@ def _build(actor, lot_pk, purpose, archive):
             "id": lot.pk,
             "number": lot.number,
             "material": lot.material,
+            **lot.client_identity(),
             "state": lot.state,
             "revision": lot.revision,
         },

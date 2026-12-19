@@ -1,6 +1,7 @@
 from django.utils.translation import pgettext_lazy
 
 from core.services import AUDIT_READ_ROLES
+from workspaces.schemas import current_laboratory
 
 from .services import ROLES
 
@@ -18,6 +19,7 @@ def account_navigation(request):
     if request.user.is_authenticated and request.user.is_active:
         roles = set(request.user.groups.filter(name__in=ROLES).values_list("name", flat=True))
     return {
+        "current_lab": current_laboratory() if roles else None,
         "can_view_workspace": bool(roles),
         "can_view_audit": bool(roles & AUDIT_READ_ROLES),
         "can_manage_accounts": "admin" in roles,

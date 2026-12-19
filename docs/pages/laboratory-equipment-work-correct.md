@@ -4,7 +4,7 @@ urls: laboratory:equipment_work_correct
 views: laboratory.work_views.equipment_work_correct
 templates: ops/upload.html, 413.html
 models: laboratory.Equipment, laboratory.EquipmentWork, laboratory.ServiceReport, core.AuditEvent
-reviewed: 2026-12-15
+reviewed: 2026-12-19
 summary: Correct a maintenance or repair entry with a reason. Both entries remain in the log with links between them.
 ---
 
@@ -65,6 +65,8 @@ The dialog or page identifies the equipment, file size limit, earlier entry and 
 | Expected revision (hidden) | `Equipment.revision` | Integer | Yes | Equipment version opened |
 
 ## Rules and hidden logic
+
+After lab registration, a replacement staff member must be active and assigned here. You can keep the person named on the earlier entry.
 
 The server checks the equipment revision, that the prior entry is current and belongs to this instrument, and that a previous requirement is retained. An already corrected entry redirects to the newer record with a warning. The work needs a time up to now, a description and exactly one performer. Invalid or stale submissions return 422. The upload limits, checksum and download rules are the same as on **Record maintenance or repair**. A request above the request size limit returns 413.
 

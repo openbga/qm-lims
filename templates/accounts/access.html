@@ -2,7 +2,12 @@
 {% load ui %}
 {% comment %}Account access: the signed-in account's laboratory roles, credential pages and, for account administrators, how roles are managed. Context: has_laboratory_role, laboratory_roles, single_sign_on, is_account_administrator, can_view_identity_admin, can_manage_accounts, bootstrap_command, assistant_access, assistant_connections.{% endcomment %}
 {% block content %}
-{% if has_laboratory_role %}
+{% if laboratories %}
+{% panel title="Your laboratories" heading_id="laboratories" class="mb-3" %}
+  <p>Choose a laboratory. Each link opens its own dashboard. Your roles apply only in the laboratory shown.</p>
+  <ul>{% for laboratory, roles in laboratories %}<li><a href="{{ laboratory.url }}">{{ laboratory }}</a> · {{ roles|join:", " }}</li>{% endfor %}</ul>
+{% endpanel %}
+{% elif has_laboratory_role %}
 {% panel title="Assigned laboratory roles" class="mb-3" %}
   <p>You are signed in as <strong>{{ user.username }}</strong>.</p>
   <ul>{% for role in laboratory_roles %}<li>{{ role }}</li>{% endfor %}</ul>
@@ -34,8 +39,8 @@
   {% else %}
   <p>Command format: <code>python manage.py assign_roles &lt;username&gt; &lt;role&gt; ... --actor &lt;administrator&gt; --reason &lt;reason&gt;</code>.</p>
   {% endif %}
-  <p>The command replaces the complete role set. Include every intended role: <code>admin</code>, <code>analyst</code>, <code>reviewer</code>, <code>quality</code> or <code>auditor</code>. Passing no roles revokes all laboratory roles. Changes record the administrator and reason in the audit trail.</p>
-  <p class="mb-0">The <code>admin</code> role permits account administration and read access throughout the laboratory; it does not grant scientific approval authority or Django staff access.</p>
+  <p>The command replaces the original laboratory’s role set. Include every intended role: <code>admin</code>, <code>analyst</code>, <code>reviewer</code>, <code>quality</code> or <code>auditor</code>. Passing no roles removes all roles there. Assign roles in additional laboratories under <strong>Users and roles</strong>. Changes record the administrator and reason in the audit trail.</p>
+  <p class="mb-0">The <code>admin</code> role permits account administration and read access throughout the original laboratory; it does not grant scientific approval authority or Django staff access.</p>
 {% endpanel %}
 {% endif %}
 {% endblock %}

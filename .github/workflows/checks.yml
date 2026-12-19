@@ -24,10 +24,10 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'draft-application' || 'application' }}
     if: github.event.pull_request.draft != true
     # The PostgreSQL suite hashes with the deployed PBKDF2 hasher at a reduced work factor
-    # (conftest.py). The browser job keeps the work factor of a deployment. A December 2026
-    # run took 33 minutes before the combined suite grew from about 5,500 to over 6,100 cases.
+    # (conftest.py). The browser job keeps the work factor of a deployment. Run 50518535783
+    # needed 43m38s for this job with 6,906 cases, including setup and evidence upload.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     services:
       postgres:
         image: postgres:17
@@ -110,9 +110,9 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'draft-browser' || 'browser' }}
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    # Run 49355309993 reached the 30-minute cap three times with 144 browser cases.
-    # Leave time for the 190 cases in the combined suite and for the evidence upload.
-    timeout-minutes: 50
+    # Run 50518535783 reached the 50-minute limit at 95% of the 202 cases.
+    # Allow the single browser worker to finish and upload its evidence.
+    timeout-minutes: 65
     services:
       postgres:
         image: postgres:17

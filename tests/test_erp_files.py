@@ -175,6 +175,30 @@ def test_goods_receipt_keeps_the_registered_supplier_and_the_actual_delivery(int
     assert lot.state == "quarantine"
 
 
+def test_pre_client_decision_remains_exportable_only_for_an_unlinked_lot(
+    integrated, tmp_path, monkeypatch
+):
+    from core import services as core_services
+    from core.audit import snapshot
+
+    def old_snapshot(obj):
+        values = snapshot(obj)
+        if isinstance(obj, Lot):
+            values.pop("client")
+        return values
+
+    # Sign using the previous release's snapshot shape. Never rewrite a signed row.
+    with monkeypatch.context() as old_release:
+        old_release.setattr(core_services, "snapshot", old_snapshot)
+        lot = release(integrated)
+    signed = erp._decision_signature(lot)
+    assert "client" not in signed.content
+    assert export(integrated, tmp_path / "legacy.json")["decision"] == "released"
+    lot.client_id = 100
+    with pytest.raises(ValidationError, match="do not verify"):
+        erp._decision_signature(lot)
+
+
 def test_ordinary_release_returns_no_invented_erp_link_and_stops_on_a_later_hold(
     integrated, tmp_path
 ):

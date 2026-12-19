@@ -4,7 +4,7 @@ urls: laboratory:training_new
 views: laboratory.views.training_new
 templates: ops/form.html
 models: laboratory.TrainingRecord, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-19
 summary: Record training someone else received in a method or activity. It qualifies nobody; the trainee acknowledges it with their signature, and a qualification can then rely on it.
 ---
 
@@ -58,6 +58,8 @@ Record a person's training or assessment in a method or activity as evidence for
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the training record |
 
 ## Rules and hidden logic
+
+After lab registration, the trainee list shows active staff assigned to this lab. The trainee still needs a scientific role to acknowledge the training.
 
 - "You cannot record your own training." when the trainee is you; "The trainee's account is inactive." for an inactive account; "The trainee needs the analyst, reviewer or quality role to acknowledge training." for an account without one of those roles.
 - "Training cannot be completed in the future." appears on Completed on for a later date.

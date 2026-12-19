@@ -4,7 +4,7 @@ urls: laboratory:qualification_new
 views: laboratory.views.qualification_new
 templates: ops/form.html
 models: laboratory.Qualification, core.AuditEvent
-reviewed: 2026-11-19
+reviewed: 2026-12-19
 summary: Record qualification evidence for a person and an activity: to perform the work, review results, make release decisions or issue certificates. It qualifies nobody until a different quality user approves it.
 ---
 
@@ -62,6 +62,8 @@ Record qualification evidence for a person and activity, for performing the work
 | Reason | `AuditEvent.reason` | Text, max 2000 | Yes | Recorded with the evidence |
 
 ## Rules and hidden logic
+
+After lab registration, choose an active person assigned to this lab. A role at another lab does not qualify them here.
 
 - **Release decisions and Issuing certificates**: recorded only for a person with the quality role. Messages, in the error summary at the top of the form: "Release decisions are signed with the quality role: choose a person who holds it." and "Certificates are issued with the quality role: choose a person who holds it." The Activity is the one a rule set names under `authorization` in its policy (upper and lower case ignored).
 - You cannot record evidence about yourself ("You cannot record qualification evidence for yourself."); the person's account must be active.

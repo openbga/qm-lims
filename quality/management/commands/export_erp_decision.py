@@ -1,12 +1,13 @@
 """Prepare a signed lot decision for a downstream system."""
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 
 from quality import erp
+from workspaces.commands import LaboratoryCommand
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = "Write one verified signed release or rejection to a new local JSON file."
 
     def add_arguments(self, parser):

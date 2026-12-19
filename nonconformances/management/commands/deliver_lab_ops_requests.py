@@ -1,10 +1,11 @@
 from django.core.exceptions import ValidationError
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import CommandError
 
 from nonconformances.handoff import deliver_run
+from workspaces.commands import LaboratoryCommand
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = "Deliver due OpenBGA Lab Ops nonconformance requests."
 
     def handle(self, *args, **options):

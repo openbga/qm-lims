@@ -1,16 +1,16 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from core.models import RuleSet
 from core.services import require_role, save_rule
+from workspaces.commands import LaboratoryCommand
 
 SEED_REASON = "Synthetic starter preset; local applicability review required."
 
 
-class Command(BaseCommand):
+class Command(LaboratoryCommand):
     help = "Create editable draft segment presets; never approve them automatically."
 
     def add_arguments(self, parser):

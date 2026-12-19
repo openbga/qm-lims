@@ -139,7 +139,10 @@ def required_accounts(users):
     membership = get_user_model().groups.through.objects.filter(
         user_id=OuterRef("pk"), group__name__in=roles
     )
-    return users.filter(Exists(membership))
+    from workspaces.models import Assignment
+
+    other_labs = Assignment.objects.filter(user_id=OuterRef("pk"), group__name__in=roles)
+    return users.filter(Exists(membership) | Exists(other_labs))
 
 
 def authenticator(user, *, for_update=False):

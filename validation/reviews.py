@@ -25,12 +25,12 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from django.apps import apps
-from django.contrib.auth import get_user_model
 from django.db.models import Case, CharField, Count, F, Q, Value, When
 from django.db.models.functions import Cast
 from django.utils import timezone
 
 from core.models import AuditEvent
+from workspaces.access import review_users
 
 FORMAT = "oq.periodic-review/1"
 SAMPLE_LIMIT = 50
@@ -272,7 +272,7 @@ def _accounts():
     with_keys = set(SecurityKey.objects.values_list("user_id", flat=True))
     linked = set(SingleSignOnLink.objects.values_list("user_id", flat=True))
     with_pin = set(PINCredential.objects.values_list("user_id", flat=True))
-    users = get_user_model().objects.prefetch_related("groups").order_by("username")
+    users = review_users().prefetch_related("groups").order_by("username")
     for user in users:
         yield (
             user,

@@ -4,7 +4,7 @@ urls: quality:lot_detail
 views: quality.views.lot_detail
 templates: quality/lot_detail.html, quality/includes/quality_events.html, stability/_lot_production.html
 models: impact.Assessment, impact.Item, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, quality.SupplierCertificate, quality.SupplierCertificateResult, quality.SupplierCertificateWithdrawal, quality.SupplierResultAcceptance, quality.Sample, quality.Result, suppliers.Supplier, suppliers.SupplierQualification, core.RuleSet, core.ElectronicSignature, sampling.LotAssignment, reporting.Report, stability.RetentionObligation, quality.QualityEventLink, quality.QualityEventDeadline, suppliers.Reconfirmation, stability.Protocol, stability.ProductionFacts, worksheets.Worksheet, manufacturing.Link
-reviewed: 2026-12-15
+reviewed: 2026-12-19
 summary: Everything about one material lot: its receipt, supplier certificates, samples and signatures, and the actions that take it out of quarantine.
 ---
 
@@ -67,6 +67,8 @@ The hub for one material lot: its facts, receipt details, supplier certificates,
 - Scientific action links require their corresponding role as well as the state condition. Admin-only viewers see records and navigation links, without laboratory mutation controls. The server independently checks roles, independence and state.
 
 ## Layout
+
+When the analyst chose a **Client** at receipt, the heading shows its code and name. Other laboratories can use that client. Their work remains separate.
 
 - **Breadcrumbs**: Lots › the lot number.
 - **Header**: the lot number as the title. First line: the lot status, "Use ended" (a reassessment ended the lot's use), "Expired" (after the expiry date) or "Retest due" (from the retest date in force on) for a Quarantine or Released lot with dates in force, a "Phase I laboratory investigation" or "Phase II full investigation" label for each open investigation, "Applicability hold" when the lot's requirements are on an applicability hold, the hold's kind ("Quality hold", "Investigation hold", "Regulatory hold", "Legal hold"; a link to the hold, its identifier in the tooltip) for each active stability hold on a Quarantine lot, and the material with its kind icon and code (from the current requirement assignment when there is one). Second line: "Received" with the receipt date and "Record revision" with the lot's revision. Actions at the right: **Export record** (admin, quality, auditor) in any state; on a Quarantine lot, quality users see **Review disposition** (the primary button), **Reject lot** and a **More** menu with **Cancel lot received in error**, and analysts see **Record sampling** for a signed lot-size inspection or individual container requirements and **Add sample** for other lots once any applicability or inspection hold is resolved (the primary for an analyst without the quality role, a secondary button for a user who holds both). A quality user who authored the lot's data, or lacks a qualification a rule set reserves the release for, sees the reason in place of **Review disposition**: signing would refuse them. **Reject lot** and **Cancel lot received in error** show only when signing them would be accepted; a rejection refused for another reason shows that reason in its place. On a Released lot, quality users see **Issue certificate of analysis**.

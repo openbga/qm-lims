@@ -173,7 +173,7 @@ def _add_receipt(*, actor, lot, reason, values, corrects=None):
 
 
 @transaction.atomic
-def receive_lot(*, actor, number, material, rules, reason, receipt):
+def receive_lot(*, actor, number, material, rules, reason, receipt, client=None):
     """Receive a lot into quarantine together with its receipt details, or not at all."""
     if isinstance(receipt, dict) and receipt.get("supplier"):
         # A supplied receipt can move a comparison. Lock the actor before the supplier
@@ -183,13 +183,21 @@ def receive_lot(*, actor, number, material, rules, reason, receipt):
     effective_rules(rules)
     if is_additional(rules):
         raise ValidationError(ADDITIONAL_RULES.format(rules=rules))
-    lot = Lot.objects.create(number=number, material=material, rules=rules, created_by=actor)
+    if client is not None:
+        from workspaces.models import Client
+
+        client = Client.objects.filter(pk=client.pk).first()
+        if client is None:
+            raise ValidationError("Choose a registered client.")
+    lot = Lot.objects.create(
+        number=number, material=material, rules=rules, created_by=actor, client=client
+    )
     record_event(
         actor=actor,
         action="lot.received",
         obj=lot,
         reason=reason,
-        after={"number": number, "material": material, "rules": rules.pk},
+        after={"number": number, "material": material, "rules": rules.pk, **lot.client_identity()},
     )
     _add_receipt(actor=actor, lot=lot, reason=reason, values=receipt)
     return lot
