@@ -889,7 +889,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
-- **Added**: A connected AI assistant can look up a certificate of analysis by its exact number, once an administrator allows it · Account access · 2026-12-19
+- **Added**: A connected AI assistant can look up a certificate of analysis by its exact number, once an administrator allows it · Account access · 2026-12-19 · [#245](https://github.com/openbga/qm-lims/pull/245)
 
   **Assistant access** has one more look-up, **Certificates**, off until an administrator signs it on. With it on, a connected assistant gives an exact certificate number and receives the number, the status as the certificate list shows it (**Not issued**, **Issued**, **Amended** or **Withdrawn**), the number of the lot it certifies and the link to the certificate's page. It returns nothing else: no recipient, scope, issued versions, files, certificate data, results, withdrawal reason or reference, or whether recipients were told of a withdrawal. It reads only what the person's own certificate pages show, an unknown number and a certificate the person may not open give the same not-found answer, and **Assistant calls** records each look-up without the number asked for.
 
