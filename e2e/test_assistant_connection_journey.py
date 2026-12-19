@@ -160,7 +160,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         procedure="SYN-PROC-GRIND",
         procedure_version="2",
         work="Synthetic grinding of the portion.",
-        prepared_at=timezone.now(),
+        # The database refuses a time after its own clock, which can lag this process's by a
+        # millisecond; the time the aliquot was taken is past on both and not before it.
+        prepared_at=aliquot.taken_at,
         prepared_by=admin,
         recorded_by=admin,
         reason="Synthetic browser journey",
