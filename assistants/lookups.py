@@ -39,6 +39,10 @@ GROUPS = {
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
         "analytical test named by its exact identifier, without its result"
     ),
+    "investigations": (
+        "Investigations: the identifier, status, test identifier, test code, lot number and "
+        "staff page of an out-of-specification investigation named by its exact identifier"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -67,6 +71,10 @@ TEST_NOT_FOUND = "Not found: no test you may open has this exact identifier."
 # The status of an open test whose requirement a supplier's result stands for, as the staff test
 # page shows it (analytical/_test_status.html): the test takes no work while that stands.
 TEST_SUPPLIER_RESULT = "Not tested · supplier result"
+INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
+INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exact identifier."
 
 FIND_LOT = {
     "name": "find_lot",
@@ -314,6 +322,60 @@ FIND_TEST = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "test_code", "kind", "state", "lot_number", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_INVESTIGATION = {
+    "name": "find_investigation",
+    "title": "Find an out-of-specification investigation",
+    "description": (
+        "Look up one out-of-specification investigation by its exact identifier (INV- and a "
+        "number) and return the identifier, its status as the staff investigation list shows "
+        "it (Phase I open or Phase II open, each with what it holds: the lot, the stability "
+        "pull, the reassessment, the additional testing or the cleaning verification; Closed · "
+        "OOS confirmed; or Closed · original invalidated), the identifier and test code of the "
+        "test whose result opened it, the number of the lot the tested material comes from and "
+        "the address of its staff page, where the person signs in to see the trigger, the "
+        "entries, the retests and the signed conclusion before acting. For a test of a "
+        "stability pull or a reassessment the lot is the one studied or reassessed; for a test "
+        "of a cleaning sample, taken from production equipment, the lot number is null. "
+        "Environmental excursion investigations (EI-) are not found here. No result is "
+        "returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": INVESTIGATION_IDENTIFIER_LENGTH,
+                "description": "The exact investigation identifier, such as INV-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "status": {"type": "string"},
+            "test_identifier": {"type": "string"},
+            "test_code": {"type": "string"},
+            "lot_number": {"type": ["string", "null"]},
+            "url": {"type": "string"},
+        },
+        "required": [
+            "identifier",
+            "status",
+            "test_identifier",
+            "test_code",
+            "lot_number",
+            "url",
+        ],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -600,6 +662,77 @@ def find_test(call, arguments):
     }
 
 
+def investigation_status(inv):
+    """The status of an out-of-specification investigation as the staff list and record show it
+    (analytical/_investigation_status.html), in words."""
+    if inv.is_open:
+        phase = "Phase I open" if inv.phase == inv.Phase.LABORATORY else "Phase II open"
+        test = inv.test
+        if inv.lot_id is not None:
+            held = "lot"
+        elif test.reassessment_id is not None:
+            held = "additional testing" if test.reassessment.event else "reassessment"
+        elif test.cleaning_sample_id is not None:
+            held = "verification"
+        else:
+            held = "pull"
+        return f"{phase} · {held} held"
+    if inv.outcome == inv.Outcome.CONFIRMED:
+        return "Closed · OOS confirmed"
+    return "Closed · original invalidated"
+
+
+def find_investigation(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_investigation",
+        "identifier",
+        INVESTIGATION_IDENTIFIER_LENGTH,
+        "investigation identifier",
+        INVESTIGATION_NOT_FOUND,
+    )
+    from analytical import views as staff_pages
+    from analytical.models import Investigation
+    from laboratory.ui import CANONICAL_ID
+
+    try:
+        # The rule of the staff investigation list and record (investigation_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(INVESTIGATION_NOT_FOUND) from None
+    number = identifier.removeprefix(INVESTIGATION_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(INVESTIGATION_NOT_FOUND)  # not an identifier an investigation can have
+    inv = (
+        Investigation.objects.filter(pk=int(number))
+        .select_related("test__lot", "test__pull__study__lot", "test__reassessment__lot")
+        .only(
+            "pk",
+            "phase",
+            "outcome",
+            "lot",
+            "test__test_code",
+            "test__cleaning_sample",
+            "test__pull__study__lot__number",
+            "test__reassessment__event",
+            "test__reassessment__lot__number",
+            "test__lot__number",
+        )
+        .first()
+    )
+    if inv is None:
+        raise mcp.NotFound(INVESTIGATION_NOT_FOUND)
+    lot = inv.test.source_lot  # the lot under test, studied or reassessed; None for cleaning
+    return {
+        "identifier": inv.label,
+        "status": investigation_status(inv),
+        "test_identifier": inv.test.label,
+        "test_code": inv.test.test_code,
+        "lot_number": lot.number if lot else None,
+        "url": call.site + reverse("analytical:investigation_detail", args=[inv.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -610,6 +743,7 @@ TOOLS = {
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(FIND_PREPARATION, "preparations", find_preparation),
         Tool(FIND_TEST, "tests", find_test),
+        Tool(FIND_INVESTIGATION, "investigations", find_investigation),
     )
 }
 
