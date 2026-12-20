@@ -36,6 +36,7 @@ from core.models import RuleSet
 from core.services import set_pin
 from impact.models import Assessment
 from laboratory.models import Equipment, ReagentLot
+from laboratory.tests import helpers as laboratory
 from monitoring import services as monitoring
 from monitoring.models import Reading
 from monitoring.tests.conftest import log, make_people, make_point, read
@@ -118,6 +119,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "monitoring_points",
             "trend_charts",
             "trend_evaluations",
+            "training_records",
+            "qualifications",
         ],
         reason="Synthetic browser journey",
     )
@@ -368,6 +371,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
     )
+    # A training record awaiting the trainee's acknowledgement and an approved qualification.
+    lab_people = {}
+    for name in ("analyst", "reviewer", "quality"):
+        member = django_user_model.objects.create_user(
+            f"lab.{name}.test", password=laboratory.PASSWORD
+        )
+        member.groups.add(Group.objects.get_or_create(name=name)[0])
+        set_pin(actor=member, pin=laboratory.PIN, password=laboratory.PASSWORD)
+        lab_people[name] = member
+    training = laboratory.record_training(lab_people, lab_people["analyst"], "HPLC-TEST")
+    qualification = laboratory.qualify_analyst(lab_people, lab_people["analyst"], "HPLC-TEST")
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -415,6 +429,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["monitoring_points"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["trend_charts"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["training_records"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["qualifications"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -844,6 +860,44 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.screenshot(path=str(artifacts / "assistant-trend-evaluation-page.png"), full_page=True)
         page.goto(base + reverse("trending:evaluation_list") + "?status=open")
         expect(page.get_by_role("row").filter(has_text=evaluation.identifier)).to_be_visible()
+        training_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_training_record", "arguments": {"identifier": training.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert training_facts == {
+            "identifier": training.identifier,
+            "kind": "Instruction or demonstration",
+            "state": "Awaiting acknowledgement",
+            "url": base + reverse("laboratory:training_detail", args=[training.pk]),
+        }
+        page.goto(training_facts["url"])
+        expect(page.get_by_role("heading", name="HPLC-TEST")).to_be_visible()
+        expect(page.locator(".vr-record-foot")).to_contain_text(training.identifier)
+        page.screenshot(path=str(artifacts / "assistant-training-page.png"), full_page=True)
+        page.goto(base + reverse("laboratory:training_list") + "?status=recorded")
+        expect(page.get_by_role("row").filter(has_text=training.identifier)).to_be_visible()
+        qualification_id = f"QUAL-{qualification.pk}"
+        qualification_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_qualification", "arguments": {"identifier": qualification_id}},
+        ).json()["result"]["structuredContent"]
+        assert qualification_facts == {
+            "identifier": qualification_id,
+            "type": "Person",
+            "qualified_for": "Performing the work",
+            "state": "Approved",
+            "url": base + reverse("laboratory:qualification_detail", args=[qualification.pk]),
+        }
+        page.goto(qualification_facts["url"])
+        expect(page.get_by_role("heading", name="HPLC-TEST")).to_be_visible()
+        expect(page.locator(".vr-record-foot")).to_contain_text(qualification_id)
+        page.screenshot(path=str(artifacts / "assistant-qualification-page.png"), full_page=True)
+        page.goto(base + reverse("laboratory:qualification_list") + "?status=approved")
+        expect(page.get_by_role("row").filter(has_text="HPLC-TEST")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

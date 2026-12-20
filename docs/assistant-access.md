@@ -46,7 +46,12 @@ code, whether an approved version is in force, whether a draft is pending and st
 chart named by its exact identifier, without its results, limits, rules or out-of-trend alerts,
 and the Out-of-trend evaluations group the identifier, status (open or concluded), chart
 identifier and staff link of an out-of-trend evaluation named by its exact identifier, without its
-findings, outcome or alerts.
+findings, outcome or alerts. The Training records group returns the identifier, kind, state
+(awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
+identifier, and the Qualifications group the identifier, type (person or equipment), what it
+qualifies for, state and staff link of a qualification named by its exact identifier, neither
+with the person or instrument, activity, outcome, dates, scope or evidence, which are personnel
+records or text people wrote.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
