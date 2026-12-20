@@ -41,7 +41,12 @@ status (open or concluded) and staff link of an excursion investigation named by
 identifier, without its findings, outcome, excursions or references. The Monitoring points group
 returns the code, kind, status (in use or retired), whether approved limits are in force, whether
 a draft is pending and staff link of a monitoring point named by its exact code, without its name,
-area, limits, excursions or trend alerts.
+area, limits, excursions or trend alerts. The Trend charts group returns the identifier, kind, test
+code, whether an approved version is in force, whether a draft is pending and staff link of a trend
+chart named by its exact identifier, without its results, limits, rules or out-of-trend alerts,
+and the Out-of-trend evaluations group the identifier, status (open or concluded), chart
+identifier and staff link of an out-of-trend evaluation named by its exact identifier, without its
+findings, outcome or alerts.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

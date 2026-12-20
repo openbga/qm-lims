@@ -751,8 +751,8 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
     test_investigation_lookups.py, test_specification_method_lookups.py,
     test_certificate_lookups.py, test_stability_lookups.py, test_equipment_reagent_lookups.py,
     test_supplier_lookups.py, test_impact_assessment_lookups.py,
-    test_nonconformance_lookups.py, test_monitoring_lookups.py and
-    test_monitoring_point_lookups.py."""
+    test_nonconformance_lookups.py, test_monitoring_lookups.py,
+    test_monitoring_point_lookups.py and test_trend_lookups.py."""
     sign(users["admin"], lookups=list(lookups.GROUPS))
     token = connect(client, users["quality"])["access_token"]
     signatures = ElectronicSignature.objects.count()
@@ -778,6 +778,8 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "find_monitoring_sample": {"identifier": "MS-999999"},
         "find_excursion_investigation": {"identifier": "EI-999999"},
         "find_monitoring_point": {"code": "SYN-POINT-NONE"},
+        "find_trend_chart": {"identifier": "TC-999999"},
+        "find_trend_evaluation": {"identifier": "OOT-999999"},
     }
     assert set(arguments) == set(lookups.TOOLS), "give each new tool valid arguments here"
     for name, tool in lookups.TOOLS.items():

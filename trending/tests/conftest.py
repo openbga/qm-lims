@@ -116,12 +116,13 @@ def trend(django_user_model):
     return make_trend(django_user_model)
 
 
-def make_trend(django_user_model):
-    """The synthetic people and approved configuration (also used by the browser journey)."""
+def make_trend(django_user_model, prefix="synthetic_"):
+    """The synthetic people and approved configuration (also used by the browser journey). The
+    people's usernames start with ``prefix``."""
     people = {}
     for name, roles in ROLES.items():
         person = django_user_model.objects.create_user(
-            username=f"synthetic_{name}",
+            username=f"{prefix}{name}",
             password=PASSWORD,
             first_name="Synthetic",
             last_name=name.title(),

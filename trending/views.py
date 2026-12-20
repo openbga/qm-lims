@@ -84,8 +84,14 @@ CHART_FILTER = [
 EVALUATION_FILTER = [("open", "Open"), ("concluded", "Concluded")]
 
 
+def access(user):
+    """The rule of every staff trend page that only reads (charts, limits and evaluations), which
+    the assistant look-ups of trend charts and out-of-trend evaluations apply too."""
+    require_role(user, *services.READ_ROLES)
+
+
 def _read(request):
-    require_role(request.user, *services.READ_ROLES)
+    access(request.user)
 
 
 def trend_tabs(request):

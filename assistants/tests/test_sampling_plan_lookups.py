@@ -182,6 +182,8 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
         "find_monitoring_sample",
         "find_excursion_investigation",
         "find_monitoring_point",
+        "find_trend_chart",
+        "find_trend_evaluation",
     ]
 
 
