@@ -6,6 +6,8 @@ it off removes them, on the next call of the same connection. Synthetic accounts
 and Django's test client in place of an assistant.
 """
 
+import copy
+
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.urls import reverse
@@ -152,26 +154,30 @@ def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
     result = find(client, token)
     assert result["structuredContent"] == base
     assert NAME not in result["content"][0]["text"] and LOCATION not in result["content"][0]["text"]
-    tool = listed(client, token)["find_supplier"]
-    assert set(tool["outputSchema"]["properties"]) == set(base)
-    assert "which the laboratory has not switched on" in tool["description"]
+    off = listed(client, token)["find_supplier"]
+    # One schema fits both answers: the class's fields are declared but never required.
+    assert set(off["outputSchema"]["properties"]) == set(base) | {"name", "location"}
+    assert set(off["outputSchema"]["required"]) == set(base)
+    assert off["outputSchema"]["additionalProperties"] is False
+    assert "which the laboratory has not switched on" in off["description"]
 
     # The same connection: the next call reads the class.
     sign(users["admin"], classes=[CLASS])
     result = find(client, token)
     assert result["structuredContent"] == base | {"name": NAME, "location": LOCATION}
-    tool = listed(client, token)["find_supplier"]
-    assert set(tool["outputSchema"]["required"]) == set(result["structuredContent"])
-    assert tool["outputSchema"]["additionalProperties"] is False
-    assert "switched the suppliers and recipients class on" in tool["description"]
+    # An assistant that listed the tools before the change can still check this answer.
+    assert set(result["structuredContent"]) <= set(off["outputSchema"]["properties"])
+    on = listed(client, token)["find_supplier"]
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the suppliers and recipients class on" in on["description"]
 
     sign(users["admin"], classes=[])
     assert find(client, token)["structuredContent"] == base
-    assert set(listed(client, token)["find_supplier"]["outputSchema"]["required"]) == set(base)
+    assert listed(client, token)["find_supplier"] == off
 
 
 def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, users, enabled):
-    before = {name: tool.definition for name, tool in lookups.TOOLS.items()}
+    before = {name: copy.deepcopy(tool.definition) for name, tool in lookups.TOOLS.items()}
     snapshot = repr(lookups.FIND_SUPPLIER)
     sign(users["admin"], lookups=list(lookups.GROUPS), classes=list(lookups.CLASSES))
     token = connect(client, users["quality"])["access_token"]
@@ -203,7 +209,7 @@ def test_a_person_who_may_not_open_the_supplier_page_gets_no_class_field(
 # Approving a connection
 
 
-def test_the_approval_page_names_the_class_and_its_event_records_it(client, users, enabled):
+def test_the_approval_event_records_the_classes_allowed(client, users, enabled):
     sign(users["admin"], lookups=["suppliers"], classes=[CLASS])
     connect(client, users["quality"])
     connection = AssistantConnection.objects.get(user=users["quality"], ended_at=None)
@@ -213,18 +219,29 @@ def test_the_approval_page_names_the_class_and_its_event_records_it(client, user
     assert event.after["lookups"] == ["suppliers"] and event.after["classes"] == [CLASS]
 
 
-def test_the_approval_page_lists_the_class_only_with_a_look_up(client, users, enabled):
+def test_the_approval_page_lists_a_class_only_with_a_look_up_that_returns_it(
+    client, users, enabled
+):
     from assistants.tests.test_connections import authorize_params, with_second_factor
 
     with_second_factor(client, users["quality"])
     params = authorize_params("v" * 64)
+
+    def shown():
+        page = client.get(reverse("assistants:authorize"), params).content.decode()
+        return lookups.CLASSES[CLASS] in page
+
     sign(users["admin"], classes=[CLASS])
-    assert (
-        lookups.CLASSES[CLASS]
-        not in client.get(reverse("assistants:authorize"), params).content.decode()
-    )
-    sign(users["admin"], lookups=["suppliers"])
-    assert (
-        lookups.CLASSES[CLASS]
-        in client.get(reverse("assistants:authorize"), params).content.decode()
-    )
+    assert not shown()
+    sign(users["admin"], lookups=["lots", "tests"])  # look-ups without supplier fields
+    assert not shown()
+    sign(users["admin"], lookups=["lots", "suppliers"])
+    assert shown()
+    sign(users["admin"], classes=[])
+    assert not shown()
+
+
+def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
+    assert lookups.classes_in_use(["suppliers"], [CLASS]) == [CLASS]
+    assert lookups.classes_in_use(list(lookups.GROUPS), []) == []
+    assert lookups.classes_in_use([g for g in lookups.GROUPS if g != "suppliers"], [CLASS]) == []

@@ -157,7 +157,8 @@ def authorize(request):
             "roles": sorted(services.roles_of(request.user)),
             "role_labels": ROLE_LABELS,
             "lookup_names": _lookup_names(access.lookups),
-            "class_names": _class_names(access.classes),
+            # Only the classes a look-up switched on returns fields of.
+            "class_names": _class_names(lookups.classes_in_use(access.lookups, access.classes)),
         },
     )
     # Approving posts here and is redirected to the assistant: the browser checks that redirect

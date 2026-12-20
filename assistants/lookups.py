@@ -7,7 +7,6 @@ the person may not open answers exactly as one that does not exist. A look-up on
 returns the fields its definition declares and nothing it reaches signs or changes a record.
 """
 
-import copy
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -838,6 +837,9 @@ FIND_SUPPLIER = {
             "code": {"type": "string"},
             "qualification": {"type": ["string", "null"]},
             "url": {"type": "string"},
+            # The suppliers and recipients class (SUPPLIER_FIELDS): returned only while it is on.
+            "name": {"type": "string"},
+            "location": {"type": "string"},
         },
         "required": ["code", "qualification", "url"],
         "additionalProperties": False,
@@ -1291,11 +1293,12 @@ class Call:
 
 @dataclass(frozen=True)
 class ClassFields:
-    """The fields of one class (CLASSES) that a look-up adds while the class is on: their output
-    schema properties, and the sentence its description adds while the class is on or off."""
+    """The fields of one class (CLASSES) that a look-up returns while the class is on, and the
+    sentence its description adds while the class is on or off. The output schema declares the
+    fields as optional properties whatever the settings, so an assistant that listed the tools
+    before a class was switched on or off can still check every answer against that schema."""
 
     name: str
-    properties: dict
     on: str
     off: str
 
@@ -1308,27 +1311,19 @@ class Tool:
     fields: tuple = ()  # ClassFields
 
     def offered_definition(self, classes):
-        """The definition as this call offers it: each class's fields in the output schema
-        while it is on, and the description saying whether they are returned."""
+        """The definition as this call offers it, its description saying whether the fields
+        of each class are returned."""
         if not self.fields:
             return self.definition
-        definition = copy.deepcopy(self.definition)
-        schema = definition["outputSchema"]
-        notes = []
-        for added in self.fields:
-            if added.name in classes:
-                schema["properties"] = {**schema["properties"], **added.properties}
-                schema["required"] = [*schema["required"], *added.properties]
-                notes.append(added.on)
-            else:
-                notes.append(added.off)
-        definition["description"] = " ".join([definition["description"], *notes])
-        return definition
+        notes = [added.on if added.name in classes else added.off for added in self.fields]
+        return {
+            **self.definition,
+            "description": " ".join([self.definition["description"], *notes]),
+        }
 
 
 SUPPLIER_FIELDS = ClassFields(
     SUPPLIERS_RECIPIENTS,
-    {"name": {"type": "string"}, "location": {"type": "string"}},
     on=(
         "The laboratory switched the suppliers and recipients class on, so the name and the "
         "location (the site the material is supplied from) of the supplier are also returned, "
@@ -1339,6 +1334,13 @@ SUPPLIER_FIELDS = ClassFields(
         "class, which the laboratory has not switched on."
     ),
 )
+
+
+def classes_in_use(groups, classes):
+    """The classes switched on that add fields to a look-up of a group switched on, in the
+    order of CLASSES: what a connection can receive of them."""
+    used = {added.name for tool in TOOLS.values() if tool.group in groups for added in tool.fields}
+    return [name for name in CLASSES if name in classes and name in used]
 
 
 def who_am_i(call, arguments):
