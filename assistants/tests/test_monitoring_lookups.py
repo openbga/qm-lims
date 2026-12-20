@@ -1,0 +1,666 @@
+"""Assistant access, second increment: the monitoring sample and excursion investigation look-up
+groups.
+
+The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
+Monitoring samples and Excursion investigations groups, with synthetic accounts, monitoring
+points, samples and investigations made through the production services, and Django's test
+client in place of an assistant.
+"""
+
+import json
+import re
+
+import pytest
+from django.db import connection as db
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from accounts.services import ROLES, assign_roles
+from assistants import lookups
+from assistants.models import AssistantCall
+from assistants.services import current_access
+from assistants.tests.test_connections import CLIENT, call, connect, sign
+from assistants.tests.test_connections import client as client  # noqa: F401
+from assistants.tests.test_connections import enabled as enabled  # noqa: F401
+from assistants.tests.test_connections import users as users  # noqa: F401
+from core.audit import snapshot
+from core.models import AuditEvent, ElectronicSignature
+from monitoring import services as monitoring
+from monitoring.models import Investigation, Reading, Sample
+from monitoring.tests.conftest import PIN, log, make_people, make_point, read, review
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+POINT = "SYN-B-01"
+POINT_NAME = "Synthetic air sampler position"
+AREA = "Synthetic grade B room"
+NOTE = "Synthetic sample"
+NO_READING = "Synthetic: the plate was dropped before counting."
+FINDINGS = {
+    "laboratory_check": "Synthetic: sampling and incubation records checked, no error.",
+    "identification": "Synthetic: Gram-positive cocci.",
+    "cause": "Synthetic: door left open during an intervention.",
+    "effect": "Synthetic: no lot exposed.",
+    "actions": "Synthetic: retraining of the operators.",
+    "quality_reference": "SYN-DEV-0042",
+    "impact_assessment": None,
+}
+CONCLUSION = "Synthetic: the excursion was real and is corrected."
+# Each sample of the fixture and its State column on the staff sample list.
+SAMPLES = {
+    "logged": "Awaiting readings",
+    "read": "Awaiting review",
+    "no_reading": "Awaiting review",
+    "reviewed": "Reviewed",
+    "excursion": "Reviewed",
+}
+# Each investigation of the fixture and its status as the look-up states it.
+INVESTIGATIONS = {"open": "Open", "concluded": "Concluded"}
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2} [A-Z][a-z]{2} \d{4}|\d{1,2}:\d{2}")
+
+
+def fresh(obj):
+    return type(obj).objects.get(pk=obj.pk)
+
+
+def excursion(sample):
+    return Reading.objects.get(sample=sample, replaces__isnull=True)
+
+
+@pytest.fixture
+def em_people(django_user_model):
+    return make_people(django_user_model)
+
+
+@pytest.fixture
+def records(em_people):
+    """Monitoring samples in each state and two excursion investigations, one open and one
+    concluded by a quality person who recorded none of it, through the monitoring services."""
+    people = em_people
+    point, _limits = make_point(people, code=POINT)
+    samples = {key: log(people, point) for key in SAMPLES}
+    read(people, samples["read"], {"viable-air": ("", "2")})
+    no_reading = fresh(samples["no_reading"])
+    monitoring.record_readings(
+        actor=people["analyst"],
+        sample=no_reading,
+        expected_revision=no_reading.revision,
+        no_reading=NO_READING,
+    )
+    read(people, samples["reviewed"], {"viable-air": ("", "3")})
+    review(people, samples["reviewed"])
+    second = log(people, point)
+    for sample in (samples["excursion"], second):
+        read(people, sample, {"viable-air": ("", "15")})  # beyond the action limit of 10
+        review(people, sample)
+    investigations = {
+        key: monitoring.open_investigation(
+            actor=people["quality3"],
+            readings=[excursion(sample).pk],
+            reason="Synthetic excursion",
+        )
+        for key, sample in (("open", samples["excursion"]), ("concluded", second))
+    }
+    for key in INVESTIGATIONS:
+        investigation = fresh(investigations[key])
+        monitoring.record_findings(
+            actor=people["quality3"],
+            investigation=investigation,
+            expected_revision=investigation.revision,
+            reason="Synthetic findings",
+            **FINDINGS,
+        )
+    concluded = fresh(investigations["concluded"])
+    monitoring.conclude_investigation(
+        actor=people["approver"],
+        pin=PIN,
+        investigation=concluded,
+        expected_revision=concluded.revision,
+        reason="Synthetic conclusion",
+        outcome="confirmed",
+        conclusion=CONCLUSION,
+    )
+    return {
+        "samples": {key: fresh(sample) for key, sample in samples.items()},
+        "investigations": {key: fresh(i) for key, i in investigations.items()},
+    }
+
+
+def find_sample(client, token, arguments):
+    return call(
+        client, token, "tools/call", {"name": "find_monitoring_sample", "arguments": arguments}
+    )
+
+
+def find_investigation(client, token, arguments):
+    return call(
+        client,
+        token,
+        "tools/call",
+        {"name": "find_excursion_investigation", "arguments": arguments},
+    )
+
+
+def tool_names(client, token):
+    return [t["name"] for t in call(client, token, "tools/list").json()["result"]["tools"]]
+
+
+def sample_link(sample):
+    return "https://testserver" + reverse("monitoring:sample_detail", args=[sample.pk])
+
+
+def investigation_link(investigation):
+    return "https://testserver" + reverse(
+        "monitoring:investigation_detail", args=[investigation.pk]
+    )
+
+
+def expected_sample(key, sample):
+    return {
+        "identifier": f"MS-{sample.pk}",
+        "point_code": POINT,
+        "state": SAMPLES[key],
+        "url": sample_link(sample),
+    }
+
+
+def expected_investigation(key, investigation):
+    return {
+        "identifier": f"EI-{investigation.pk}",
+        "status": INVESTIGATIONS[key],
+        "url": investigation_link(investigation),
+    }
+
+
+def recorded(tool):
+    return AssistantCall.objects.filter(operation=f"tools/call {tool}")
+
+
+def statuses(html):
+    """The status labels of one list row, in order."""
+    found = re.findall(r'<span class="vr-status[^"]*"[^>]*>(.*?)</span>', html, re.S)
+    return [re.sub(r"<[^>]+>", "", s).strip() for s in found]
+
+
+def list_row(client, name, record, params):
+    listing = client.get(reverse(f"monitoring:{name}_list"), params)
+    link = f'href="{reverse(f"monitoring:{name}_detail", args=[record.pk])}"'
+    return listing.content.decode().split(link, 1)[1].split("</tr>", 1)[0]
+
+
+# Settings
+
+
+@pytest.mark.parametrize("group", ["monitoring_samples", "excursion_investigations"])
+def test_an_administrator_signs_each_group_on(client, users, enabled, group):
+    sign(users["admin"], lookups=[group])
+    assert current_access().lookups == [group]
+    event = AuditEvent.objects.get(
+        action="signed.assistant_access_authorized",
+        electronicsignature__revision=current_access().revision,
+    )
+    assert (event.before["lookups"], event.after["lookups"]) == ([], [group])
+
+    client.force_login(users["admin"])
+    assert (
+        f'name="lookups" value="{group}"'
+        in client.get(reverse("assistants:access_change")).content.decode()
+    )
+    assert lookups.GROUPS[group] in client.get(reverse("assistants:access")).content.decode()
+
+
+def test_each_group_offers_only_its_own_look_up(client, users, enabled):
+    sign(users["admin"], lookups=["monitoring_samples"])
+    token = connect(client, users["quality"])["access_token"]
+    assert tool_names(client, token) == ["who_am_i", "find_monitoring_sample"]
+    sign(users["admin"], lookups=["excursion_investigations"])
+    assert tool_names(client, token) == ["who_am_i", "find_excursion_investigation"]
+    sign(users["admin"], lookups=["monitoring_samples", "excursion_investigations"])
+    assert tool_names(client, token) == [
+        "who_am_i",
+        "find_monitoring_sample",
+        "find_excursion_investigation",
+    ]
+    sign(users["admin"], lookups=["investigations", "samples"])
+    assert "find_monitoring_sample" not in tool_names(client, token)
+    assert "find_excursion_investigation" not in tool_names(client, token)
+
+
+# The monitoring sample look-up
+
+
+def test_a_quality_person_finds_a_monitoring_sample_by_its_exact_identifier(
+    client, users, enabled, records
+):
+    sign(users["admin"], lookups=["monitoring_samples"])
+    token = connect(client, users["quality"])["access_token"]
+    listed = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert listed["name"] == "find_monitoring_sample"
+    assert listed["annotations"]["readOnlyHint"] is True
+    target = records["samples"]["reviewed"]
+    result = find_sample(client, token, {"identifier": target.identifier}).json()["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"] == expected_sample("reviewed", target)
+    assert set(result["structuredContent"]) == set(listed["outputSchema"]["required"])
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+
+    # The link opens the staff page, which asks for the usual sign-in.
+    client.logout()
+    assert client.get(sample_link(target)).status_code == 302
+
+
+@pytest.mark.parametrize("key", list(SAMPLES))
+def test_sample_record_facts_only_no_readings_excursions_dates_people_or_notes(
+    client, users, enabled, records, key
+):
+    sign(users["admin"], lookups=["monitoring_samples"])
+    token = connect(client, users["quality"])["access_token"]
+    sample = records["samples"][key]
+    result = find_sample(client, token, {"identifier": sample.identifier}).json()["result"]
+    text = result["content"][0]["text"]
+    assert result["structuredContent"] == expected_sample(key, sample)
+    assert json.loads(text) == result["structuredContent"]
+    for withheld in (
+        POINT_NAME,
+        AREA,
+        NOTE,  # what people wrote belongs to the class of text people wrote
+        NO_READING,
+        "CFU",  # the readings and how they stand against the limits are results
+        "Beyond",
+        "action",
+        "alert",
+        "Within",
+        "Grade B",  # the limits version it is judged by
+        "operation",  # the occupancy
+        "synthetic_em_",  # who took, read or reviewed it
+        "Synthetic",
+    ):
+        assert withheld not in text
+    assert not DAY.search(text), "no date or time at all"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["MS-999999", "ms-{pk}", "MS{pk}", "MS-0{pk}", "MS-+{pk}", " MS-{pk}", "MS-{pk} ", "{pk}"]
+    + ["EI-{pk}", "S-{pk}", "MS-", "MS-%", "MS-1e3", "MS-{pk}.0", "MS-١", "MS-0", "MS- {pk}"]
+    + [POINT, "MS-" + "9" * 18],
+)
+def test_an_unknown_or_inexact_sample_identifier_answers_as_not_found(
+    client, users, enabled, records, value
+):
+    sign(users["admin"], lookups=["monitoring_samples"])
+    token = connect(client, users["quality"])["access_token"]
+    response = find_sample(
+        client, token, {"identifier": value.format(pk=records["samples"]["reviewed"].pk)}
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["isError"] is True
+    assert result["content"] == [{"type": "text", "text": lookups.MONITORING_SAMPLE_NOT_FOUND}]
+    assert "structuredContent" not in result
+    assert [(c.outcome, c.refusal) for c in recorded("find_monitoring_sample")] == [
+        (AssistantCall.ANSWERED, "")
+    ]
+
+
+# The excursion investigation look-up
+
+
+def test_a_quality_person_finds_an_excursion_investigation_by_its_exact_identifier(
+    client, users, enabled, records
+):
+    sign(users["admin"], lookups=["excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    listed = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert listed["name"] == "find_excursion_investigation"
+    assert listed["annotations"]["readOnlyHint"] is True
+    target = records["investigations"]["open"]
+    result = find_investigation(client, token, {"identifier": target.identifier}).json()["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"] == expected_investigation("open", target)
+    assert set(result["structuredContent"]) == set(listed["outputSchema"]["required"])
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+
+    client.logout()
+    assert client.get(investigation_link(target)).status_code == 302
+
+
+@pytest.mark.parametrize("key", list(INVESTIGATIONS))
+def test_investigation_record_facts_only_no_outcome_findings_excursions_or_references(
+    client, users, enabled, records, key
+):
+    sign(users["admin"], lookups=["excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    investigation = records["investigations"][key]
+    result = find_investigation(client, token, {"identifier": investigation.identifier}).json()[
+        "result"
+    ]
+    text = result["content"][0]["text"]
+    assert result["structuredContent"] == expected_investigation(key, investigation)
+    assert json.loads(text) == result["structuredContent"]
+    for withheld in (
+        *[value for value in FINDINGS.values() if value],
+        CONCLUSION,
+        "onfirmed",  # whether the conclusion confirmed the excursion
+        POINT,  # the points, samples and readings it covers
+        "MS-",
+        "CFU",
+        "synthetic_em_",  # who opened, recorded or concluded it
+        "Synthetic",
+    ):
+        assert withheld not in text
+    assert not DAY.search(text), "no date or time at all"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["EI-999999", "ei-{pk}", "EI{pk}", "EI-0{pk}", "EI-+{pk}", " EI-{pk}", "EI-{pk} ", "{pk}"]
+    + ["INV-{pk}", "MS-{pk}", "EI-", "EI-%", "EI-1e3", "EI-{pk}.0", "EI-١", "EI-0", "EI- {pk}"]
+    + ["EI-" + "9" * 18],
+)
+def test_an_unknown_or_inexact_investigation_identifier_answers_as_not_found(
+    client, users, enabled, records, value
+):
+    sign(users["admin"], lookups=["excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    response = find_investigation(
+        client, token, {"identifier": value.format(pk=records["investigations"]["open"].pk)}
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["isError"] is True
+    assert result["content"] == [
+        {"type": "text", "text": lookups.EXCURSION_INVESTIGATION_NOT_FOUND}
+    ]
+    assert "structuredContent" not in result
+    assert [(c.outcome, c.refusal) for c in recorded("find_excursion_investigation")] == [
+        (AssistantCall.ANSWERED, "")
+    ]
+
+
+def test_an_out_of_specification_look_up_does_not_find_an_excursion_investigation(
+    client, users, enabled, records
+):
+    """EI- and INV- records are kept apart: each look-up finds only its own."""
+    sign(users["admin"], lookups=["investigations", "excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    target = records["investigations"]["open"]
+    other = call(
+        client,
+        token,
+        "tools/call",
+        {"name": "find_investigation", "arguments": {"identifier": target.identifier}},
+    ).json()["result"]
+    assert other["content"][0]["text"] == lookups.INVESTIGATION_NOT_FOUND
+
+
+# Both look-ups: the staff pages' rule, the arguments and the settings
+
+
+CASES = {
+    "find_monitoring_sample": (
+        find_sample,
+        lambda records: records["samples"]["reviewed"],
+        "monitoring_samples",
+        lookups.MONITORING_SAMPLE_NOT_FOUND,
+        "MS-999999",
+        "exact monitoring sample identifier",
+    ),
+    "find_excursion_investigation": (
+        find_investigation,
+        lambda records: records["investigations"]["open"],
+        "excursion_investigations",
+        lookups.EXCURSION_INVESTIGATION_NOT_FOUND,
+        "EI-999999",
+        "exact excursion investigation identifier",
+    ),
+}
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+def test_a_record_the_person_may_not_open_answers_exactly_as_not_found(
+    client, users, enabled, records, monkeypatch, tool
+):
+    find, target_of, group, _not_found, unknown_identifier, _usage = CASES[tool]
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find(client, token, {"identifier": unknown_identifier}).json()["result"]
+    # Every laboratory role reads the monitoring pages today, so the staff rule is narrowed
+    # here. The staff pages and the look-ups both read it through monitoring.services.
+    monkeypatch.setattr("monitoring.services.READ_ROLES", ("analyst",))
+    target = target_of(records)
+    client.force_login(users["quality"])
+    detail = "sample_detail" if tool == "find_monitoring_sample" else "investigation_detail"
+    listing = "sample_list" if tool == "find_monitoring_sample" else "investigation_list"
+    assert client.get(reverse(f"monitoring:{detail}", args=[target.pk])).status_code == 403
+    assert client.get(reverse(f"monitoring:{listing}")).status_code == 403
+    hidden = find(client, token, {"identifier": target.identifier}).json()["result"]
+    assert hidden == unknown
+    # The record of calls cannot tell them apart either.
+    assert [(c.outcome, c.refusal) for c in recorded(tool)] == [(AssistantCall.ANSWERED, "")] * 2
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records, role):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["monitoring_samples", "excursion_investigations"],
+    )
+    person = users[role]
+    token = connect(client, person)["access_token"]
+    client.force_login(person)
+    for key, sample in records["samples"].items():
+        facts = find_sample(client, token, {"identifier": sample.identifier}).json()["result"][
+            "structuredContent"
+        ]
+        assert facts == expected_sample(key, sample)
+        page = client.get(facts["url"])
+        assert page.status_code == 200
+        assert sample.identifier in page.content.decode()
+        row = list_row(client, "sample", sample, {"q": sample.identifier})
+        assert facts["point_code"] in row
+        assert statuses(row)[-1] == facts["state"]  # the State column, after any excursion
+    for key, investigation in records["investigations"].items():
+        facts = find_investigation(client, token, {"identifier": investigation.identifier}).json()[
+            "result"
+        ]["structuredContent"]
+        assert facts == expected_investigation(key, investigation)
+        page = client.get(facts["url"])
+        assert page.status_code == 200
+        assert investigation.identifier in page.content.decode()
+        # The list's Status filter names the state the look-up gives.
+        status = investigation.state
+        assert dict(Investigation.State.choices)[status] == facts["status"]
+        row = list_row(client, "investigation", investigation, {"status": status})
+        assert investigation.identifier in row
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"identifier": 42},
+        {"identifier": ""},
+        {"identifier": "M" * 22},
+        {"number": "MS-1"},
+        {"identifier": "MS-1", "point": "SYN-B-01"},
+    ],
+)
+def test_arguments_that_do_not_fit_are_a_tool_error_the_model_can_correct(
+    client, users, enabled, tool, arguments
+):
+    find, _target_of, group, _not_found, _unknown, usage = CASES[tool]
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    body = find(client, token, arguments).json()
+    assert "error" not in body
+    result = body["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    assert usage in result["content"][0]["text"]
+    assert [(c.outcome, c.refusal) for c in recorded(tool)] == [
+        (AssistantCall.REFUSED, "invalid_request")
+    ]
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+@pytest.mark.parametrize("value", ["{prefix}\u00001", "{prefix}\ud800"])
+def test_characters_no_identifier_can_hold_answer_as_not_found(client, users, enabled, tool, value):
+    find, _target_of, group, not_found, unknown, _usage = CASES[tool]
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    body = find(client, token, {"identifier": value.format(prefix=unknown[:3])})
+    assert body.status_code == 200
+    assert body.json()["result"]["content"][0]["text"] == not_found
+
+
+def test_the_longest_identifiers_fit():
+    longest = int("9" * 18)
+    for model, definition, length in (
+        (Sample, lookups.FIND_MONITORING_SAMPLE, lookups.MONITORING_SAMPLE_IDENTIFIER_LENGTH),
+        (
+            Investigation,
+            lookups.FIND_EXCURSION_INVESTIGATION,
+            lookups.EXCURSION_INVESTIGATION_IDENTIFIER_LENGTH,
+        ),
+    ):
+        identifier = model(pk=longest).identifier
+        assert len(identifier) == length
+        assert definition["inputSchema"]["properties"]["identifier"]["maxLength"] == length
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
+    client, users, enabled, records, tool
+):
+    find, target_of, group, _not_found, _unknown, _usage = CASES[tool]
+    sign(users["admin"], lookups=[group])
+    token = connect(client, users["quality"])["access_token"]
+    target = target_of(records)
+    arguments = {"identifier": target.identifier}
+    assert find(client, token, arguments).json()["result"]["isError"] is False
+    sign(users["admin"], lookups=["lots"])
+    assert tool_names(client, token) == ["who_am_i", "find_lot"]
+    assert "result" not in find(client, token, arguments).json()
+    sign(users["admin"], lookups=[group])
+    assert find(client, token, arguments).json()["result"]["isError"] is False
+    assign_roles(actor=users["admin"], user=users["quality"], roles=[], reason="End pilot")
+    response = find(client, token, arguments)
+    assert response.status_code == 401
+    assert target.identifier not in response.content.decode()
+
+
+def test_the_state_follows_the_records_as_they_stand(client, users, enabled, em_people, records):
+    """Readings recorded, a review and a conclusion signed after a look-up change the next
+    answer, as they change the staff pages."""
+    sign(users["admin"], lookups=["monitoring_samples", "excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    sample = records["samples"]["logged"]
+    arguments = {"identifier": sample.identifier}
+
+    def state():
+        return find_sample(client, token, arguments).json()["result"]["structuredContent"]["state"]
+
+    assert state() == "Awaiting readings"
+    read(em_people, sample, {"viable-air": ("", "1")})
+    assert state() == "Awaiting review"
+    review(em_people, sample)
+    assert state() == "Reviewed"
+
+    investigation = records["investigations"]["open"]
+    arguments = {"identifier": investigation.identifier}
+    facts = find_investigation(client, token, arguments).json()["result"]["structuredContent"]
+    assert facts["status"] == "Open"
+    investigation = fresh(investigation)
+    monitoring.conclude_investigation(
+        actor=em_people["approver"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        reason="Synthetic conclusion",
+        outcome="not_confirmed",
+        conclusion=CONCLUSION,
+    )
+    after = find_investigation(client, token, arguments).json()["result"]["structuredContent"]
+    assert after == facts | {"status": "Concluded"}
+
+
+# Nothing the look-ups reach signs or changes a record, and the record of calls holds no content
+
+
+def test_the_look_ups_only_read(client, users, enabled, records):
+    sign(users["admin"], lookups=["monitoring_samples", "excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [
+        *Sample.objects.order_by("pk"),
+        *Investigation.objects.order_by("pk"),
+        *Reading.objects.order_by("pk"),
+    ]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        for sample in records["samples"].values():
+            assert find_sample(client, token, {"identifier": sample.identifier}).status_code == 200
+        for investigation in records["investigations"].values():
+            response = find_investigation(client, token, {"identifier": investigation.identifier})
+            assert response.status_code == 200
+        assert find_sample(client, token, {"identifier": "MS-999999"}).status_code == 200
+        assert find_investigation(client, token, {"identifier": "EI-999999"}).status_code == 200
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    # Only the record of calls and the connection's time of last call are written.
+    assert writes and all(
+        sql.split()[0] in ("INSERT", "UPDATE")
+        and any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    # The readings, limits, covered excursions and trend alerts, isolates and impact
+    # assessments are never read.
+    reads = " ".join(q["sql"] for q in queries.captured_queries)
+    for table in (
+        "monitoring_reading",
+        "monitoring_limits",
+        "monitoring_limitline",
+        "monitoring_covered",
+        "monitoring_coveredtrend",
+        "monitoring_isolate",
+        "impact_assessment",
+    ):
+        assert f'"{table}"' not in reads
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+
+
+def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enabled, records):
+    sign(users["admin"], lookups=["monitoring_samples", "excursion_investigations"])
+    token = connect(client, users["quality"])["access_token"]
+    sample = records["samples"]["reviewed"]
+    investigation = records["investigations"]["open"]
+    find_sample(client, token, {"identifier": sample.identifier})
+    find_sample(client, token, {"identifier": "MS-987654"})
+    find_investigation(client, token, {"identifier": investigation.identifier})
+    find_investigation(client, token, {"identifier": "EI-876543"})
+    for row in AssistantCall.objects.values():
+        assert not any(
+            fragment in str(value)
+            for value in row.values()
+            for fragment in (
+                sample.identifier,
+                investigation.identifier,
+                "987654",
+                "876543",
+            )
+        ), row
+    assert recorded("find_monitoring_sample").count() == 2
+    assert recorded("find_excursion_investigation").count() == 2

@@ -35,6 +35,9 @@ from core.models import RuleSet
 from core.services import set_pin
 from impact.models import Assessment
 from laboratory.models import Equipment, ReagentLot
+from monitoring import services as monitoring
+from monitoring.models import Reading
+from monitoring.tests.conftest import log, make_people, make_point, read
 from nonconformances.models import Nonconformance
 from quality.models import Lot, Sample
 from reporting.services import open_report
@@ -107,6 +110,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "suppliers",
             "impact_assessments",
             "nonconformances",
+            "monitoring_samples",
+            "excursion_investigations",
         ],
         reason="Synthetic browser journey",
     )
@@ -336,6 +341,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         step="start",
         recorded_by=admin,
     )
+    # A monitoring sample with an excursion awaiting review, and its open investigation.
+    em_people = make_people(django_user_model)
+    em_point, _limits = make_point(em_people, code="SYN-EM-01")
+    em_sample = log(em_people, em_point)
+    read(em_people, em_sample, {"viable-air": ("", "15")})
+    em_investigation = monitoring.open_investigation(
+        actor=em_people["quality3"],
+        readings=[Reading.objects.get(sample=em_sample).pk],
+        reason="Synthetic excursion",
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -378,6 +393,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["suppliers"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["impact_assessments"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["nonconformances"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["monitoring_samples"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["excursion_investigations"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -711,6 +728,47 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(nonconformance_facts["records"][0]["url"])
         expect(page.get_by_text("Synthetic QMS · NC-SYN-0500")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-nonconformance-page.png"), full_page=True)
+        monitoring_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_monitoring_sample", "arguments": {"identifier": em_sample.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert monitoring_facts == {
+            "identifier": em_sample.identifier,
+            "point_code": "SYN-EM-01",
+            "state": "Awaiting review",
+            "url": base + reverse("monitoring:sample_detail", args=[em_sample.pk]),
+        }
+        page.goto(monitoring_facts["url"])
+        expect(
+            page.get_by_role("heading", name=re.compile(em_sample.identifier)).first
+        ).to_be_visible()
+        page.screenshot(
+            path=str(artifacts / "assistant-monitoring-sample-page.png"), full_page=True
+        )
+        page.goto(base + reverse("monitoring:sample_list") + "?q=" + em_sample.identifier)
+        row = page.get_by_role("row").filter(has_text=em_sample.identifier)
+        expect(row.get_by_text("Awaiting review", exact=True)).to_be_visible()
+        excursion_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {
+                "name": "find_excursion_investigation",
+                "arguments": {"identifier": em_investigation.identifier},
+            },
+        ).json()["result"]["structuredContent"]
+        assert excursion_facts == {
+            "identifier": em_investigation.identifier,
+            "status": "Open",
+            "url": base + reverse("monitoring:investigation_detail", args=[em_investigation.pk]),
+        }
+        page.goto(excursion_facts["url"])
+        expect(
+            page.get_by_role("heading", name=re.compile(em_investigation.identifier)).first
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-excursion-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
