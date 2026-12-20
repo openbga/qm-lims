@@ -4,7 +4,7 @@ urls: sampling:replace
 views: sampling.views.replace
 templates: sampling/replace.html, sampling/includes/conflicts.html
 models: quality.Lot, sampling.LotAssignment, analytical.AnalyticalTest, analytical.Investigation, quality.SupplierResultAcceptance, core.RuleSet, catalog.SpecificationRevision, core.ElectronicSignature, core.PINCredential, core.AuditEvent, suppliers.Reconfirmation
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: Once testing has started, quality replaces a lot's frozen requirements with the versions in force now, with a signature. Tests whose requirement changed are superseded; the rest carry over.
 ---
 
@@ -75,7 +75,7 @@ Once testing has started, a quarantined lot keeps the requirements frozen for it
 | Expected revision (hidden) | `Lot.revision` | Integer | Yes | Lot record revision of the page shown. |
 | Basis (hidden) | — | Text, max 64 | Yes | Fingerprint of what the page showed: the assignment replaced, the rule set version, the additional rule set versions, the approved content of the specification of every scope, each choice between differing statements with the statements not applied, the requirement lines in force, each listed test with its status and effect, and the supplier results. Signing is refused if any of it changed. |
 | Statement that applies (the options of each test) | `LotAssignment.payload` (decisions), `LotAssignment.replacement` (decisions) | One option per statement, one choice per test | Yes, for each test the specifications state differently | The statement that applies to this lot. A choice made for the lot's current requirements is preselected while the scope that was named still states the test exactly as it is frozen for the lot, and can be changed. |
-| The statements differ in | — | Words | — | What the statements of one test differ in: name, result type, unit, limits, measurement uncertainty and decision rule, expected outcome, rounding, replicates, whether each replicate must meet the limits, retests allowed, method version, required or information only. Kept with the replacement. |
+| The statements differ in | — | Words | — | What the statements of one test differ in: name, result type, unit, limits, measurement uncertainty and decision rule, acceptance table in stages, sample-unit plan, testing each sampled container, expected outcome, rounding, replicates, whether each replicate must meet the limits, retests allowed, method version, required or information only. Kept with the replacement. |
 | Chosen statements (hidden, in the signing form) | — | Scope name per test | — | The choices the page was reviewed with; they are signed with the replacement. |
 | Rule set | `Lot.rules`, `RuleSet.version` | "code vN" | — | The lot's rule set version and the approved version of the same rule set in force now. |
 | Rule set <code> | `LotAssignment.payload` (additional rules), `RuleSet.version` | "code vN" | — | An additional rule set whose version differs, that applies now and did not before, or that no longer applies. Unchanged ones are not listed. |

@@ -4,7 +4,7 @@ urls: analytical:batch_reject
 views: analytical.views.batch_reject
 templates: analytical/sign.html, analytical/_summary.html
 models: analytical.QCBatch, analytical.AnalyticalTest, analytical.Investigation, core.ElectronicSignature, core.PINCredential
-reviewed: 2026-12-03
+reviewed: 2026-12-20
 summary: A reviewer signs the rejection of an open QC batch whose QC failed. Its tests are invalidated and replaced by linked reruns.
 ---
 
@@ -60,7 +60,7 @@ A reviewer signs the rejection of a batch whose QC failed. Its tests are invalid
 - **Not completed tests**: a test of the batch that quality signed as not completed stays as it is: it is not invalidated and gets no rerun. Its authors still count for the own-work check.
 - **Effect**: each other test becomes Invalidated and gets a new Open linked test (kind "Rerun after QC failure", or the same kind when it belongs to an investigation). The rerun of a stability test stays with its pull, and that of a reassessment test with its reassessment: it names the pull or the reassessment, no lot and no sample. A batch may hold tests of lots, of pulls and of reassessments; each is locked and its revision raised by 1, the lot's, the pull's or the reassessment's. A test with any current reading that fails on its own (a value outside the limits, a value that fails once rounded half-up to the reporting precision, a less-than reading such as "<5000" that cannot be shown to meet them, or, when every replicate is recorded, a set whose result submission would calculate fails, in which case all readings count) and no investigation opens one (its trigger is shortened to 200 characters with "…"); `test.invalidated` lists those readings as recorded. The batch becomes Rejected, lot revisions rise by 1, `test.invalidated` events, `signed.rejected` and an immutable signature are stored.
 - **Stale page, identity, session and PIN** messages: "Record changed. Reload and review before signing."; "Enter your own signing username and PIN."; "Session expired. Sign in again before signing."; "Enroll a signature PIN first."; "Signature PIN was not accepted."; five failures lock the PIN for 15 minutes. Failed attempts are audited even though the signing is rejected.
-- The summary count "Tests invalidated" is the number of tests linked to the batch that are neither Superseded nor Not completed and do not belong to a missed pull, a closed study, a concluded or withdrawn reassessment, or a rejected or cancelled lot.
+- The summary count "Tests invalidated" is the number of tests linked to the batch that are neither Superseded nor Not completed and do not belong to a missed pull, a closed study, a concluded or withdrawn reassessment, a concluded cleaning verification, or a rejected or cancelled lot.
 
 ## Related pages
 

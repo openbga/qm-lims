@@ -1314,6 +1314,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
+- **Fixed**: Page help corrected on 21 pages · Page help · 2026-12-20 · [#254](https://github.com/openbga/qm-lims/pull/254)
+
+  The page help of 21 pages now matches what those pages do. The largest corrections: a reagent lot's **Release for use** is not offered to someone who recorded a standardization or a growth-promotion check of it or set a check aside; a sample rejected on receipt also waits for a stability pull that takes its material before it can be disposed of; the stock item list shows the total **In stock** only; and the lot number on the isolate list opens the lot record for a stability pull, a reassessment or additional testing.
+
 - **Fixed**: Equipment work with a service report and identity changes no longer fail when server clocks differ · Laboratory · 2026-12-16
 
   Recording maintenance or a repair with a service report, or changing an instrument's manufacturer, model or serial number, could fail with a server error when the database server's clock ran slightly ahead of the application server's. Both now succeed whatever the difference between the two clocks.

@@ -4,7 +4,7 @@ urls: sampling:sample_detail
 views: sampling.sample_views.sample_detail
 templates: ops/record.html
 models: sampling.SamplePreparation, quality.Sample, sampling.SampleReceipt, sampling.SampleCustody, sampling.SampleAliquot, sampling.SamplingRecord, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: One lot sample: its sampling, its receipt in the laboratory and what the checks found, the aliquots taken from it, where it is kept, its custody and its disposal. Quality signs the assessment of a receipt that found a deviation.
 ---
 
@@ -28,7 +28,7 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 - Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
 - [[Left after aliquots and tests]] is the quantity received less the aliquots taken from the sample itself and the tests' uses of it. Receipt, moves and disposal are never edited.
 - A storage excursion that held the sample appears under [[Storage excursions]]. While it awaits review, the lot's QC disposition is refused.
-- A sample is disposed of only when nothing may need it: its lot in Quarantine, an open investigation or an active hold on the lot blocks it. A sample rejected on receipt waits only for a hold.
+- Disposal waits while the lot is in Quarantine, an investigation is open, a hold is active or an unaccepted stability pull uses the sample. A sample rejected on receipt waits only for the last two.
 
 ## Purpose
 
@@ -44,7 +44,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 ## Layout
 
 - **Header**: breadcrumbs (Samples, the sample), title "Sample of <lot number>", the sample reference, status (Not received, Awaiting quality assessment, Received, Rejected on receipt or Disposed of), the muted line "Receipt revision <n>" once received, and the actions.
-- **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests. A rejected individual container prevents release. For other lots, sample again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
+- **Notice**: "Awaiting quality assessment" (what the checks found; the sample takes no tests until a quality person who neither received nor sampled it accepts it with a signature); "Rejected on receipt" (the sample takes no tests. The rejection of an individual container prevents QC release, another sample cannot replace it and the discrepancy goes to quality. Any other sample: sample the lot again); or "Receipt required" for an unreceived sample of a quarantined lot whose rule set requires the receipt before the first tests.
 - **Details**: Lot (link); Sampled (time, sampler and location); Amount sampled; once received Received (time and receiver), Quantity received, Left after aliquots and tests (shown while the sample is Received, that is accepted and not disposed of), Checks on receipt, Temperature on receipt, Observations, Storage condition in transport and, once assessed, Assessed by quality; Stored in (link); once disposed Disposed of and How.
 - **Custody**: Recorded, Step, From, To or how, Reason, By. Empty state: "Not received in the laboratory."
 - **Aliquots** (once the sample has a receipt; the aliquots taken from its aliquots too, in lineage order: each aliquot, then those taken from it): Aliquot (link to its record), Quantity, What it is for, Status (Stored, Used up, Disposed of or Withdrawn), Stored in (link), Taken (time and person). Empty state: "No aliquot was taken from this sample."
@@ -98,7 +98,7 @@ Show the handling of one lot sample in the laboratory, from receipt to disposal,
 - **Receipt can be recorded** only for a sample of a lot in Quarantine, with a sampling record, no receipt yet and no tests yet.
 - **What is left** deducts aliquots and the quantities used directly by the lot’s own tests. A preparation leaves the amount unchanged.
 - **Status**: Disposed of once disposed; otherwise Not received, Awaiting quality assessment, Rejected on receipt, or Received.
-- **Disposal blockers**: already disposed of; for a sample not rejected on receipt, the lot in Quarantine and each open investigation of the lot; for every sample, each stability pull not yet accepted whose material it is, and each active hold on the lot that is not a hold on a reserve. A sample rejected on receipt is held only by a hold. A sample never received can be disposed of once nothing blocks it.
+- **Disposal blockers**: already disposed of; for a sample not rejected on receipt, the lot in Quarantine and each open investigation of the lot; for every sample, each stability pull not yet accepted whose material it is, and each active hold on the lot that is not a hold on a reserve. A sample rejected on receipt is held only by such a pull or hold. A sample never received can be disposed of once nothing blocks it.
 - **Aliquots**: taking one is refused when the sample was disposed of, not received, awaits quality assessment, was rejected on receipt, or nothing is left after aliquots and tests. A sample with aliquots can still be disposed of: its aliquots are not a blocker.
 - **Custody**: the receipt is the first row, then each move and the disposal in order of recording.
 - **Immutable**: no edit exists. Only the assessment of a receipt changes it.

@@ -160,7 +160,8 @@ uv run --group e2e python scripts/ui_compare/capture.py --pages <id>,/path/,demo
   390×844; record pages resolve by state from the database, `scripts/ui_compare/targets.py`),
   `/path/` (signed in as `demo_admin`) or `demo_<role>:/path/` for any demo account. Pick every
   page the diff changes, desktop and phone. `--after-only` reuses earlier "before" shots;
-  `--keep-before` reuses the develop worktree; `--before-tree PATH` serves an existing checkout.
+  `--keep-before` reuses the develop worktree; `--before-tree PATH` puts that worktree at PATH
+  (removed and recreated there, so never the path of a checkout you want to keep).
 - Output: `.local/ui-compare/index.html`, `shots/` (light and dark), `manifest.json`; optional
   notes in `.local/ui-compare/notes.json`, rebuilt with `python3 scripts/ui_compare/build.py`. The
   run exits non-zero if a page could not be captured. Details: `scripts/ui_compare/README.md`.

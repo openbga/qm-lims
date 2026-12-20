@@ -4,7 +4,7 @@ urls: analytical:lot_testing
 views: analytical.views.lot_testing
 templates: analytical/lot_testing.html, analytical/_test_status.html, analytical/_investigation_status.html
 models: sampling.SampleSource, quality.Lot, quality.Sample, quality.SupplierResultAcceptance, analytical.AnalyticalTest, analytical.Investigation
-reviewed: 2026-12-15
+reviewed: 2026-12-20
 summary: One lot's analytical evidence by sample: what still blocks QC disposition, each sample's tests, supplier results accepted in place of tests, and investigations.
 ---
 
@@ -46,7 +46,7 @@ Show a lot's analytical evidence by sample, say what still blocks QC disposition
 - **Analytical evidence for QC disposition**: either **Blocked** with the list "QC disposition cannot be approved until these are resolved:" or **Complete**.
 - **Supplier results accepted in place of tests** (only when the lot has a signed acceptance that still stands), with their number: "These requirements are answered for the whole lot by a result stated on the supplier's certificate. They are not tested here; a test assigned for one stays open and takes no result while the acceptance stands.", then a table: Acceptance, Test, Supplier's result, Supplier certificate, Acceptance and specification, Accepted by.
 - **Tests for each sampled container** lists marked codes. The sample card shows the container identifier as recorded or identifies a composite. A long lot, sample or container identifier can continue on the next line. A replacement sample can answer only through its original test.
-- **One card per sample** (collection order): sample reference, test count, **Assign required tests**, collection time, the link **Receipt and storage** (opens the sample record), and a table: Test (with its kind as a tag when it is not an original: Retest, Resample, Rerun after QC failure, Repeat under replaced requirements), Code, Status, Reportable, Acceptance and specification. Empty: "No tests assigned".
+- **One card per sample** (collection order): sample reference, test count, **Assign required tests**, collection time, the link **Receipt and storage** (opens the sample record), and a table: Test (with its kind as a tag when it is not an original: Retest, Resample, Rerun after QC failure, Repeat under replaced requirements, Repeat of a test not completed), Code, Status, Reportable, Acceptance and specification. Empty: "No tests assigned".
 - **No samples**: "No samples recorded" with a **Lot record** link.
 - **Isolates** (only when a test of the lot has an isolate; before Investigations): "Microorganisms picked from the lot's tests to be identified. The lot is released only once each has a reviewed identification." and a table Isolate (LI-n link), Test (test and code link, with the sample), Colony, Organism, State, oldest first.
 - **Investigations**: list with status and trigger, or "No investigations".

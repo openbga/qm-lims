@@ -4,7 +4,7 @@ urls: catalog:evidence_list
 views: catalog.evidence_views.evidence_list
 templates: ops/list.html
 models: catalog.MethodEvidence, catalog.MethodRevision
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: Every record of the evidence that a method is suitable for its intended use: validations, verifications, transfers. Find a record, see drafts awaiting your approval, or start a new one.
 ---
 
@@ -49,7 +49,7 @@ The register of method evidence records. Each summarizes a report kept in the la
 
 ## Layout
 
-- **Section tabs**: Specifications, Methods, Method evidence (current), Materials.
+- **Section tabs**: Specifications, Methods, Method evidence (current), Proficiency testing, Materials.
 - **Header**: title "Method evidence", an introduction and the new button.
 - **Filter**: Search, Status (All, Draft, Awaiting my approval, Approved, Withdrawn), Kind, Conclusion.
 - **Table** columns: Record (MEV-n link with the title beneath), Method (code link with title beneath), Kind, Report, Completed on, Conclusion, Approved versions, State. Report and Approved versions give way first on narrow screens.

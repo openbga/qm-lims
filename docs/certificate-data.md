@@ -33,8 +33,7 @@ Earlier files may omit these fields. New versions carry the approved issuing lab
 |---|---|
 | `schema` | `oq.certificate-data/1` |
 | `certificate` | `number`, `version`, `kind` (`issue` or `amendment`), `amends_version` and `amendment_reason` for an amendment, `recipient` (or null for a general certificate), `scope` (the customer or market scope the certificate is for, or null for all of the lot's requirements), `issued_by`, `issued_at`, `remarks`, `statement` (what the certificate does and does not attest), `synthetic_data` and `notice` |
-| `issuing_laboratory` | Approved laboratory contact details, where present (see above) |
-| `lot` | Manufacturer and receipt details as above, `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, and `reassessment` when a reassessment gave the retest date |
+| `lot` | `number`, `material`, `state`, `received_at`, `received_by`, `expiry_on`, `retest_on`, `reassessment` when a reassessment gave the retest date, then the manufacturer details as above |
 | `disposition` | The signed QC disposition: `decision`, `signer`, `signed_at`, `lot_revision` |
 | `rules` | The lot's rule set: `code`, `version`, `revision`, `segment`, effective period and `required_tests` (null on a certificate for one scope) |
 | `additional_rules` | Additional rule sets that apply to the lot (empty on a certificate for one scope) |
@@ -52,6 +51,7 @@ Earlier files may omit these fields. New versions carry the approved issuing lab
 | `investigations`, `corrections` | As printed |
 | `signatures` | Each signature manifestation the certificate prints: `meaning`, `signer`, `signed_at`, `bound_to` |
 | `identifiers` | `evidence_sha256`, `assignment_sha256` and the `requirement_sources` the certificate prints, in order (a source repeated by the next result once) |
+| `issuing_laboratory` | Approved laboratory contact details, where present (see above) |
 
 On a certificate for one scope, each laboratory result and each supplier result carries `conformity`: the result as judged against that scope's specification, with its requirement and outcome. Its `reportable` and `limits` are null there, because the values the lot was released against may be another specification's, which that certificate does not name; for the same reason its `conformity` does not say whether that specification was the one applied to the lot. On the certificate of all of the lot's requirements, `conformity` lists every specification's statement and says which one was `applied`, as the printed table does.
 
