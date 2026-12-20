@@ -30,6 +30,7 @@ from analytical.fixtures import requirement_payload
 from analytical.models import AnalyticalTest, Investigation
 from assistants.lookups import GROUPS
 from assistants.services import change_access, current_access
+from assistants.tests.test_trend_lookups import approved, entered
 from catalog.services import create_material, create_method, create_specification
 from core.models import RuleSet
 from core.services import set_pin
@@ -45,6 +46,8 @@ from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, Sam
 from sampling.services import create_plan
 from stability.models import Protocol, StorageLocation, Study
 from suppliers.models import Supplier, SupplierQualification
+from trending import services as trending
+from trending.tests.conftest import make_trend, reviewed_lot
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
 PIN = "48261937"
@@ -113,6 +116,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "monitoring_samples",
             "excursion_investigations",
             "monitoring_points",
+            "trend_charts",
+            "trend_evaluations",
         ],
         reason="Synthetic browser journey",
     )
@@ -352,6 +357,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         readings=[Reading.objects.get(sample=em_sample).pk],
         reason="Synthetic excursion",
     )
+    # A trend chart with approved limits, a result beyond them and its open evaluation.
+    trend = make_trend(django_user_model, prefix="synthetic_tr_")
+    chart = trending.create_chart(
+        actor=trend["people"]["author"], line=trend["line"], reason="Follow the assay"
+    )
+    approved(trend["people"], entered(trend["people"], chart))
+    chart_title = chart.title  # read here: the browser steps run in an async context
+    beyond = reviewed_lot(trend, "103.0")
+    evaluation = trending.open_evaluation(
+        actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -397,6 +413,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["monitoring_samples"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["excursion_investigations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["monitoring_points"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["trend_charts"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -790,6 +808,42 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.screenshot(path=str(artifacts / "assistant-monitoring-point-page.png"), full_page=True)
         page.goto(base + reverse("monitoring:point_list") + "?status=in_use")
         expect(page.get_by_role("row").filter(has_text="SYN-EM-01")).to_be_visible()
+        chart_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_trend_chart", "arguments": {"identifier": chart.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert chart_facts == {
+            "identifier": chart.identifier,
+            "kind": "Release results",
+            "test_code": "assay",
+            "version": "Approved version in force",
+            "draft_pending": False,
+            "url": base + reverse("trending:chart_detail", args=[chart.pk]),
+        }
+        page.goto(chart_facts["url"])
+        expect(page.get_by_role("heading", name=chart_title)).to_be_visible()
+        expect(page.locator(".vr-record-foot")).to_contain_text(chart.identifier)
+        page.screenshot(path=str(artifacts / "assistant-trend-chart-page.png"), full_page=True)
+        evaluation_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_trend_evaluation", "arguments": {"identifier": evaluation.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert evaluation_facts == {
+            "identifier": evaluation.identifier,
+            "status": "Open",
+            "chart": chart.identifier,
+            "url": base + reverse("trending:evaluation_detail", args=[evaluation.pk]),
+        }
+        page.goto(evaluation_facts["url"])
+        expect(page.get_by_role("heading", name=re.compile(re.escape(chart_title)))).to_be_visible()
+        expect(page.locator(".vr-record-foot")).to_contain_text(evaluation.identifier)
+        page.screenshot(path=str(artifacts / "assistant-trend-evaluation-page.png"), full_page=True)
+        page.goto(base + reverse("trending:evaluation_list") + "?status=open")
+        expect(page.get_by_role("row").filter(has_text=evaluation.identifier)).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

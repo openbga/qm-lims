@@ -98,6 +98,16 @@ GROUPS = {
         "draft is pending and staff page of an environmental or utility monitoring point named "
         "by its exact code, without its name, area, limits, excursions or trend alerts"
     ),
+    "trend_charts": (
+        "Trend charts: the identifier, kind, test code, whether an approved version is in "
+        "force, whether a draft is pending and staff page of a trend chart named by its exact "
+        "identifier, without its results, limits, rules or out-of-trend alerts"
+    ),
+    "trend_evaluations": (
+        "Out-of-trend evaluations: the identifier, status (open or concluded), chart identifier "
+        "and staff page of an out-of-trend evaluation named by its exact identifier, without "
+        "its findings, outcome or alerts"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -185,6 +195,20 @@ POINT_RETIRED = "Retired"
 # The Limits in force fact of the staff point page and the No approved limits state of the list.
 LIMITS_IN_FORCE = "Approved limits in force"
 NO_LIMITS = "No approved limits"
+TREND_CHART_PREFIX = "TC-"  # trending.Chart.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+TREND_CHART_IDENTIFIER_LENGTH = len(TREND_CHART_PREFIX) + 18
+TREND_CHART_NOT_FOUND = "Not found: no trend chart you may open has this exact identifier."
+# The No approved version choice of the Status filter of the staff trend chart list, and the
+# version in force that the chart page names.
+VERSION_IN_FORCE = "Approved version in force"
+NO_VERSION = "No approved version"
+TREND_EVALUATION_PREFIX = "OOT-"  # trending.Evaluation.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+TREND_EVALUATION_IDENTIFIER_LENGTH = len(TREND_EVALUATION_PREFIX) + 18
+TREND_EVALUATION_NOT_FOUND = (
+    "Not found: no out-of-trend evaluation you may open has this exact identifier."
+)
 PAGE_SIZE = 50  # rows in one answer of a look-up that can find several records
 # The kind of record as the look-up names it.
 INVESTIGATION_KIND = "Out-of-specification investigation"
@@ -1027,6 +1051,96 @@ FIND_MONITORING_POINT = {
             "url": {"type": "string"},
         },
         "required": ["code", "kind", "status", "limits", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_TREND_CHART = {
+    "name": "find_trend_chart",
+    "title": "Find a trend chart",
+    "description": (
+        "Look up one trend chart by its exact identifier (TC- and a number) and return the "
+        "identifier, its kind (Release results, Stability results or Media performance), the "
+        "code of the test it follows, whether a version of its limits (rules, on a chart of "
+        'stability results) approved by quality is in force ("Approved version in force" or '
+        '"No approved version"; no out-of-trend alert is raised until one is), whether a '
+        "draft version is pending and the address of its staff page, where the person signs "
+        "in before acting to see what it follows, its results, the limits and rules in force, "
+        "its out-of-trend alerts not yet evaluated and its evaluations. No material, medium, "
+        "result, limit, rule, alert, date or person is returned, and Approved version in force "
+        "does not say that the chart has no alert waiting. Out-of-trend evaluations are found "
+        "with find_trend_evaluation. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": TREND_CHART_IDENTIFIER_LENGTH,
+                "description": "The exact trend chart identifier, such as TC-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "kind": {"type": "string"},
+            "test_code": {"type": "string"},
+            "version": {"type": "string"},
+            "draft_pending": {"type": "boolean"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "kind", "test_code", "version", "draft_pending", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_TREND_EVALUATION = {
+    "name": "find_trend_evaluation",
+    "title": "Find an out-of-trend evaluation",
+    "description": (
+        "Look up one out-of-trend evaluation by its exact identifier (OOT- and a number) and "
+        "return the identifier, its status (Open, or Concluded with a signature by a quality "
+        "person who recorded none of its findings and none of the results' data), the "
+        "identifier of the trend chart whose alerts it covers and the address of its staff "
+        "page, where the person signs in before acting to see the alerts it covers, the "
+        "laboratory check, the cause, the lots and results affected, the actions, the "
+        "references and the signed conclusion. Concluded does not say whether the out-of-trend "
+        "result was confirmed. Out-of-specification investigations (INV-) are found with "
+        "find_investigation and excursion investigations (EI-) with "
+        "find_excursion_investigation. No finding, result, lot, date, person or reference is "
+        "returned. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": TREND_EVALUATION_IDENTIFIER_LENGTH,
+                "description": "The exact out-of-trend evaluation identifier, such as OOT-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "status": {"type": "string"},
+            "chart": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "status", "chart", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1923,6 +2037,94 @@ def find_monitoring_point(call, arguments):
     }
 
 
+def find_trend_chart(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_trend_chart",
+        "identifier",
+        TREND_CHART_IDENTIFIER_LENGTH,
+        "trend chart identifier",
+        TREND_CHART_NOT_FOUND,
+    )
+    from django.db.models import Exists, OuterRef
+
+    from laboratory.ui import CANONICAL_ID
+    from trending import views as staff_pages
+    from trending.models import Chart, Limits
+
+    try:
+        # The rule of the staff trend chart list and page (trending.views.chart_list and
+        # chart_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(TREND_CHART_NOT_FOUND) from None
+    number = identifier.removeprefix(TREND_CHART_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(TREND_CHART_NOT_FOUND)  # not an identifier a chart can have
+
+    def having(state):
+        return Exists(Limits.objects.filter(chart=OuterRef("pk"), state=state))
+
+    chart = (
+        Chart.objects.filter(pk=int(number))
+        .only("pk", "kind", "test_code")
+        .annotate(
+            # The list's Status filter: No approved version and Version drafted. An approved
+            # version stays in force until approving the next one supersedes it.
+            approved=having(Limits.State.APPROVED),
+            drafts=having(Limits.State.DRAFT),
+        )
+        .first()
+    )
+    if chart is None:
+        raise mcp.NotFound(TREND_CHART_NOT_FOUND)
+    return {
+        "identifier": chart.identifier,
+        "kind": chart.get_kind_display(),
+        "test_code": chart.test_code,
+        # Not the list's State column, which counts the open alerts, from the results.
+        "version": VERSION_IN_FORCE if chart.approved else NO_VERSION,
+        "draft_pending": chart.drafts,
+        "url": call.site + reverse("trending:chart_detail", args=[chart.pk]),
+    }
+
+
+def find_trend_evaluation(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_trend_evaluation",
+        "identifier",
+        TREND_EVALUATION_IDENTIFIER_LENGTH,
+        "out-of-trend evaluation identifier",
+        TREND_EVALUATION_NOT_FOUND,
+    )
+    from laboratory.ui import CANONICAL_ID
+    from trending import views as staff_pages
+    from trending.models import Evaluation
+
+    try:
+        # The rule of the staff out-of-trend evaluation list and page
+        # (trending.views.evaluation_list and evaluation_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND) from None
+    number = identifier.removeprefix(TREND_EVALUATION_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        # Not an identifier an evaluation can have.
+        raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND)
+    evaluation = Evaluation.objects.filter(pk=int(number)).only("pk", "state", "chart_id").first()
+    if evaluation is None:
+        raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND)
+    return {
+        "identifier": evaluation.identifier,
+        # Open or Concluded, as the list's Status filter names them; not the outcome the list
+        # and page show once concluded, which says what the conclusion found.
+        "status": evaluation.get_state_display(),
+        "chart": f"{TREND_CHART_PREFIX}{evaluation.chart_id}",  # trending.Chart.identifier
+        "url": call.site + reverse("trending:evaluation_detail", args=[evaluation.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1950,6 +2152,8 @@ TOOLS = {
             find_excursion_investigation,
         ),
         Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point),
+        Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart),
+        Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
     )
 }
 
