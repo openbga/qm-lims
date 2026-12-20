@@ -101,6 +101,14 @@ def records(people):
     )
     instrument = make_equipment(people, "EQ-SYN-Q", ready=False)
     later = approve(people, recorded_qualification(people, people["analyst"], starts=5))
+
+    def approved(starts=-30, days=365):
+        return fresh(
+            approve(
+                people, recorded_qualification(people, people["analyst2"], starts=starts, days=days)
+            )
+        )
+
     return {
         "people": people,
         "pending": fresh(pending),
@@ -112,6 +120,12 @@ def records(people):
         "later": fresh(later),
         "revoked": fresh(revoked),
         "instrument": fresh(qualify_equipment(people, instrument)),
+        # The day boundaries of the State column and the Status filter.
+        "last_day": approved(days=0),
+        "day_30": approved(days=30),
+        "day_31": approved(days=31),
+        "starts_today": approved(starts=0),
+        "starts_tomorrow": approved(starts=1),
     }
 
 
@@ -130,6 +144,11 @@ QUALIFICATIONS = {
     "later": ("Person", "Performing the work", "Approved, starts later", {"scheduled"}),
     "revoked": ("Person", "Performing the work", "Revoked", {"revoked"}),
     "instrument": ("Equipment", "Intended use", "Approved", {"approved"}),
+    "last_day": ("Person", "Performing the work", "Expiring soon", {"approved", "expiring"}),
+    "day_30": ("Person", "Performing the work", "Expiring soon", {"approved", "expiring"}),
+    "day_31": ("Person", "Performing the work", "Approved", {"approved"}),
+    "starts_today": ("Person", "Performing the work", "Approved", {"approved"}),
+    "starts_tomorrow": ("Person", "Performing the work", "Approved, starts later", {"scheduled"}),
 }
 QUALIFICATION_FILTERS = ("recorded", "scheduled", "approved", "expiring", "expired", "revoked")
 
@@ -291,7 +310,7 @@ def test_record_facts_only_no_person_activity_outcome_dates_or_evidence(
         "TRN-",  # the training a qualification relies on
         "starts ",  # the list names the first day of one that starts later
     ):
-        if withheld == "starts " and key == "later":
+        if withheld == "starts " and key in ("later", "starts_tomorrow"):
             assert facts["state"] == "Approved, starts later"
             continue
         assert withheld not in text, withheld
@@ -300,7 +319,18 @@ def test_record_facts_only_no_person_activity_outcome_dates_or_evidence(
 
 @pytest.mark.parametrize(
     "value",
-    ["TRN-999999", "trn-{t}", "TRN-0{t}", "TRN-{t} ", " TRN-{t}", "TRN{t}", "TRN -{t}"]
+    [
+        "TRN-999999",
+        "trn-{t}",
+        "TRN-{t}\n",
+        "TRN-\u0663",
+        "TRN-1\u0663",
+        "TRN-0{t}",
+        "TRN-{t} ",
+        " TRN-{t}",
+        "TRN{t}",
+        "TRN -{t}",
+    ]
     + ["TRN-{t}.0", "TRN-+{t}", "TRN--{t}", "TRN-%", "TRN-_", "TRN-", "TRN-１", "{t}"]
     + ["QUAL-{t}", "TR-{t}", "TRN-{t}0", "TRN-" + "9" * 18],
 )
@@ -323,7 +353,17 @@ def test_an_unknown_or_inexact_training_identifier_answers_as_not_found(
 
 @pytest.mark.parametrize(
     "value",
-    ["QUAL-999999", "qual-{q}", "QUAL-0{q}", "QUAL-{q} ", " QUAL-{q}", "QUAL{q}", "QUAL-{q}.0"]
+    [
+        "QUAL-999999",
+        "qual-{q}",
+        "QUAL-{q}\n",
+        "QUAL-\u0663",
+        "QUAL-0{q}",
+        "QUAL-{q} ",
+        " QUAL-{q}",
+        "QUAL{q}",
+        "QUAL-{q}.0",
+    ]
     + ["QUAL-+{q}", "QUAL-%", "QUAL-", "QUAL-１", "{q}", "TRN-{q}", "Q-{q}", "QUAL-{q}0"]
     + ["QUAL-" + "9" * 18],
 )
@@ -406,7 +446,7 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
         page = client.get(facts["url"]).content.decode()
         assert qualification_id(qualification) in page
         assert facts["qualified_for"] in page
-        if key != "later":  # the page names the first day of one that starts later
+        if facts["state"] != "Approved, starts later":  # the page names the first day
             assert facts["state"] in page
         for choice in QUALIFICATION_FILTERS:
             assert listed(client, "qualification", qualification, choice) == (choice in filters)

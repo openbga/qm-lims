@@ -49,9 +49,9 @@ identifier and staff link of an out-of-trend evaluation named by its exact ident
 findings, outcome or alerts. The Training records group returns the identifier, kind, state
 (awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
 identifier, and the Qualifications group the identifier, type (person or equipment), what it
-qualifies for, state and staff link of a qualification named by its exact identifier, neither
-with the person or instrument, activity, outcome, dates, scope or evidence, which are personnel
-records or text people wrote.
+qualifies for, state and staff link of a qualification named by its exact identifier. Neither
+returns the person or instrument (personnel records), the activity, procedure, trainer or scope
+(text people wrote), or the outcome, dates or evidence.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

@@ -897,7 +897,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.locator(".vr-record-foot")).to_contain_text(qualification_id)
         page.screenshot(path=str(artifacts / "assistant-qualification-page.png"), full_page=True)
         page.goto(base + reverse("laboratory:qualification_list") + "?status=approved")
-        expect(page.get_by_role("row").filter(has_text="HPLC-TEST")).to_be_visible()
+        detail = reverse("laboratory:qualification_detail", args=[qualification.pk])
+        expect(page.locator(f'tr:has(a[href="{detail}"])')).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

@@ -1217,17 +1217,18 @@ FIND_QUALIFICATION = {
     "description": (
         "Look up one qualification by its exact identifier (QUAL- and a number) and return the "
         "identifier, its type (Person, or Equipment for an instrument qualified for its intended "
-        "use), what it qualifies for (Performing the work, Reviewing results, Release "
-        "decisions, Issuing certificates, or Intended use for an instrument), its state as the "
-        'State column of the staff qualification list shows it today (one of "Approved", '
-        '"Expiring soon", "Approved, starts later", "Awaiting approval", "Expired" or '
-        '"Revoked") and the address of its staff page, where the person signs in before acting '
-        "to see the person or instrument qualified, the activity or method, the days it is "
-        "valid, the scope, the evidence, the training it relies on and the decisions signed in "
-        "reliance on it. No person, instrument, activity, method, date, scope or evidence is "
-        "returned, so the answer does not say who or what is qualified or for which method. "
-        "Training records are found with find_training_record. Read only: nothing is changed "
-        "or signed."
+        "use), what it qualifies for (Performing the work, Reviewing results, Release decisions, "
+        "Issuing certificates, or Intended use for an instrument), its state as the staff "
+        "qualification list shows it today (its State column, except that an approved "
+        "qualification that starts later is named as the list's Status filter names it, without "
+        'the day: one of "Approved", "Expiring soon", "Approved, starts later", "Awaiting '
+        'approval", "Expired" or "Revoked") and the address of its staff page, where the person '
+        "signs in before acting to see the person or instrument qualified, the activity or method,"
+        " the days it is valid, the scope, the evidence, the training it relies on and the "
+        "decisions signed in reliance on it. No person, instrument, activity, method, date, scope "
+        "or evidence is returned, so the answer does not say who or what is qualified or for which"
+        " method. Training records are found with find_training_record. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -2262,6 +2263,8 @@ def find_training_record(call, arguments):
     if training is None:
         raise mcp.NotFound(TRAINING_NOT_FOUND)
     label, _tone = staff_pages.training_status(training)  # the State column and pill
+    # The kind is returned and the outcome is not: only an assessment of competence has an
+    # outcome other than Completed (constraint training_outcome_of_kind), and it stays withheld.
     return {
         "identifier": training.identifier,
         "kind": training.get_kind_display(),
@@ -2300,7 +2303,8 @@ def find_qualification(call, arguments):
     )
     if qualification is None:
         raise mcp.NotFound(QUALIFICATION_NOT_FOUND)
-    # As the State column of the staff list shows it today, by the clock of the staff pages.
+    # As the State column of the staff list shows it today. The day is read from the clock the
+    # staff pages read (laboratory.views.timezone), so the list, the page and the look-up agree.
     label, _tone, key = staff_pages.qualification_status(
         qualification, staff_pages.timezone.localdate()
     )
