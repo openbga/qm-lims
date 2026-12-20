@@ -199,6 +199,101 @@ def test_record_facts_only_no_recipient_scope_contents_or_withdrawal_text(
         assert withheld not in text
 
 
+# The suppliers and recipients class
+
+
+def test_the_class_adds_the_recipient_and_switching_it_off_removes_it(
+    client, users, enabled, certificates
+):
+    sign(users["admin"], lookups=["certificates"])
+    token = connect(client, users["quality"])["access_token"]
+
+    def listed():
+        tools = call(client, token, "tools/list").json()["result"]["tools"]
+        return next(t for t in tools if t["name"] == "find_certificate")
+
+    report = certificates[ISSUED]
+    off = listed()
+    assert find(client, token, {"number": ISSUED}).json()["result"]["structuredContent"] == (
+        expected(ISSUED, report)
+    )
+    # One schema fits both answers: the recipient is declared but never required.
+    assert off["outputSchema"]["properties"]["recipient"] == {"type": ["string", "null"]}
+    assert "recipient" not in off["outputSchema"]["required"]
+    assert "which the laboratory has not switched on" in off["description"]
+
+    # The same connection: the next call reads the class.
+    sign(users["admin"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    for number in (ISSUED, "CoA-SYN-CERT-2-1", "CoA-SYN-CERT-3-1"):
+        result = find(client, token, {"number": number}).json()["result"]
+        assert result["structuredContent"] == expected(number, certificates[number]) | {
+            "recipient": RECIPIENT
+        }
+        assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    # A general certificate names no recipient, as Issued to on its staff page says.
+    general = "CoA-SYN-CERT-4-1"
+    assert certificates[general].recipient == ""
+    assert find(client, token, {"number": general}).json()["result"]["structuredContent"] == (
+        expected(general, certificates[general]) | {"recipient": None}
+    )
+    on = listed()
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the suppliers and recipients class on" in on["description"]
+
+    sign(users["admin"], classes=[])
+    assert find(client, token, {"number": ISSUED}).json()["result"]["structuredContent"] == (
+        expected(ISSUED, report)
+    )
+    assert listed() == off
+
+
+@pytest.mark.parametrize("number", list(CERTIFICATES))
+def test_with_the_class_on_the_scope_contents_withdrawal_and_notices_stay_withheld(
+    client, users, enabled, certificates, number
+):
+    # A recipient listed after the withdrawal belongs to the notices, which stay on the page.
+    withdrawn = certificates["CoA-SYN-CERT-3-1"]
+    reporting.add_recipient(
+        actor=withdrawn.created_by,
+        report=withdrawn,
+        name="Synthetic Distributor Omega",
+        reason="Synthetic recipient found later",
+    )
+    sign(users["admin"], lookups=["certificates"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    token = connect(client, users["quality"])["access_token"]
+    text = find(client, token, {"number": number}).json()["result"]["content"][0]["text"]
+    for withheld in (
+        "Synthetic Distributor",
+        "Synthetic certificate issue",
+        "Synthetic remark",
+        "wording correction",
+        "withdrawal reason",
+        "IA-SYN",
+        "assay",
+        "99.5",
+        "Synthetic reference powder",
+        "%PDF",
+        "sha256",
+    ):
+        assert withheld not in text
+
+
+def test_a_person_who_may_not_open_the_certificate_gets_no_recipient(
+    client, users, enabled, certificates, monkeypatch
+):
+    sign(users["admin"], lookups=["certificates"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    token = connect(client, users["quality"])["access_token"]
+
+    def refused(actor):
+        raise PermissionDenied
+
+    monkeypatch.setattr("reporting.services.require_reader", refused)
+    result = find(client, token, {"number": ISSUED}).json()["result"]
+    assert result["isError"] is True
+    assert result["content"] == [{"type": "text", "text": lookups.CERTIFICATE_NOT_FOUND}]
+    assert RECIPIENT not in json.dumps(result)
+
+
 @pytest.mark.parametrize(
     "number",
     [

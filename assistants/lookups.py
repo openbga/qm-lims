@@ -56,7 +56,8 @@ GROUPS = {
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
-        "analysis named by its exact number, without its recipient, scope or contents"
+        "analysis named by its exact number, without its scope or contents, and its recipient "
+        "only with the suppliers and recipients class"
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
@@ -130,7 +131,7 @@ SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
-        "supplier"
+        "supplier, and with the Certificates look-up, the recipient a certificate is issued to"
     ),
 }
 
@@ -650,8 +651,8 @@ FIND_CERTIFICATE = {
         "the number of the lot it certifies and the address of its staff page, where the "
         "person signs in before acting to see the recipient, the issued versions and their "
         "files, the withdrawal and, for a withdrawn certificate, which recipients were told. "
-        "A withdrawn certificate is no longer valid. No recipient, scope, result or "
-        "file is returned. Read only: nothing is changed or signed."
+        "A withdrawn certificate is no longer valid. No scope, result or file is returned. "
+        "Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -673,6 +674,9 @@ FIND_CERTIFICATE = {
             "status": {"type": "string"},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
+            # The suppliers and recipients class (CERTIFICATE_FIELDS): returned only while it is
+            # on.
+            "recipient": {"type": ["string", "null"]},
         },
         "required": ["number", "status", "lot_number", "url"],
         "additionalProperties": False,
@@ -1336,6 +1340,21 @@ SUPPLIER_FIELDS = ClassFields(
 )
 
 
+CERTIFICATE_FIELDS = ClassFields(
+    SUPPLIERS_RECIPIENTS,
+    on=(
+        "The laboratory switched the suppliers and recipients class on, so the recipient the "
+        "certificate is issued to is also returned, as Issued to on its staff page shows it "
+        "(null for a general certificate with no named recipient). The recipients listed to be "
+        "told of a withdrawal are not returned."
+    ),
+    off=(
+        "The recipient is not returned: it belongs to the suppliers and recipients class, which "
+        "the laboratory has not switched on."
+    ),
+)
+
+
 def classes_in_use(groups, classes):
     """The classes switched on that add fields to a look-up of a group switched on, in the
     order of CLASSES: what a connection can receive of them."""
@@ -1776,17 +1795,22 @@ def find_certificate(call, arguments):
     report = (
         Report.objects.filter(number=number)
         .select_related("lot")
-        .only("pk", "number", "state", "version_count", "lot__number")
+        .only("pk", "number", "state", "version_count", "recipient", "lot__number")
         .first()
     )
     if report is None:
         raise mcp.NotFound(CERTIFICATE_NOT_FOUND)
-    return {
+    facts = {
         "number": report.number,
         "status": report.status_label,  # as the Status column of the staff list shows it
         "lot_number": report.lot.number,
         "url": call.site + reverse("reporting:detail", args=[report.pk]),
     }
+    if SUPPLIERS_RECIPIENTS in call.classes:
+        # As Issued to on the staff certificate page shows it (CERTIFICATE_FIELDS); a general
+        # certificate names no recipient.
+        facts["recipient"] = report.recipient or None
+    return facts
 
 
 def find_stability_study(call, arguments):
@@ -2400,7 +2424,7 @@ TOOLS = {
         Tool(FIND_INVESTIGATION, "investigations", find_investigation),
         Tool(FIND_SPECIFICATION, "specifications", find_specification),
         Tool(FIND_METHOD, "methods", find_method),
-        Tool(FIND_CERTIFICATE, "certificates", find_certificate),
+        Tool(FIND_CERTIFICATE, "certificates", find_certificate, (CERTIFICATE_FIELDS,)),
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
