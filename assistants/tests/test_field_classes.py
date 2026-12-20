@@ -1,0 +1,230 @@
+"""Assistant access, second increment: the settings for classes of fields.
+
+The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the first
+class with fields, suppliers and recipients: switching a class on adds its fields and switching
+it off removes them, on the next call of the same connection. Synthetic accounts and suppliers,
+and Django's test client in place of an assistant.
+"""
+
+import pytest
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.urls import reverse
+
+from assistants import lookups
+from assistants.forms import clients_text
+from assistants.models import AssistantConnection
+from assistants.services import change_access, current_access
+from assistants.tests.test_connections import CLIENT, PIN, call, connect, sign
+from assistants.tests.test_connections import client as client  # noqa: F401
+from assistants.tests.test_connections import enabled as enabled  # noqa: F401
+from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog.tests.conftest import people as people  # noqa: F401
+from core.models import AuditEvent
+from suppliers.services import create_supplier
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+CLASS = lookups.SUPPLIERS_RECIPIENTS
+CODE = "syn-sup-class"
+NAME = "Synthetic Class Supply"
+LOCATION = "Synthetic Port, Nowhere"
+
+
+@pytest.fixture
+def supplier(people):
+    return create_supplier(
+        actor=people["author"],
+        code=CODE,
+        name=NAME,
+        location=LOCATION,
+        reason="Synthetic supplier",
+    )
+
+
+def find(client, token):
+    response = call(
+        client, token, "tools/call", {"name": "find_supplier", "arguments": {"code": CODE}}
+    )
+    return response.json()["result"]
+
+
+def listed(client, token):
+    return {t["name"]: t for t in call(client, token, "tools/list").json()["result"]["tools"]}
+
+
+# Settings
+
+
+def test_classes_are_off_at_the_start_and_only_listed_classes_can_be_signed(users, enabled):
+    assert current_access().classes == []
+    for unknown in (["results"], ["record_facts"], ["files"], ["audit_trail"], [CLASS, "x"]):
+        with pytest.raises(ValidationError, match="classes of fields"):
+            sign(users["admin"], classes=unknown)
+    assert current_access().classes == []
+
+
+def test_an_administrator_signs_a_class_on_and_off_with_a_reason(client, users, enabled):
+    sign(users["admin"], classes=[CLASS])
+    assert current_access().classes == [CLASS]
+    event = AuditEvent.objects.get(
+        action="signed.assistant_access_authorized",
+        electronicsignature__revision=current_access().revision,
+    )
+    assert (event.before["classes"], event.after["classes"]) == ([], [CLASS])
+    assert event.reason == "Synthetic assistant pilot"
+    # Signing the same values again changes nothing.
+    with pytest.raises(ValidationError, match="already have these values"):
+        sign(users["admin"], classes=[CLASS])
+    sign(users["admin"], classes=[])
+    assert current_access().classes == []
+
+    client.force_login(users["admin"])
+    form = client.get(reverse("assistants:access_change")).content.decode()
+    assert f'name="classes" value="{CLASS}"' in form
+    sign(users["admin"], classes=[CLASS])
+    page = client.get(reverse("assistants:access")).content.decode()
+    assert lookups.CLASSES[CLASS] in page
+    assert f"Classes of fields: {CLASS}" in page  # the settings history
+
+
+def test_the_change_form_signs_the_class(client, users, enabled):
+    client.force_login(users["admin"])
+    access = current_access()
+    response = client.post(
+        reverse("assistants:access_change"),
+        {
+            "enabled": "on",
+            "roles": access.roles,
+            "second_factor_required": "on",
+            "lookups": ["suppliers"],
+            "classes": [CLASS],
+            "assistants": clients_text([CLIENT]),
+            "reason": "Synthetic class pilot",
+            "signature_username": users["admin"].username,
+            "pin": PIN,
+            "revision": access.revision,
+        },
+    )
+    assert response.status_code == 302, response.content.decode()
+    assert current_access().classes == [CLASS]
+
+
+def test_only_an_administrator_signs_classes_and_a_stale_revision_is_refused(users, enabled):
+    revision = current_access().revision
+    values = {
+        "enabled": True,
+        "roles": ["quality"],
+        "clients": [CLIENT],
+        "second_factor_required": True,
+        "lookups": [],
+        "classes": [CLASS],
+    }
+    for role in ("quality", "auditor"):
+        with pytest.raises(PermissionDenied):
+            change_access(
+                actor=users[role], pin=PIN, expected_revision=revision, reason="Not admin", **values
+            )
+    with pytest.raises(ValidationError, match="Record changed"):
+        change_access(
+            actor=users["admin"],
+            pin=PIN,
+            expected_revision=revision - 1,
+            reason="Stale",
+            **values,
+        )
+    assert current_access().classes == []
+
+
+# The look-up
+
+
+def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
+    client, users, enabled, supplier
+):
+    sign(users["admin"], lookups=["suppliers"])
+    token = connect(client, users["quality"])["access_token"]
+    base = {
+        "code": CODE,
+        "qualification": None,
+        "url": "https://testserver" + reverse("suppliers:detail", args=[supplier.pk]),
+    }
+
+    result = find(client, token)
+    assert result["structuredContent"] == base
+    assert NAME not in result["content"][0]["text"] and LOCATION not in result["content"][0]["text"]
+    tool = listed(client, token)["find_supplier"]
+    assert set(tool["outputSchema"]["properties"]) == set(base)
+    assert "which the laboratory has not switched on" in tool["description"]
+
+    # The same connection: the next call reads the class.
+    sign(users["admin"], classes=[CLASS])
+    result = find(client, token)
+    assert result["structuredContent"] == base | {"name": NAME, "location": LOCATION}
+    tool = listed(client, token)["find_supplier"]
+    assert set(tool["outputSchema"]["required"]) == set(result["structuredContent"])
+    assert tool["outputSchema"]["additionalProperties"] is False
+    assert "switched the suppliers and recipients class on" in tool["description"]
+
+    sign(users["admin"], classes=[])
+    assert find(client, token)["structuredContent"] == base
+    assert set(listed(client, token)["find_supplier"]["outputSchema"]["required"]) == set(base)
+
+
+def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, users, enabled):
+    before = {name: tool.definition for name, tool in lookups.TOOLS.items()}
+    snapshot = repr(lookups.FIND_SUPPLIER)
+    sign(users["admin"], lookups=list(lookups.GROUPS), classes=list(lookups.CLASSES))
+    token = connect(client, users["quality"])["access_token"]
+    tools = listed(client, token)
+    for name, definition in before.items():
+        if name != "find_supplier":
+            assert tools[name] == definition
+    assert repr(lookups.FIND_SUPPLIER) == snapshot, "the offered copy is changed, not the original"
+
+
+def test_a_class_without_its_group_offers_nothing(client, users, enabled, supplier):
+    sign(users["admin"], lookups=["lots"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    assert list(listed(client, token)) == ["who_am_i", "find_lot"]
+
+
+def test_a_person_who_may_not_open_the_supplier_page_gets_no_class_field(
+    client, users, enabled, supplier, monkeypatch
+):
+    sign(users["admin"], lookups=["suppliers"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    monkeypatch.setattr("suppliers.services.READ_ROLES", ("analyst",))
+    result = find(client, token)
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == lookups.SUPPLIER_NOT_FOUND
+    assert "structuredContent" not in result
+
+
+# Approving a connection
+
+
+def test_the_approval_page_names_the_class_and_its_event_records_it(client, users, enabled):
+    sign(users["admin"], lookups=["suppliers"], classes=[CLASS])
+    connect(client, users["quality"])
+    connection = AssistantConnection.objects.get(user=users["quality"], ended_at=None)
+    event = AuditEvent.objects.get(
+        action="assistant.connection_approved", object_id=str(connection.pk)
+    )
+    assert event.after["lookups"] == ["suppliers"] and event.after["classes"] == [CLASS]
+
+
+def test_the_approval_page_lists_the_class_only_with_a_look_up(client, users, enabled):
+    from assistants.tests.test_connections import authorize_params, with_second_factor
+
+    with_second_factor(client, users["quality"])
+    params = authorize_params("v" * 64)
+    sign(users["admin"], classes=[CLASS])
+    assert (
+        lookups.CLASSES[CLASS]
+        not in client.get(reverse("assistants:authorize"), params).content.decode()
+    )
+    sign(users["admin"], lookups=["suppliers"])
+    assert (
+        lookups.CLASSES[CLASS]
+        in client.get(reverse("assistants:authorize"), params).content.decode()
+    )

@@ -28,7 +28,7 @@ from playwright.sync_api import expect, sync_playwright
 from analytical.contracts import canonical_hash
 from analytical.fixtures import requirement_payload
 from analytical.models import AnalyticalTest, Investigation
-from assistants.lookups import GROUPS
+from assistants.lookups import CLASSES, GROUPS
 from assistants.services import change_access, current_access
 from assistants.tests.test_trend_lookups import approved, entered
 from catalog.services import create_material, create_method, create_specification
@@ -122,6 +122,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "training_records",
             "qualifications",
         ],
+        classes=["suppliers_recipients"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -431,6 +432,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["training_records"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["qualifications"], exact=False)).to_be_visible()
+        expect(page.get_by_text(CLASSES["suppliers_recipients"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -714,9 +716,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "code": "sup-test-001",
             "qualification": "Awaiting approval",
             "url": base + reverse("suppliers:detail", args=[supplier.pk]),
+            # The suppliers and recipients class is on.
+            "name": "Synthetic Supply Company",
+            "location": "Synthetic Town",
         }
         page.goto(supplier_facts["url"])
         expect(page.get_by_role("heading", name="sup-test-001")).to_be_visible()
+        expect(page.get_by_text("Synthetic Supply Company").first).to_be_visible()
+        expect(page.get_by_text("Synthetic Town").first).to_be_visible()
         expect(page.get_by_text("Awaiting approval").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-supplier-page.png"), full_page=True)
         page.goto(base + reverse("suppliers:list") + "?q=sup-test-001")

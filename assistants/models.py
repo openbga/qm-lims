@@ -20,7 +20,8 @@ class AssistantAccess(models.Model):
     stores the values before and after and the signed content). ``clients`` lists the assistants
     an administrator allows, each {"client_id", "name", "redirect_uris"}; ``roles`` lists the
     laboratory roles whose members may connect one; ``lookups`` lists the look-up groups switched
-    on (assistants.lookups.GROUPS). All are empty at the start and access is off.
+    on (assistants.lookups.GROUPS) and ``classes`` the classes of fields beyond the record facts
+    (assistants.lookups.CLASSES). All are empty at the start and access is off.
     """
 
     enabled = models.BooleanField(default=False)
@@ -28,6 +29,7 @@ class AssistantAccess(models.Model):
     clients = models.JSONField(default=list, blank=True)
     second_factor_required = models.BooleanField(default=True)
     lookups = models.JSONField(default=list, blank=True)
+    classes = models.JSONField(default=list, blank=True)
     revision = models.PositiveIntegerField(default=1)
 
     class Meta:

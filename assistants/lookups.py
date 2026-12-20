@@ -1,11 +1,13 @@
 """The tools an assistant may call: ``who_am_i`` always, and look-ups in groups an administrator
-switches on in the signed settings (``AssistantAccess.lookups``).
+switches on in the signed settings (``AssistantAccess.lookups``). A look-up returns record facts,
+and the fields of a class of fields (CLASSES) only while that class is switched on.
 
 Each look-up applies the access rule of the staff page that shows the same record, and a record
 the person may not open answers exactly as one that does not exist. A look-up only reads: it
 returns the fields its definition declares and nothing it reaches signs or changes a record.
 """
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -72,7 +74,8 @@ GROUPS = {
     ),
     "suppliers": (
         "Suppliers: the code, qualification state and staff page of a supplier named by its "
-        "exact code, without its name, location, materials or lots"
+        "exact code, without its materials or lots, and its name and location only with the "
+        "suppliers and recipients class"
     ),
     "impact_assessments": (
         "Impact assessments: the identifier, cause, status and staff page of an impact "
@@ -117,6 +120,18 @@ GROUPS = {
         "Qualifications: the identifier, type (person or equipment), what it qualifies for, "
         "state and staff page of a qualification named by its exact identifier, without the "
         "person or instrument, activity, dates, scope or evidence"
+    ),
+}
+
+# Classes of fields beyond the record facts, each off until an administrator switches it on in the
+# signed settings (``AssistantAccess.classes``). Whoever runs an assistant holds what is sent to
+# it, so a look-up returns a field of one of these classes only while the class is on. A class is
+# listed once a look-up returns fields of it.
+SUPPLIERS_RECIPIENTS = "suppliers_recipients"
+CLASSES = {
+    SUPPLIERS_RECIPIENTS: (
+        "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
+        "supplier"
     ),
 }
 
@@ -800,7 +815,7 @@ FIND_SUPPLIER = {
         "qualification is recorded) and "
         "the address of its staff page, where the person signs in before acting to see the "
         "materials and tests each qualification covers, its dates and the lots received. No "
-        "name, location, material, test, date, evidence or lot is returned. Being in the "
+        "material, test, date, evidence or lot is returned. Being in the "
         "register does not qualify a supplier, and a qualification lets a result be relied on "
         "only for its own material and tests. Read only: nothing is changed or signed."
     ),
@@ -1261,11 +1276,13 @@ FIND_QUALIFICATION = {
 
 @dataclass(frozen=True)
 class Call:
-    """What a tool may know about the call: who it acts for and where the staff pages are."""
+    """What a tool may know about the call: who it acts for, where the staff pages are and the
+    classes of fields switched on (CLASSES)."""
 
     connection: object
     roles: frozenset
     site: str  # scheme://host of this installation, for links to staff pages
+    classes: frozenset = frozenset()
 
     @property
     def user(self):
@@ -1273,10 +1290,55 @@ class Call:
 
 
 @dataclass(frozen=True)
+class ClassFields:
+    """The fields of one class (CLASSES) that a look-up adds while the class is on: their output
+    schema properties, and the sentence its description adds while the class is on or off."""
+
+    name: str
+    properties: dict
+    on: str
+    off: str
+
+
+@dataclass(frozen=True)
 class Tool:
     definition: dict
     group: str  # "" for a tool every connection has
     run: Callable[[Call, dict], dict]
+    fields: tuple = ()  # ClassFields
+
+    def offered_definition(self, classes):
+        """The definition as this call offers it: each class's fields in the output schema
+        while it is on, and the description saying whether they are returned."""
+        if not self.fields:
+            return self.definition
+        definition = copy.deepcopy(self.definition)
+        schema = definition["outputSchema"]
+        notes = []
+        for added in self.fields:
+            if added.name in classes:
+                schema["properties"] = {**schema["properties"], **added.properties}
+                schema["required"] = [*schema["required"], *added.properties]
+                notes.append(added.on)
+            else:
+                notes.append(added.off)
+        definition["description"] = " ".join([definition["description"], *notes])
+        return definition
+
+
+SUPPLIER_FIELDS = ClassFields(
+    SUPPLIERS_RECIPIENTS,
+    {"name": {"type": "string"}, "location": {"type": "string"}},
+    on=(
+        "The laboratory switched the suppliers and recipients class on, so the name and the "
+        "location (the site the material is supplied from) of the supplier are also returned, "
+        "as the supplier register holds them."
+    ),
+    off=(
+        "The name and location are not returned: they belong to the suppliers and recipients "
+        "class, which the laboratory has not switched on."
+    ),
+)
 
 
 def who_am_i(call, arguments):
@@ -1849,7 +1911,7 @@ def find_supplier(call, arguments):
         staff_pages.read_access(call)
     except PermissionDenied:
         raise mcp.NotFound(SUPPLIER_NOT_FOUND) from None
-    supplier = Supplier.objects.filter(code=code).only("pk", "code").first()
+    supplier = Supplier.objects.filter(code=code).only("pk", "code", "name", "location").first()
     if supplier is None:
         raise mcp.NotFound(SUPPLIER_NOT_FOUND)
     # As the Qualification column of the staff list ranks them that day.
@@ -1857,11 +1919,16 @@ def find_supplier(call, arguments):
         "pk", "state", "valid_from", "valid_until"
     )
     best = staff_pages.best_qualification(qualifications, timezone.localdate())
-    return {
+    facts = {
         "code": supplier.code,
         "qualification": best[0] if best else None,
         "url": call.site + reverse("suppliers:detail", args=[supplier.pk]),
     }
+    if SUPPLIERS_RECIPIENTS in call.classes:
+        # As the staff supplier page shows them (SUPPLIER_FIELDS).
+        facts["name"] = supplier.name
+        facts["location"] = supplier.location
+    return facts
 
 
 def find_impact_assessment(call, arguments):
@@ -2335,7 +2402,7 @@ TOOLS = {
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
-        Tool(FIND_SUPPLIER, "suppliers", find_supplier),
+        Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
         Tool(FIND_IMPACT_ASSESSMENT, "impact_assessments", find_impact_assessment),
         Tool(FIND_NONCONFORMANCE, "nonconformances", find_nonconformance),
         Tool(FIND_MONITORING_SAMPLE, "monitoring_samples", find_monitoring_sample),
@@ -2355,9 +2422,13 @@ TOOLS = {
 
 def offered(groups, call):
     """The tools of this call: every connection's, and those of the groups switched on, each
-    bound to the call as mcp.answer expects."""
+    with the fields of the classes switched on (call.classes) and bound to the call as
+    mcp.answer expects."""
     return {
-        name: mcp.Offered(tool.definition, lambda arguments, run=tool.run: run(call, arguments))
+        name: mcp.Offered(
+            tool.offered_definition(call.classes),
+            lambda arguments, run=tool.run: run(call, arguments),
+        )
         for name, tool in TOOLS.items()
         if not tool.group or tool.group in groups
     }

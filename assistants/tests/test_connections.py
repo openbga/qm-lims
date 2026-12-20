@@ -84,6 +84,7 @@ def sign(admin, **values):
         "clients": current.clients,
         "second_factor_required": current.second_factor_required,
         "lookups": current.lookups,
+        "classes": current.classes,
     }
     settings.update(values)
     return change_access(
@@ -255,6 +256,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             clients=[],
             second_factor_required=True,
             lookups=[],
+            classes=[],
             reason="Not an administrator",
         )
     with pytest.raises(ValidationError):
@@ -267,6 +269,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             clients=[],
             second_factor_required=True,
             lookups=[],
+            classes=[],
             reason="Wrong PIN",
         )
     assert PINCredential.objects.get(user=users["admin"]).failures == 1
@@ -281,6 +284,7 @@ def test_settings_refuse_other_roles_a_wrong_pin_stale_revisions_and_bad_lists(u
             clients=[],
             second_factor_required=True,
             lookups=[],
+            classes=[],
             reason="Stale",
         )
     with pytest.raises(ValidationError, match="already have these values"):
@@ -940,7 +944,12 @@ def test_one_open_connection_per_person_and_assistant(users, enabled):
 
     with transaction.atomic():
         open_connection(
-            user=users["quality"], client=CLIENT, scope="read", account_epoch=1, lookups=[]
+            user=users["quality"],
+            client=CLIENT,
+            scope="read",
+            account_epoch=1,
+            lookups=[],
+            classes=[],
         )
     with pytest.raises(IntegrityError), transaction.atomic():
         AssistantConnection.objects.create(

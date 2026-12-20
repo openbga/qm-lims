@@ -275,12 +275,13 @@ def change_access(
     clients,
     second_factor_required,
     lookups,
+    classes,
     reason,
 ):
     """Sign new settings. Switching access off ends every connection; removing an assistant
     from the list ends that assistant's connections. Switching a look-up group off removes its
-    tools from the next call."""
-    from .lookups import GROUPS
+    tools from the next call, and switching a class of fields off removes its fields."""
+    from .lookups import CLASSES, GROUPS
 
     require_role(actor, "admin")
     reason_required(reason)
@@ -290,19 +291,23 @@ def change_access(
     lookups = sorted(set(lookups))
     if not set(lookups) <= set(GROUPS):
         raise ValidationError("Choose listed look-up groups only.")
+    classes = sorted(set(classes))
+    if not set(classes) <= set(CLASSES):
+        raise ValidationError("Choose listed classes of fields only.")
     validate_clients(clients)
 
     def prepare():
         AssistantAccess.objects.get_or_create(pk=1)
 
     def apply(locked):
-        values = (enabled, roles, clients, second_factor_required, lookups)
+        values = (enabled, roles, clients, second_factor_required, lookups, classes)
         if values == (
             locked.enabled,
             locked.roles,
             locked.clients,
             locked.second_factor_required,
             locked.lookups,
+            locked.classes,
         ):
             raise ValidationError("The assistant access settings already have these values.")
         locked.enabled = enabled
@@ -310,6 +315,7 @@ def change_access(
         locked.clients = clients
         locked.second_factor_required = second_factor_required
         locked.lookups = lookups
+        locked.classes = classes
         listed = {c["client_id"] for c in clients}
         ending = AssistantConnection.objects.select_for_update().filter(ended_at=None)
         if enabled:
@@ -359,7 +365,7 @@ def end_connection(*, actor, connection_id, reason=""):
     return connection
 
 
-def approve(*, user, client, scope, account_epoch, lookups):
+def approve(*, user, client, scope, account_epoch, lookups, classes):
     """The person approved the assistant on the approval page: open the connection. A new
     approval replaces the person's open connection to the same assistant, so a repeated or
     abandoned approval never leaves a second one open."""
@@ -390,8 +396,10 @@ def approve(*, user, client, scope, account_epoch, lookups):
             "client_id": connection.client_id,
             "client_name": connection.client_name,
             "scope": scope,
-            # The look-ups allowed when the person approved; later settings may change them.
+            # The look-ups and classes of fields allowed when the person approved; later
+            # settings may change them.
             "lookups": lookups,
+            "classes": classes,
         },
         reason="Approved by the person it acts for.",
     )

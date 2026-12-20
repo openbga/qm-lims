@@ -157,6 +157,7 @@ def authorize(request):
             "roles": sorted(services.roles_of(request.user)),
             "role_labels": ROLE_LABELS,
             "lookup_names": _lookup_names(access.lookups),
+            "class_names": _class_names(access.classes),
         },
     )
     # Approving posts here and is redirected to the assistant: the browser checks that redirect
@@ -261,7 +262,12 @@ def mcp_endpoint(request):
         if "id" not in message:
             response = mcp.accepted()
         else:
-            call = lookups.Call(connection, frozenset(services.roles_of(user)), origin(request))
+            call = lookups.Call(
+                connection,
+                frozenset(services.roles_of(user)),
+                origin(request),
+                frozenset(access.classes),
+            )
             response = mcp.answer(message, lookups.offered(access.lookups, call))
     except mcp.Refused as refusal:
         services.record_call(
@@ -308,6 +314,10 @@ def _lookup_names(groups):
     return [lookups.GROUPS[g] for g in groups if g in lookups.GROUPS]
 
 
+def _class_names(classes):
+    return [lookups.CLASSES[c] for c in classes if c in lookups.CLASSES]
+
+
 @login_required
 @require_GET
 def access(request):
@@ -336,6 +346,7 @@ def access(request):
             "access": current,
             "role_names": _role_names(current.roles),
             "lookup_names": _lookup_names(current.lookups),
+            "class_names": _class_names(current.classes),
             "connections": connections,
             "history": history,
             "mcp_url": resource_url(request),
@@ -358,6 +369,7 @@ def access_change(request):
             "roles": current.roles,
             "second_factor_required": current.second_factor_required,
             "lookups": current.lookups,
+            "classes": current.classes,
             "assistants": clients_text(current.clients),
             "revision": current.revision,
         },
@@ -374,6 +386,7 @@ def access_change(request):
                 clients=data["assistants"],
                 second_factor_required=data["second_factor_required"],
                 lookups=data["lookups"],
+                classes=data["classes"],
                 reason=data["reason"],
             )
         except ValidationError as exc:

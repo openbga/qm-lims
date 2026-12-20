@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from accounts.forms import ROLE_CHOICES
 from core.forms import SignForm
 
-from .lookups import GROUPS
+from .lookups import CLASSES, GROUPS
 from .services import validate_clients
 
 CHECKBOX = forms.CheckboxInput(attrs={"class": "form-check-input"})
@@ -62,6 +62,15 @@ class AssistantAccessForm(SignForm):
         widget=forms.CheckboxSelectMultiple,
         help_text="What a connected assistant may look up, always as the person and only what "
         "their pages show. With none, it can only ask whom it acts for.",
+    )
+    classes = forms.MultipleChoiceField(
+        label="Classes of fields allowed",
+        choices=list(CLASSES.items()),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Record facts, such as identifiers and states, come with each look-up. The "
+        "fields of a class are returned only while it is checked, still only as the person's "
+        "pages show them. Whoever runs the assistant holds what is sent to it.",
     )
     assistants = forms.CharField(
         label="Assistants allowed",

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}The person approves or declines a listed assistant (OAuth authorization request). Context: assistant, client_id, redirect_uri, roles, role_labels, lookup_names.{% endcomment %}
+{% comment %}The person approves or declines a listed assistant (OAuth authorization request). Context: assistant, client_id, redirect_uri, roles, role_labels, lookup_names, class_names.{% endcomment %}
 {% block content %}
 {% panel title="Requested access" heading_id="authorize-heading" class="mb-3" %}
   <p>{{ assistant }} asks to connect to OpenBGA QM LIMS as <strong>{{ user|person }}</strong> ({{ user.username }}).</p>
@@ -13,6 +13,7 @@
   <ul>
     <li>your username, your name and your laboratory roles ({% for role in roles %}{{ role }}{% if not forloop.last %}, {% endif %}{% endfor %}).</li>
     {% for name in lookup_names %}<li>{{ name }}, as your own pages show it.</li>{% endfor %}
+    {% if lookup_names %}{% for name in class_names %}<li>{{ name }}, as your own pages show them.</li>{% endfor %}{% endif %}
   </ul>
   <p>Your laboratory may change what assistants can look up, and a change applies to this connection too. It cannot change or sign anything, and it never receives your password or signature PIN. Each call is checked against your account at that moment. You can end the connection at any time under Account access. Approving replaces any connection you already have to this assistant, for example on another computer.</p>
 {% endpanel %}
