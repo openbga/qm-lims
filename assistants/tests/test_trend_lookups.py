@@ -606,6 +606,48 @@ def test_a_chart_of_stability_results_states_its_kind_and_its_rules_as_a_version
     assert not listed(client, "chart", chart, "no_limits")
 
 
+def test_a_chart_of_media_performance_states_its_kind_and_quantity_followed(
+    client, users, enabled, lab_people
+):
+    """A chart of media performance follows a growth-promotion quantity, not a test of a
+    specification: the look-up names its kind and that quantity as the test code, and its
+    version of limits as for a chart of release results."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from laboratory.tests.helpers import make_medium
+    from trending.tests import test_media_charts as media
+
+    reference = make_medium(
+        lab_people,
+        "REF-TSA",
+        release=True,
+        name="Synthetic reference agar",
+        received_on=timezone.localdate() - timedelta(days=90),
+    )
+    _lot, check = media.history(lab_people, reference, [90, 92, 88])[-1]
+    chart = media.create(lab_people, check)
+    sign(users["admin"], lookups=["trend_charts"])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+
+    def facts():
+        return find_chart(client, token, {"identifier": chart.identifier}).json()["result"][
+            "structuredContent"
+        ]
+
+    stated = {"kind": "Media performance", "test_code": "productivity"}
+    assert fresh(chart).kind == Chart.Kind.MEDIA
+    assert facts() == {**chart_facts(chart, "No approved version", False), **stated}
+    assert listed(client, "chart", chart, "no_limits")
+    limits = media.draft_entered(lab_people, chart)
+    assert facts() == {**chart_facts(chart, "No approved version", True), **stated}
+    media.approve(lab_people, limits)
+    assert facts() == {**chart_facts(chart, "Approved version in force", False), **stated}
+    assert not listed(client, "chart", chart, "no_limits")
+
+
 # Nothing the look-ups reach signs or changes a record, and the record of calls holds no content
 
 

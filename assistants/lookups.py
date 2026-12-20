@@ -199,8 +199,8 @@ TREND_CHART_PREFIX = "TC-"  # trending.Chart.identifier
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 TREND_CHART_IDENTIFIER_LENGTH = len(TREND_CHART_PREFIX) + 18
 TREND_CHART_NOT_FOUND = "Not found: no trend chart you may open has this exact identifier."
-# The No approved version choice of the Status filter of the staff trend chart list, and the
-# version in force that the chart page names.
+# No approved version is the choice of the Status filter of the staff trend chart list; Approved
+# version in force is its opposite (the chart page names it Limits in force or Rules in force).
 VERSION_IN_FORCE = "Approved version in force"
 NO_VERSION = "No approved version"
 TREND_EVALUATION_PREFIX = "OOT-"  # trending.Evaluation.identifier
