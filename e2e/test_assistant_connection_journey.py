@@ -636,10 +636,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "Not issued",
             "lot_number": "LOT-TEST-002",
             "url": base + reverse("reporting:detail", args=[certificate.pk]),
+            # The suppliers and recipients class is on: as Issued to on the staff page.
+            "recipient": "Synthetic Customer A",
         }
         page.goto(certified["url"])
         expect(page.get_by_role("heading", name="CoA-LOT-TEST-002-1")).to_be_visible()
         expect(page.get_by_text("Not issued").first).to_be_visible()
+        expect(page.get_by_text("Synthetic Customer A").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-certificate-page.png"), full_page=True)
         page.goto(base + reverse("reporting:list") + "?q=CoA-LOT-TEST-002-1")
         row = page.get_by_role("row").filter(has_text="CoA-LOT-TEST-002-1")

@@ -178,14 +178,23 @@ def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
 
 def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, users, enabled):
     before = {name: copy.deepcopy(tool.definition) for name, tool in lookups.TOOLS.items()}
-    snapshot = repr(lookups.FIND_SUPPLIER)
+    with_fields = {
+        "find_supplier": lookups.FIND_SUPPLIER,
+        "find_certificate": lookups.FIND_CERTIFICATE,
+    }
+    snapshots = {name: repr(definition) for name, definition in with_fields.items()}
     sign(users["admin"], lookups=list(lookups.GROUPS), classes=list(lookups.CLASSES))
     token = connect(client, users["quality"])["access_token"]
     tools = listed(client, token)
     for name, definition in before.items():
-        if name != "find_supplier":
+        if name not in with_fields:
             assert tools[name] == definition
-    assert repr(lookups.FIND_SUPPLIER) == snapshot, "the offered copy is changed, not the original"
+    for name, definition in with_fields.items():
+        assert tools[name] != before[name], "the class changes the description it offers"
+        assert repr(definition) == snapshots[name], "the offered copy is changed, not the original"
+    assert {name for name, tool in lookups.TOOLS.items() if tool.fields} == set(with_fields), (
+        "a look-up that returns class fields is covered here"
+    )
 
 
 def test_a_class_without_its_group_offers_nothing(client, users, enabled, supplier):
@@ -243,5 +252,7 @@ def test_the_approval_page_lists_a_class_only_with_a_look_up_that_returns_it(
 
 def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["suppliers"], [CLASS]) == [CLASS]
+    assert lookups.classes_in_use(["certificates"], [CLASS]) == [CLASS]
     assert lookups.classes_in_use(list(lookups.GROUPS), []) == []
-    assert lookups.classes_in_use([g for g in lookups.GROUPS if g != "suppliers"], [CLASS]) == []
+    others = [g for g in lookups.GROUPS if g not in ("suppliers", "certificates")]
+    assert lookups.classes_in_use(others, [CLASS]) == []

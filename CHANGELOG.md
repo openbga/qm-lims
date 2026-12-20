@@ -921,6 +921,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tools `find_trend_chart` (argument `identifier`, 1 to 21 characters, `TC-` and a canonical record number; structured result `identifier`, `kind`, `test_code`, `version`, `draft_pending`, `url`) and `find_trend_evaluation` (argument `identifier`, 1 to 22 characters, `OOT-` and a canonical record number; structured result `identifier`, `status`, `chart`, `url`), listed by `tools/list` only while the `trend_charts` or `trend_evaluations` group is in `AssistantAccess.lookups`. Both apply the rule of the staff trend pages, now one function, `trending.views.access`, that the pages call too. Not-found answers, schema errors and the record of calls behave as for `find_excursion_investigation`. No migration: the groups are new allowed values of the existing setting.
 
+- **Added**: A connected AI assistant can read who a certificate is issued to, with the suppliers and recipients class · Account access · 2026-12-20 · [#258](https://github.com/openbga/qm-lims/pull/258)
+
+  With the **Suppliers and recipients** class of fields switched on in **Change assistant access**, the **Certificates** look-up also returns the recipient a certificate of analysis is issued to, as **Issued to** on the certificate page shows it, and none for a general certificate. The recipients listed to be told of a withdrawal are still not returned. Switching the class off removes the recipient from the next answer of every open connection. The class's label now names both look-ups.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With `suppliers_recipients` on, `find_certificate` adds `recipient` (a string, or null for a general certificate) to its structured result. Its output schema in `tools/list` always declares `recipient` as an optional property, so an answer fits a schema listed before the setting changed; only the description says whether it is returned. No migration.
+
 - **Added**: An administrator can let a connected AI assistant read a supplier's name and location · Account access · 2026-12-20 · [#257](https://github.com/openbga/qm-lims/pull/257)
 
   **Change assistant access** has a new setting, **Classes of fields allowed**. Its first class is **Suppliers and recipients**, off until an administrator signs it on with a reason. Look-ups still return record facts such as identifiers and states. With the class on, the **Suppliers** look-up also returns the supplier's name and location, as the supplier page shows them. Switching the class off removes them from the next answer of every open connection. **Assistant access** and its settings history name the classes allowed, and the approval page names those that an allowed look-up returns. The fields of the other classes are still to come.
