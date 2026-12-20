@@ -4,7 +4,7 @@ urls: analytical:plates_read
 views: analytical.plates.plates_read
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, analytical.Observation, core.AuditEvent
-reviewed: 2026-12-15
+reviewed: 2026-12-20
 summary: Enter each plate's colonies, or the positive tubes of each dilution for a most probable number, and the incubator temperature within the reading window. The system calculates the count, or keeps them as not countable.
 ---
 
@@ -50,7 +50,7 @@ Reads the plates or tubes of one replicate: each plate's colonies, or for a most
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record the reading** | The page opens | Analyst | A count: shows "Plates read: replicate N is <value> <unit>." ("Tubes read: ..."). For tubes whose outcome has rarity category 3 it also warns "The positive tubes of replicate N are an outcome expected extremely rarely at its MPN (rarity category 3). Check the dilutions and the reading; the reviewer sees the rarity with the count." Not countable: shows "Plates of replicate N kept as not countable. That replicate gives no result; quality records that the test cannot be completed." ("Tubes of replicate N ..."). All return to the test record |
+| **Record the reading** | The page opens | Analyst | A count: shows "Plates read: replicate N is <value> <unit>." ("Tubes read: ..."). For tubes whose outcome has rarity category 3 it also warns "The positive tubes of replicate N are an outcome expected extremely rarely at its MPN (rarity category 3). Check the dilutions and the reading. The reviewer sees the rarity with the count." Not countable: shows "Plates of replicate N kept as not countable. That replicate gives no result. Quality records that the test cannot be completed." ("Tubes of replicate N ..."). All return to the test record |
 | **Cancel** | Always | Analyst | Returns to the test record |
 
 ## Fields

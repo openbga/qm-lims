@@ -4,7 +4,7 @@ urls: catalog:proficiency_edit
 views: catalog.proficiency_views.proficiency_edit
 templates: catalog/form.html
 models: catalog.ProficiencyParticipation
-reviewed: 2026-11-19
+reviewed: 2026-12-20
 summary: Change the plan of an open participation: its kind, provider, round, test item or due day, with a reason. Quality only. The method cannot change.
 ---
 
@@ -23,7 +23,7 @@ summary: Change the plan of an open participation: its kind, provider, round, te
 
 - Only an open participation can change. After review or cancellation it no longer changes.
 - Saving without changing anything is refused: "Nothing was changed."
-- Changing the plan does not make you an author of the results, so you can still review the outcome.
+- Changing the plan before a result or the reported day is recorded does not stop you from reviewing the outcome. Changing it after that does.
 - If the participation changed after you opened this page, saving is refused. Reload and try again.
 
 ## Purpose
@@ -37,7 +37,7 @@ Corrects or updates the plan of an open participation while keeping each change 
 
 ## Layout
 
-- **Header**: "Change plan · PT-n" with the introduction "Changing the plan does not stop you from reviewing the outcome."
+- **Header**: "Change plan · PT-n" with the introduction "Before results or the report are recorded, changing the plan does not stop you from reviewing the outcome. Once they are, the change corrects what the review will freeze, and whoever makes it cannot review the outcome."
 - **Record panel**: Method.
 - **Form sections**: Comparison (Kind, Provider or organizer, Provider's accreditation, Scheme, Round), Plan (Test item, Results due), Change control (Reason for change). Buttons **Cancel** and **Save plan**.
 

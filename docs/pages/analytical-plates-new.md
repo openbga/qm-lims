@@ -4,7 +4,7 @@ urls: analytical:plates_new
 views: analytical.plates.plates_new
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-15
+reviewed: 2026-12-20
 summary: Record the agar plates, or the tubes of a most probable number, of the next replicate as they go into the incubator: the dilutions, the incubator and its temperature, and the equipment and lots used.
 ---
 
@@ -51,7 +51,7 @@ Starts the next replicate of a test whose frozen method counts colonies on plate
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Record plates in the incubator** / **Record tubes in the incubator** | The page opens | Analyst | Stores the plates or tubes as incubating; shows "Plates of replicate N recorded in the incubator. Read them between <from> and <to>." ("Tubes of replicate N ...") and returns to the test record |
+| **Record plates in the incubator** / **Record tubes in the incubator** | The page opens | Analyst | Stores the plates or tubes as incubating; shows "Plates of replicate N recorded. Read them between <from> and <to>." ("Tubes of replicate N ...") and returns to the test record |
 | **Cancel** | Always | Analyst | Returns to the test record |
 
 ## Fields

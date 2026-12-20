@@ -4,13 +4,13 @@ urls: laboratory:reagent_detail
 views: laboratory.views.reagent_detail
 templates: ops/record.html
 models: worksheets.Worksheet, laboratory.ReagentLot, laboratory.StockItem, laboratory.StockEntry, laboratory.GrowthPromotionCheck, laboratory.ReagentCertificate, laboratory.ResourceUse, trending.Chart, trending.Evaluation, core.ElectronicSignature
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: One reagent, standard or prepared solution lot: provenance, last day of use, release state, quantity in stock, certificates, growth-promotion checks, lots used, standardizations, preparations from it and uses.
 ---
 
 ## Common tasks
 ### Release the lot for use
-1. Select [[Release for use]]. It shows to a reviewer, on a lot awaiting release that someone else recorded, opened and attached files to.
+1. Select [[Release for use]]. It shows on a lot awaiting release to a reviewer who did not record the lot, its opening, a standardization or a growth-promotion check, attach a file or set a check aside.
 2. Sign with your PIN on that page.
 3. A culture medium needs a passing check first: select [[Record growth-promotion check]] and enter the results. See [[Growth-promotion checks]] and [[Growth-promotion results]].
 4. If the test was not valid, a quality person who did not record the check selects [[Set aside check read]] with its day.
@@ -75,7 +75,7 @@ Provenance, release state, quantity in stock, the lots a solution was prepared f
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Release for use** | Awaiting release; not recorded by you, its opening not recorded by you and none of its certificate files attached by you | Reviewer | Opens the release signing page |
+| **Release for use** | Awaiting release; you did not record the lot, its opening, a standardization or a growth-promotion check of it, attached none of its certificate files and set none of its checks aside | Reviewer | Opens the release signing page |
 | **Record growth-promotion check** | Culture medium awaiting release; the primary button while no check in force passed or one in force failed | Analyst, Quality | Opens the Record growth-promotion check form, for release |
 | **Record check of medium in use** | Released culture medium, not used up (also past its last day of use); under **More** | Analyst, Quality | Opens the same form as a check of the medium in use |
 | **Set aside check read YYYY-MM-DD** | A check in force recorded by someone other than you: a check for release while the lot awaits release, a check of the medium in use while it is released; the latest failed one, otherwise the latest; under **More** when it passed | Quality | Opens the Set aside growth-promotion check signing page |
@@ -126,7 +126,7 @@ Provenance, release state, quantity in stock, the lots a solution was prepared f
 ## Rules and hidden logic
 
 - Receipt, preparation, opening and expiry dates and the last day of use follow the laboratory’s date format. So do the proposed and current dates in the requalification notice and the dates in confirmations. Signing screens and requalification history keep YYYY-MM-DD.
-- **Buttons**: Release for use shows to Reviewers other than the recorder, the person who recorded the opening and anyone who attached a certificate file, on lots awaiting release (for a culture medium, not while it lacks a passing growth-promotion check of a test organism, or has sterility checks only, or a failed one is in force); Record standardization (volumetric solutions that are not rejected or used up), Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected that was never used, and to Quality alone once it was used (a recorded use, a solution prepared from it, or a use of such a solution), including released and used-up ones. The server re-checks on open and save.
+- **Buttons**: Release for use shows to Reviewers other than the recorder, the person who recorded the opening and anyone who attached a certificate file, recorded a standardization or a growth-promotion check, or set such a check aside, on lots awaiting release (for a culture medium, not while it lacks a passing growth-promotion check of a test organism, or has sterility checks only, or a failed one is in force); Record standardization (volumetric solutions that are not rejected or used up), Record opening and Attach certificate to Analyst and Quality; Record used up to Analyst, Reviewer and Quality on a released lot; Reject lot to Analyst, Reviewer and Quality on any lot not yet rejected that was never used, and to Quality alone once it was used (a recorded use, a solution prepared from it, or a use of such a solution), including released and used-up ones. The server re-checks on open and save.
 - **Stock buttons**: Record use to Analyst, Reviewer and Quality on a released lot that is not used up, is fit for use now and whose stock is counted; Record stock count to the same roles on any lot neither rejected nor used up; Change stock reminder to Analyst and Quality on a counted lot in use; Set stock item or Change stock item to Analyst and Quality on any lot neither rejected nor used up, counted or not. The server re-checks on save.
 - **Growth-promotion buttons**: Record growth-promotion check to Analyst and Quality on a culture medium awaiting release; Record check of medium in use to Analyst and Quality on a released culture medium not used up, whatever its last day of use; Set aside check to Quality, for a check someone else recorded, while the lot is in the state the check was recorded in. The server re-checks on open and save.
 - **Failed in use**: a failed check of the medium in use, in force, stops the lot whatever later checks found: it is refused for work, Record use is not offered, it is not offered as a lot a solution is prepared from or as an approved lot compared with or a reference medium in another check, and its stock is not added to its stock item's. Only setting the check aside (the test itself was not valid) lifts the stop; otherwise the lot is rejected.

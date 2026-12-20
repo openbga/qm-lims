@@ -4,7 +4,7 @@ urls: trending:evaluation_alerts
 views: trending.views.evaluation_alerts
 templates: catalog/form.html
 models: trending.Evaluation, trending.EvaluationAlert, trending.Chart, laboratory.GrowthPromotionCheck, core.AuditEvent
-reviewed: 2026-12-09
+reviewed: 2026-12-20
 summary: Add further open alerts of the same chart to an evaluation that is still open. Quality only. The evaluation covers at most 50 alerts.
 ---
 
@@ -39,7 +39,7 @@ Adds open alerts of the chart to an open evaluation.
 ## Layout
 
 - **Header**: title "Add alerts · OOT-n" and an introduction: "Open alerts of the same chart, raised since the evaluation was opened or left out of it."
-- **Record** panel: Evaluation (OOT-n · TC-n and title).
+- **Record** panel: Evaluation (OOT-n · TC-n).
 - **Form sections**: Alerts (one checkbox per open alert: test T-n · lot number · result as reported with unit · review time · rules broken; for stability results "T-n · study at time point · result with unit · review time · rules broken"; for media performance "LOT-ID read YYYY-MM-DD · result with unit · rules broken"), Change control (Reason). Buttons **Cancel** (to the evaluation) and **Add alerts**.
 
 ## Actions
