@@ -108,6 +108,16 @@ GROUPS = {
         "and staff page of an out-of-trend evaluation named by its exact identifier, without "
         "its findings, outcome or alerts"
     ),
+    "training_records": (
+        "Training records: the identifier, kind, state (awaiting acknowledgement or "
+        "acknowledged) and staff page of a training record named by its exact identifier, "
+        "without the trainee, activity, procedure, outcome, trainer, dates or evidence"
+    ),
+    "qualifications": (
+        "Qualifications: the identifier, type (person or equipment), what it qualifies for, "
+        "state and staff page of a qualification named by its exact identifier, without the "
+        "person or instrument, activity, dates, scope or evidence"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -209,6 +219,17 @@ TREND_EVALUATION_IDENTIFIER_LENGTH = len(TREND_EVALUATION_PREFIX) + 18
 TREND_EVALUATION_NOT_FOUND = (
     "Not found: no out-of-trend evaluation you may open has this exact identifier."
 )
+TRAINING_PREFIX = "TRN-"  # laboratory.TrainingRecord.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+TRAINING_IDENTIFIER_LENGTH = len(TRAINING_PREFIX) + 18
+TRAINING_NOT_FOUND = "Not found: no training record you may open has this exact identifier."
+QUALIFICATION_PREFIX = "QUAL-"  # the identifier of the staff qualification page
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+QUALIFICATION_IDENTIFIER_LENGTH = len(QUALIFICATION_PREFIX) + 18
+QUALIFICATION_NOT_FOUND = "Not found: no qualification you may open has this exact identifier."
+# The State column of the staff qualification list names an approved qualification that starts
+# later with its first day; the look-up names it as the list's Status filter does.
+QUALIFICATION_STARTS_LATER = "Approved, starts later"
 PAGE_SIZE = 50  # rows in one answer of a look-up that can find several records
 # The kind of record as the look-up names it.
 INVESTIGATION_KIND = "Out-of-specification investigation"
@@ -1141,6 +1162,97 @@ FIND_TREND_EVALUATION = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "status", "chart", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_TRAINING_RECORD = {
+    "name": "find_training_record",
+    "title": "Find a training record",
+    "description": (
+        "Look up one training record by its exact identifier (TRN- and a number) and return "
+        "the identifier, its kind (Read and understood, Instruction or demonstration, "
+        "Supervised practice or Assessment of competence), its state (Awaiting acknowledgement, "
+        "or Acknowledged once the trainee has signed it) and the address of its staff page, "
+        "where the person signs in before acting to see the trainee, the activity, the "
+        "procedure or course, the outcome, the trainer, the day it was completed, the evidence "
+        "and the qualifications relying on it. No person, activity, procedure, outcome, date or "
+        "evidence is returned. A training record qualifies nobody, and Acknowledged does not "
+        "say that the trainee was found competent. Qualifications are found with "
+        "find_qualification. Read only: nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": TRAINING_IDENTIFIER_LENGTH,
+                "description": "The exact training record identifier, such as TRN-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "kind": {"type": "string"},
+            "state": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "kind", "state", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_QUALIFICATION = {
+    "name": "find_qualification",
+    "title": "Find a qualification",
+    "description": (
+        "Look up one qualification by its exact identifier (QUAL- and a number) and return the "
+        "identifier, its type (Person, or Equipment for an instrument qualified for its intended "
+        "use), what it qualifies for (Performing the work, Reviewing results, Release decisions, "
+        "Issuing certificates, or Intended use for an instrument), its state as the staff "
+        "qualification list shows it today (its State column, except that an approved "
+        "qualification that starts later is named as the list's Status filter names it, without "
+        'the day: one of "Approved", "Expiring soon", "Approved, starts later", "Awaiting '
+        'approval", "Expired" or "Revoked") and the address of its staff page, where the person '
+        "signs in before acting to see the person or instrument qualified, the activity or method,"
+        " the days it is valid, the scope, the evidence, the training it relies on and the "
+        "decisions signed in reliance on it. No person, instrument, activity, method, date, scope "
+        "or evidence is returned, so the answer does not say who or what is qualified or for which"
+        " method. Training records are found with find_training_record. Read only: nothing is "
+        "changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": QUALIFICATION_IDENTIFIER_LENGTH,
+                "description": "The exact qualification identifier, such as QUAL-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "type": {"type": "string"},
+            "qualified_for": {"type": "string"},
+            "state": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "type", "qualified_for", "state", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -2125,6 +2237,87 @@ def find_trend_evaluation(call, arguments):
     }
 
 
+def find_training_record(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_training_record",
+        "identifier",
+        TRAINING_IDENTIFIER_LENGTH,
+        "training record identifier",
+        TRAINING_NOT_FOUND,
+    )
+    from laboratory import views as staff_pages
+    from laboratory.models import TrainingRecord
+    from laboratory.ui import CANONICAL_ID
+
+    try:
+        # The rule of the staff training list and page (laboratory.views.training_list and
+        # training_detail): laboratory.ui.access as laboratory.views imports it.
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(TRAINING_NOT_FOUND) from None
+    number = identifier.removeprefix(TRAINING_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(TRAINING_NOT_FOUND)  # not an identifier a training record can have
+    training = TrainingRecord.objects.filter(pk=int(number)).only("pk", "kind", "state").first()
+    if training is None:
+        raise mcp.NotFound(TRAINING_NOT_FOUND)
+    label, _tone = staff_pages.training_status(training)  # the State column and pill
+    # The kind is returned and the outcome is not: only an assessment of competence has an
+    # outcome other than Completed (constraint training_outcome_of_kind), and it stays withheld.
+    return {
+        "identifier": training.identifier,
+        "kind": training.get_kind_display(),
+        "state": label,
+        "url": call.site + reverse("laboratory:training_detail", args=[training.pk]),
+    }
+
+
+def find_qualification(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_qualification",
+        "identifier",
+        QUALIFICATION_IDENTIFIER_LENGTH,
+        "qualification identifier",
+        QUALIFICATION_NOT_FOUND,
+    )
+    from laboratory import views as staff_pages
+    from laboratory.models import Qualification
+    from laboratory.ui import CANONICAL_ID
+
+    try:
+        # The rule of the staff qualification list and page (laboratory.views.qualification_list
+        # and qualification_detail): laboratory.ui.access as laboratory.views imports it.
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(QUALIFICATION_NOT_FOUND) from None
+    number = identifier.removeprefix(QUALIFICATION_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(QUALIFICATION_NOT_FOUND)  # not an identifier a qualification can have
+    qualification = (
+        Qualification.objects.filter(pk=int(number))
+        # Which subject is set, never the person or instrument itself.
+        .only("pk", "user", "work", "state", "valid_from", "valid_until")
+        .first()
+    )
+    if qualification is None:
+        raise mcp.NotFound(QUALIFICATION_NOT_FOUND)
+    # As the State column of the staff list shows it today. The day is read from the clock the
+    # staff pages read (laboratory.views.timezone), so the list, the page and the look-up agree.
+    label, _tone, key = staff_pages.qualification_status(
+        qualification, staff_pages.timezone.localdate()
+    )
+    return {
+        "identifier": f"{QUALIFICATION_PREFIX}{qualification.pk}",
+        "type": "Person" if qualification.user_id else "Equipment",  # the Type column
+        "qualified_for": staff_pages.qualified_for(qualification),
+        # Not the list's label of one that starts later, which names its first day.
+        "state": QUALIFICATION_STARTS_LATER if key == "scheduled" else label,
+        "url": call.site + reverse("laboratory:qualification_detail", args=[qualification.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -2154,6 +2347,8 @@ TOOLS = {
         Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point),
         Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart),
         Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
+        Tool(FIND_TRAINING_RECORD, "training_records", find_training_record),
+        Tool(FIND_QUALIFICATION, "qualifications", find_qualification),
     )
 }
 
