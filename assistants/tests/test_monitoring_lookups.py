@@ -259,6 +259,7 @@ def test_sample_record_facts_only_no_readings_excursions_dates_people_or_notes(
     result = find_sample(client, token, {"identifier": sample.identifier}).json()["result"]
     text = result["content"][0]["text"]
     assert result["structuredContent"] == expected_sample(key, sample)
+    assert json.loads(text) == result["structuredContent"]
     for withheld in (
         POINT_NAME,
         AREA,
@@ -336,6 +337,7 @@ def test_investigation_record_facts_only_no_outcome_findings_excursions_or_refer
     ]
     text = result["content"][0]["text"]
     assert result["structuredContent"] == expected_investigation(key, investigation)
+    assert json.loads(text) == result["structuredContent"]
     for withheld in (
         *[value for value in FINDINGS.values() if value],
         CONCLUSION,

@@ -118,8 +118,9 @@ ENTRY_NOTE = "What you record is kept in the audit trail under your name."
 
 
 def access(user):
-    """The rule of the staff monitoring pages that read: points, samples, excursions and
-    investigations."""
+    """The rule of every staff monitoring page that only reads (points, limits, schedules,
+    routes, samples, isolates, excursions, trend alerts and investigations), which the
+    assistant look-ups of monitoring records apply too."""
     require_role(user, *services.READ_ROLES)
 
 

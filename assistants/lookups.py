@@ -1743,17 +1743,6 @@ def find_nonconformance(call, arguments):
     }
 
 
-def record_number(identifier, prefix, not_found):
-    """The record number of ``identifier``, ``prefix`` and a canonical record number, or
-    NotFound: a value no such identifier can be never reaches the query."""
-    from laboratory.ui import CANONICAL_ID
-
-    number = identifier.removeprefix(prefix)
-    if number == identifier or not CANONICAL_ID.fullmatch(number):
-        raise mcp.NotFound(not_found)
-    return int(number)
-
-
 def find_monitoring_sample(call, arguments):
     identifier = exact(
         arguments,
@@ -1763,6 +1752,7 @@ def find_monitoring_sample(call, arguments):
         "monitoring sample identifier",
         MONITORING_SAMPLE_NOT_FOUND,
     )
+    from laboratory.ui import CANONICAL_ID
     from monitoring import views as staff_pages
     from monitoring.models import Sample
 
@@ -1772,9 +1762,11 @@ def find_monitoring_sample(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND) from None
-    number = record_number(identifier, MONITORING_SAMPLE_PREFIX, MONITORING_SAMPLE_NOT_FOUND)
+    number = identifier.removeprefix(MONITORING_SAMPLE_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND)  # not an identifier a sample can have
     sample = (
-        Sample.objects.filter(pk=number)
+        Sample.objects.filter(pk=int(number))
         .select_related("point")
         .only("pk", "state", "point__code")
         .first()
@@ -1798,6 +1790,7 @@ def find_excursion_investigation(call, arguments):
         "excursion investigation identifier",
         EXCURSION_INVESTIGATION_NOT_FOUND,
     )
+    from laboratory.ui import CANONICAL_ID
     from monitoring import views as staff_pages
     from monitoring.models import Investigation
 
@@ -1807,10 +1800,11 @@ def find_excursion_investigation(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND) from None
-    number = record_number(
-        identifier, EXCURSION_INVESTIGATION_PREFIX, EXCURSION_INVESTIGATION_NOT_FOUND
-    )
-    investigation = Investigation.objects.filter(pk=number).only("pk", "state").first()
+    number = identifier.removeprefix(EXCURSION_INVESTIGATION_PREFIX)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        # Not an identifier an investigation can have.
+        raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
+    investigation = Investigation.objects.filter(pk=int(number)).only("pk", "state").first()
     if investigation is None:
         raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
     return {
