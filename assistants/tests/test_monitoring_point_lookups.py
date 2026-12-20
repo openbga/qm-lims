@@ -360,6 +360,38 @@ def test_the_facts_follow_the_point_as_it_stands(client, users, enabled, em_peop
     )
     assert facts()["status"] == "Retired"
 
+    # A superseded version: the next one approved is the one in force.
+    point = points["drafted"]
+    arguments = {"code": point.code}
+    before = facts()
+    approve(Limits.objects.get(point=point, state=Limits.State.DRAFT), em_people["approver"])
+    assert Limits.objects.filter(point=point, superseded_at__isnull=False).count() == 1
+    assert facts() == before | {"draft_pending": False}
+
+
+def test_a_draft_left_on_a_retired_point_stays_pending_as_the_list_shows_it(
+    client, users, enabled, em_people, points
+):
+    """Retiring keeps a draft, which can then never be approved; the list's Version drafted
+    filter still shows the point, and so does the look-up."""
+    sign(users["admin"], lookups=["monitoring_points"])
+    token = connect(client, users["quality"])["access_token"]
+    point = fresh(points["drafted"])
+    monitoring.retire_point(
+        actor=em_people["author"],
+        point=point,
+        expected_revision=point.revision,
+        reason=RETIRE_REASON,
+    )
+    facts = find(client, token, {"code": point.code}).json()["result"]["structuredContent"]
+    assert (facts["status"], facts["limits"], facts["draft_pending"]) == (
+        "Retired",
+        "Approved limits in force",
+        True,
+    )
+    client.force_login(users["quality"])
+    assert listed(client, point, "draft") and listed(client, point, "retired")
+
 
 # Nothing the look-up reaches signs or changes a record, and the record of calls holds no content
 

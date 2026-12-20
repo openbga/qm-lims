@@ -992,8 +992,10 @@ FIND_MONITORING_POINT = {
         "personnel, a water outlet, a gas or steam use point) by its exact code and return the "
         "code, its kind (such as Surface or Water), its status (In use, or Retired, which ends "
         "new samples there), whether a version of its alert levels and action limits approved "
-        'by quality is in force ("Approved limits in force" or "No approved limits"), whether '
-        "a draft version is pending and the address of its staff page, where the person signs "
+        'by quality is in force ("Approved limits in force" or "No approved limits"; samples '
+        "are logged only while one is), whether a draft version is pending (a draft on a "
+        "retired point is never approved) and the address of its staff page, where the person "
+        "signs "
         "in before acting to see its name and area, the limits and trend rules in force, its "
         "excursions and trend alerts not investigated and its samples. No name, area, "
         "description, classification, limit, excursion, trend alert, sample, date or person is "
