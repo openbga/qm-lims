@@ -17,7 +17,7 @@ summary: Allow or stop AI assistant connections, choose the roles, assistants, l
 1. Under [[Look-ups allowed]], check each group assistants may use, such as **Lots**, **Tests** or **Investigations**. Each label says what its look-up returns.
 2. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then sign.
 ### Let look-ups return more than record facts
-1. Under [[Classes of fields allowed]], check a class, such as **Suppliers and recipients**. Its label names the look-up and the fields it adds.
+1. Under [[Classes of fields allowed]], check a class, such as **Suppliers and recipients**. Its label names the look-ups and the fields it adds to each.
 2. Enter a [[Reason]], your [[Signing username]] and [[Signature PIN]], then sign.
 ### Stop every assistant
 1. Uncheck [[Allow assistant connections]] and sign with a reason.

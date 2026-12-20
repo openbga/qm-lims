@@ -248,7 +248,7 @@ def test_the_class_adds_the_recipient_and_switching_it_off_removes_it(
 
 
 @pytest.mark.parametrize("number", list(CERTIFICATES))
-def test_with_the_class_on_the_scope_contents_withdrawal_and_notices_stay_withheld(
+def test_with_the_class_on_the_contents_withdrawal_and_notices_stay_withheld(
     client, users, enabled, certificates, number
 ):
     # A recipient listed after the withdrawal belongs to the notices, which stay on the page.
@@ -375,6 +375,15 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, certifi
         link = f'href="{reverse("reporting:detail", args=[report.pk])}"'
         row = listing.content.decode().split(link, 1)[1].split("</tr>", 1)[0]
         assert facts["status"] in row and facts["lot_number"] in row
+
+    # With the suppliers and recipients class on, the recipient as Issued to on the same page.
+    sign(users["admin"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    for number, report in certificates.items():
+        facts = find(client, token, {"number": number}).json()["result"]["structuredContent"]
+        assert facts == expected(number, report) | {"recipient": report.recipient or None}
+        content = client.get(facts["url"]).content.decode()
+        issued_to = facts["recipient"] or "General certificate (no named recipient)"
+        assert issued_to in content.split("Issued to", 1)[1].split("</dd>", 1)[0]
 
 
 @pytest.mark.parametrize(

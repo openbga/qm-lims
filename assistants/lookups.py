@@ -649,8 +649,8 @@ FIND_CERTIFICATE = {
         "one issued version; Amended, issued again in a later version that supersedes the "
         "earlier ones; or Withdrawn, a signed withdrawal that ends the certificate for good), "
         "the number of the lot it certifies and the address of its staff page, where the "
-        "person signs in before acting to see the recipient, the issued versions and their "
-        "files, the withdrawal and, for a withdrawn certificate, which recipients were told. "
+        "person signs in before acting to see the issued versions and their files, the "
+        "withdrawal and, for a withdrawn certificate, which recipients were told. "
         "A withdrawn certificate is no longer valid. No scope, result or file is returned. "
         "Read only: nothing is changed or signed."
     ),
