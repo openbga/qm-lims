@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ui %}
-{% comment %}Assistant access (admin): the signed settings, the assistants allowed, open connections and the settings history. Context: access, role_names, lookup_names, connections, history, mcp_url, unavailable.{% endcomment %}
+{% comment %}Assistant access (admin): the signed settings, the assistants allowed, open connections and the settings history. Context: access, role_names, lookup_names, class_names, connections, history, mcp_url, unavailable.{% endcomment %}
 {% block breadcrumbs %}{% url 'accounts:user_list' as users_url %}{% breadcrumbs section="Users and roles" section_url=users_url %}{% endblock %}
 {% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'assistants:calls' %}">Assistant calls</a>{% if not unavailable %}<a class="btn btn-primary" href="{% url 'assistants:access_change' %}">{% icon name="pencil-square" %}Change assistant access</a>{% endif %}{% endblock %}
 {% block page_intro %}<p class="vr-page-intro">A person can connect an AI assistant that acts as them and reads only what they can already see. Nothing is changed or signed through an assistant.</p>{% endblock %}
@@ -11,6 +11,7 @@
     {% fact label="Assistant connections" %}{% if access.enabled %}{% status label="Allowed" tone="success" plain=True %}{% else %}{% status label="Off" tone="neutral" plain=True %}{% endif %}{% endfact %}
     {% fact label="Roles allowed to connect" value=role_names %}
     {% fact label="Look-ups allowed" %}{% for name in lookup_names %}{{ name }}{% if not forloop.last %}<br>{% endif %}{% empty %}None: an assistant can only ask whom it acts for{% endfor %}{% endfact %}
+    {% fact label="Classes of fields allowed" %}{% for name in class_names %}{{ name }}{% if not forloop.last %}<br>{% endif %}{% empty %}None: look-ups return record facts only{% endfor %}{% endfact %}
     {% fact label="Second factor to connect" %}{% if access.second_factor_required %}Required{% else %}Not required{% endif %}{% endfact %}
     {% fact label="Revision" value=access.revision %}
     {% fact label="Assistant server address" %}<code>{{ mcp_url }}</code>{% endfact %}
