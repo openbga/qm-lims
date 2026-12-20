@@ -83,6 +83,16 @@ GROUPS = {
         "named by its exact number, with its system and the identifier, status and staff page "
         "of each, without its link or who recorded it"
     ),
+    "monitoring_samples": (
+        "Monitoring samples: the identifier, point code, state and staff page of an "
+        "environmental or utility monitoring sample named by its exact identifier, without its "
+        "readings or excursions"
+    ),
+    "excursion_investigations": (
+        "Excursion investigations: the identifier, status (open or concluded) and staff page of "
+        "an excursion investigation named by its exact identifier, without its findings, "
+        "outcome or excursions"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -149,6 +159,18 @@ NONCONFORMANCE_NOT_FOUND = (
 NONCONFORMANCE_USAGE = (
     "find_nonconformance takes number, the exact nonconformance number (1 to "
     f"{NONCONFORMANCE_NUMBER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+MONITORING_SAMPLE_PREFIX = "MS-"  # monitoring.Sample.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+MONITORING_SAMPLE_IDENTIFIER_LENGTH = len(MONITORING_SAMPLE_PREFIX) + 18
+MONITORING_SAMPLE_NOT_FOUND = (
+    "Not found: no monitoring sample you may open has this exact identifier."
+)
+EXCURSION_INVESTIGATION_PREFIX = "EI-"  # monitoring.Investigation.identifier
+# The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
+EXCURSION_INVESTIGATION_IDENTIFIER_LENGTH = len(EXCURSION_INVESTIGATION_PREFIX) + 18
+EXCURSION_INVESTIGATION_NOT_FOUND = (
+    "Not found: no excursion investigation you may open has this exact identifier."
 )
 PAGE_SIZE = 50  # rows in one answer of a look-up that can find several records
 # The kind of record as the look-up names it.
@@ -857,6 +879,92 @@ FIND_NONCONFORMANCE = {
             "next_page": {"type": ["integer", "null"]},
         },
         "required": ["number", "records", "page", "next_page"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_MONITORING_SAMPLE = {
+    "name": "find_monitoring_sample",
+    "title": "Find a monitoring sample",
+    "description": (
+        "Look up one environmental or utility monitoring sample by its exact identifier (MS- "
+        "and a number) and return the identifier, the code of the monitoring point it was taken "
+        "at, its state on the staff sample list (Awaiting readings, Awaiting review or "
+        "Reviewed, signed by a reviewer who did none of its work) and the address of its staff "
+        "page, where the person signs in before acting to see when and by whom it was taken, "
+        "its readings, the limits it is judged by, its excursions and trend alerts and its "
+        "isolates. Whether a reading is beyond an alert level or action limit is not returned, "
+        "and Reviewed does not say that the sample met its limits. Lot samples are found with "
+        "find_sample. No reading, date, person or note is returned. Read only: nothing is "
+        "changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MONITORING_SAMPLE_IDENTIFIER_LENGTH,
+                "description": "The exact monitoring sample identifier, such as MS-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "point_code": {"type": "string"},
+            "state": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "point_code", "state", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_EXCURSION_INVESTIGATION = {
+    "name": "find_excursion_investigation",
+    "title": "Find an excursion investigation",
+    "description": (
+        "Look up one investigation of environmental or utility monitoring excursions and trend "
+        "alerts by its exact identifier (EI- and a number) and return the identifier, its "
+        "status (Open, or Concluded with a signature by a quality person who recorded none of "
+        "its findings and none of the samples' data) and the address of its staff page, where "
+        "the person signs in before acting to see the excursions and trend alerts it covers, "
+        "the laboratory and sampling check, the microorganisms identified, the cause, the "
+        "products and lots affected, the actions, the isolates and the signed conclusion. "
+        "Concluded does not say whether the excursion or trend was confirmed. "
+        "Out-of-specification investigations (INV-) are found with find_investigation. No "
+        "finding, point, sample, reading, date, person or reference is returned. Read only: "
+        "nothing is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": EXCURSION_INVESTIGATION_IDENTIFIER_LENGTH,
+                "description": "The exact excursion investigation identifier, such as EI-12.",
+            }
+        },
+        "required": ["identifier"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "identifier": {"type": "string"},
+            "status": {"type": "string"},
+            "url": {"type": "string"},
+        },
+        "required": ["identifier", "status", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1635,6 +1743,85 @@ def find_nonconformance(call, arguments):
     }
 
 
+def record_number(identifier, prefix, not_found):
+    """The record number of ``identifier``, ``prefix`` and a canonical record number, or
+    NotFound: a value no such identifier can be never reaches the query."""
+    from laboratory.ui import CANONICAL_ID
+
+    number = identifier.removeprefix(prefix)
+    if number == identifier or not CANONICAL_ID.fullmatch(number):
+        raise mcp.NotFound(not_found)
+    return int(number)
+
+
+def find_monitoring_sample(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_monitoring_sample",
+        "identifier",
+        MONITORING_SAMPLE_IDENTIFIER_LENGTH,
+        "monitoring sample identifier",
+        MONITORING_SAMPLE_NOT_FOUND,
+    )
+    from monitoring import views as staff_pages
+    from monitoring.models import Sample
+
+    try:
+        # The rule of the staff monitoring sample list and page (monitoring.views.sample_list
+        # and sample_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND) from None
+    number = record_number(identifier, MONITORING_SAMPLE_PREFIX, MONITORING_SAMPLE_NOT_FOUND)
+    sample = (
+        Sample.objects.filter(pk=number)
+        .select_related("point")
+        .only("pk", "state", "point__code")
+        .first()
+    )
+    if sample is None:
+        raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND)
+    return {
+        "identifier": sample.identifier,
+        "point_code": sample.point.code,
+        "state": sample.get_state_display(),  # as the State column of the sample list
+        "url": call.site + reverse("monitoring:sample_detail", args=[sample.pk]),
+    }
+
+
+def find_excursion_investigation(call, arguments):
+    identifier = exact(
+        arguments,
+        "find_excursion_investigation",
+        "identifier",
+        EXCURSION_INVESTIGATION_IDENTIFIER_LENGTH,
+        "excursion investigation identifier",
+        EXCURSION_INVESTIGATION_NOT_FOUND,
+    )
+    from monitoring import views as staff_pages
+    from monitoring.models import Investigation
+
+    try:
+        # The rule of the staff excursion investigation list and page
+        # (monitoring.views.investigation_list and investigation_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND) from None
+    number = record_number(
+        identifier, EXCURSION_INVESTIGATION_PREFIX, EXCURSION_INVESTIGATION_NOT_FOUND
+    )
+    investigation = Investigation.objects.filter(pk=number).only("pk", "state").first()
+    if investigation is None:
+        raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
+    return {
+        "identifier": investigation.identifier,
+        # Open or Concluded, as the list's Status filter names them; not the outcome the list
+        # and page add once concluded, which says what the conclusion found.
+        "status": investigation.get_state_display(),
+        "url": call.site + reverse("monitoring:investigation_detail", args=[investigation.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1655,6 +1842,12 @@ TOOLS = {
         Tool(FIND_SUPPLIER, "suppliers", find_supplier),
         Tool(FIND_IMPACT_ASSESSMENT, "impact_assessments", find_impact_assessment),
         Tool(FIND_NONCONFORMANCE, "nonconformances", find_nonconformance),
+        Tool(FIND_MONITORING_SAMPLE, "monitoring_samples", find_monitoring_sample),
+        Tool(
+            FIND_EXCURSION_INVESTIGATION,
+            "excursion_investigations",
+            find_excursion_investigation,
+        ),
     )
 }
 

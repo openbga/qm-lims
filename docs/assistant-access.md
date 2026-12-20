@@ -34,7 +34,11 @@ named by its exact identifier, without its problem, records, decisions or noncon
 Nonconformances group goes the other way: an exact nonconformance number returns the quality
 system and the identifier, status and staff link of each investigation and impact assessment
 whose page shows it, in pages of at most 50, without the link into the quality system or who
-recorded it.
+recorded it. The Monitoring samples group returns the identifier, point code, state and staff
+link of an environmental or utility monitoring sample named by its exact identifier, without its
+readings, excursions, dates or people, and the Excursion investigations group the identifier,
+status (open or concluded) and staff link of an excursion investigation named by its exact
+identifier, without its findings, outcome, excursions or references.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

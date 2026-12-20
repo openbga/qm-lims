@@ -117,8 +117,14 @@ LEVELS = [(Level.ACTION, "Beyond the action limit"), (Level.ALERT, "Beyond the a
 ENTRY_NOTE = "What you record is kept in the audit trail under your name."
 
 
+def access(user):
+    """The rule of the staff monitoring pages that read: points, samples, excursions and
+    investigations."""
+    require_role(user, *services.READ_ROLES)
+
+
 def _read(request):
-    require_role(request.user, *services.READ_ROLES)
+    access(request.user)
 
 
 def _crumbs(*trail):
