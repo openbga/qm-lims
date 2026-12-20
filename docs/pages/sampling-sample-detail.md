@@ -28,7 +28,7 @@ summary: One lot sample: its sampling, its receipt in the laboratory and what th
 - Whoever received the sample, or sampled it, cannot assess its receipt, and cannot sign the lot's QC disposition, whatever roles they hold.
 - [[Left after aliquots and tests]] is the quantity received less the aliquots taken from the sample itself and the tests' uses of it. Receipt, moves and disposal are never edited.
 - A storage excursion that held the sample appears under [[Storage excursions]]. While it awaits review, the lot's QC disposition is refused.
-- Disposal waits while the lot is in Quarantine, an investigation is open or a hold is active. A sample rejected on receipt waits only for a hold or a stability pull not yet accepted that uses it.
+- Disposal waits while the lot is in Quarantine, an investigation is open, a hold is active or an unaccepted stability pull uses the sample. A sample rejected on receipt waits only for the last two.
 
 ## Purpose
 

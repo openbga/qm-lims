@@ -23,7 +23,7 @@ summary: Find isolates from lot testing, stability pulls, reassessments and addi
 
 ### Open the lot or the test of an isolate
 
-1. Select the lot number in the [[Lot]] column to open the lot's testing page (the lot record for a stability pull or a reassessment), or the test in the [[Test]] column to open the test record.
+1. Select the lot number in the [[Lot]] column to open the lot's testing page (the lot record for a pull, reassessment or additional testing), or the test in the [[Test]] column to open the test record.
 
 ## Good to know
 
@@ -55,7 +55,7 @@ The register of isolates of the microbiological tests of lots, stability pulls, 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
 | Isolate number | Each row | Any reader | Opens the isolate |
-| Lot number | Each row | Any reader | Opens the lot's testing page; for a pull or a reassessment, the lot record |
+| Lot number | Each row | Any reader | Opens the lot's testing page; for a pull, a reassessment or additional testing, the lot record |
 | Test | Each row | Any reader | Opens the test record |
 
 ## Fields

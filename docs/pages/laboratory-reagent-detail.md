@@ -10,7 +10,7 @@ summary: One reagent, standard or prepared solution lot: provenance, last day of
 
 ## Common tasks
 ### Release the lot for use
-1. Select [[Release for use]]. It shows on a lot awaiting release to a reviewer who did not record the lot, its opening, a certificate file, a standardization or a growth-promotion check.
+1. Select [[Release for use]]. It shows on a lot awaiting release to a reviewer who did not record the lot, its opening, a standardization or a growth-promotion check, attach a file or set a check aside.
 2. Sign with your PIN on that page.
 3. A culture medium needs a passing check first: select [[Record growth-promotion check]] and enter the results. See [[Growth-promotion checks]] and [[Growth-promotion results]].
 4. If the test was not valid, a quality person who did not record the check selects [[Set aside check read]] with its day.
