@@ -2,6 +2,7 @@
 date: 2026-12-20
 type: added
 impact: medium
+pr: 258
 title: A connected AI assistant can read who a certificate is issued to, with the suppliers and recipients class
 area: Account access
 link: assistants:access
