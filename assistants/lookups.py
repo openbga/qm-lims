@@ -93,6 +93,11 @@ GROUPS = {
         "an excursion investigation named by its exact identifier, without its findings, "
         "outcome or excursions"
     ),
+    "monitoring_points": (
+        "Monitoring points: the code, kind, status, whether limits are in force, whether a "
+        "draft is pending and staff page of an environmental or utility monitoring point named "
+        "by its exact code, without its name, area, limits, excursions or trend alerts"
+    ),
 }
 
 LOT_NUMBER_LENGTH = 80  # quality.Lot.number
@@ -172,6 +177,14 @@ EXCURSION_INVESTIGATION_IDENTIFIER_LENGTH = len(EXCURSION_INVESTIGATION_PREFIX) 
 EXCURSION_INVESTIGATION_NOT_FOUND = (
     "Not found: no excursion investigation you may open has this exact identifier."
 )
+MONITORING_POINT_CODE_LENGTH = 40  # monitoring.Point.code
+MONITORING_POINT_NOT_FOUND = "Not found: no monitoring point you may open has this exact code."
+# The In use and Retired choices of the Status filter of the staff monitoring point list.
+POINT_IN_USE = "In use"
+POINT_RETIRED = "Retired"
+# The Limits in force fact of the staff point page and the No approved limits state of the list.
+LIMITS_IN_FORCE = "Approved limits in force"
+NO_LIMITS = "No approved limits"
 PAGE_SIZE = 50  # rows in one answer of a look-up that can find several records
 # The kind of record as the look-up names it.
 INVESTIGATION_KIND = "Out-of-specification investigation"
@@ -965,6 +978,55 @@ FIND_EXCURSION_INVESTIGATION = {
             "url": {"type": "string"},
         },
         "required": ["identifier", "status", "url"],
+        "additionalProperties": False,
+    },
+    "annotations": READ_ONLY,
+}
+
+
+FIND_MONITORING_POINT = {
+    "name": "find_monitoring_point",
+    "title": "Find a monitoring point",
+    "description": (
+        "Look up one environmental or utility monitoring point (a room's air or surfaces, "
+        "personnel, a water outlet, a gas or steam use point) by its exact code and return the "
+        "code, its kind (such as Surface or Water), its status (In use, or Retired, which ends "
+        "new samples there), whether a version of its alert levels and action limits approved "
+        'by quality is in force ("Approved limits in force" or "No approved limits"; samples '
+        "are logged only while one is), whether a draft version is pending (a draft on a "
+        "retired point is never approved) and the address of its staff page, where the person "
+        "signs "
+        "in before acting to see its name and area, the limits and trend rules in force, its "
+        "excursions and trend alerts not investigated and its samples. No name, area, "
+        "description, classification, limit, excursion, trend alert, sample, date or person is "
+        "returned, and In use does not say that the point has no excursion or trend alert "
+        "waiting. Monitoring samples are found with find_monitoring_sample. Read only: nothing "
+        "is changed or signed."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MONITORING_POINT_CODE_LENGTH,
+                "description": "The exact monitoring point code, as the point list shows it.",
+            }
+        },
+        "required": ["code"],
+        "additionalProperties": False,
+    },
+    "outputSchema": {
+        "type": "object",
+        "properties": {
+            "code": {"type": "string"},
+            "kind": {"type": "string"},
+            "status": {"type": "string"},
+            "limits": {"type": "string"},
+            "draft_pending": {"type": "boolean"},
+            "url": {"type": "string"},
+        },
+        "required": ["code", "kind", "status", "limits", "draft_pending", "url"],
         "additionalProperties": False,
     },
     "annotations": READ_ONLY,
@@ -1816,6 +1878,51 @@ def find_excursion_investigation(call, arguments):
     }
 
 
+def find_monitoring_point(call, arguments):
+    code = exact(
+        arguments,
+        "find_monitoring_point",
+        "code",
+        MONITORING_POINT_CODE_LENGTH,
+        "monitoring point code",
+        MONITORING_POINT_NOT_FOUND,
+    )
+    from django.db.models import Exists, OuterRef
+
+    from monitoring import services as monitoring
+    from monitoring import views as staff_pages
+    from monitoring.models import Limits, Point
+
+    try:
+        # The rule of the staff monitoring point list and page (monitoring.views.point_list
+        # and point_detail).
+        staff_pages.access(call.user)
+    except PermissionDenied:
+        raise mcp.NotFound(MONITORING_POINT_NOT_FOUND) from None
+    point = (
+        Point.objects.filter(code=code)
+        .only("pk", "code", "kind", "retired_at")
+        .annotate(
+            # The Version drafted choice of the list's Status filter.
+            drafts=Exists(Limits.objects.filter(point=OuterRef("pk"), state=Limits.State.DRAFT))
+        )
+        .first()
+    )
+    if point is None:
+        raise mcp.NotFound(MONITORING_POINT_NOT_FOUND)
+    return {
+        "code": point.code,
+        "kind": point.get_kind_display(),
+        # In use or Retired, as the list's Status filter names them; not the list's State
+        # column, which counts the excursions and trend alerts waiting, from the readings.
+        "status": POINT_RETIRED if point.retired_at else POINT_IN_USE,
+        # As the point page and the list judge it: the approved version in force now.
+        "limits": LIMITS_IN_FORCE if monitoring.current_limits(point) else NO_LIMITS,
+        "draft_pending": point.drafts,
+        "url": call.site + reverse("monitoring:point_detail", args=[point.pk]),
+    }
+
+
 TOOLS = {
     tool.definition["name"]: tool
     for tool in (
@@ -1842,6 +1949,7 @@ TOOLS = {
             "excursion_investigations",
             find_excursion_investigation,
         ),
+        Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point),
     )
 }
 

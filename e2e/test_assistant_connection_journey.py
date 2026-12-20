@@ -112,6 +112,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "nonconformances",
             "monitoring_samples",
             "excursion_investigations",
+            "monitoring_points",
         ],
         reason="Synthetic browser journey",
     )
@@ -395,6 +396,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["nonconformances"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["monitoring_samples"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["excursion_investigations"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["monitoring_points"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -769,6 +771,25 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             page.get_by_role("heading", name=re.compile(em_investigation.identifier)).first
         ).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-excursion-page.png"), full_page=True)
+        point_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_monitoring_point", "arguments": {"code": "SYN-EM-01"}},
+        ).json()["result"]["structuredContent"]
+        assert point_facts == {
+            "code": "SYN-EM-01",
+            "kind": "Air, active sampling",
+            "status": "In use",
+            "limits": "Approved limits in force",
+            "draft_pending": False,
+            "url": base + reverse("monitoring:point_detail", args=[em_point.pk]),
+        }
+        page.goto(point_facts["url"])
+        expect(page.get_by_role("heading", name=re.compile("SYN-EM-01")).first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-monitoring-point-page.png"), full_page=True)
+        page.goto(base + reverse("monitoring:point_list") + "?status=in_use")
+        expect(page.get_by_role("row").filter(has_text="SYN-EM-01")).to_be_visible()
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))
