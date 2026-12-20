@@ -90,7 +90,7 @@ Use only existing components. A new visual pattern is a design decision for the 
   validator, and the lookup's `source` offers the same records (`tests/test_lookups.py`). Short
   configuration lists and lists scoped to one record stay inline.
 - Numbers are text inputs so the exact string reaches the `Decimal` field (the number widget).
-  Units go on the widget, `forms.TextInput(attrs={"unit": "mg/g"})` style, never in the label.
+  Units go on the widget, `forms.NumberInput(attrs={"unit": "mg/g"})` style, never in the label.
 - Validation is server-side in the form; errors render inline through `{% form_errors %}` and
   the field template, entered values are kept. A PIN field is never prefilled and never echoed.
 - Every form page, signing included, is listed in `FORM_SURFACES` (`core/form_surfaces.py`)

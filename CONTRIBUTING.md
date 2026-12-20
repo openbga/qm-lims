@@ -93,7 +93,7 @@ Every change that users, deployers or integrators can observe adds one file to [
 
 Changes nobody outside the code can observe (refactors, tests, CI, internal documentation, the presentation website) need no entry: say so in the pull request. Run `git diff --name-status --no-renames origin/develop...HEAD | python3 scripts/changelog_entry_check.py` for a local reminder. The format, how to rate impact and how to word an entry are in the [`changelog-entry`](.agents/skills/changelog-entry/SKILL.md) skill.
 
-A branch that added bullets to `CHANGELOG.md` before entry files existed moves each bullet into an entry file (its technical text under `## Technical notes`), then regenerates the file; `manage.py changelog --check` says the same when it finds hand edits.
+Hand edits to `CHANGELOG.md` move into entry files (technical text under `## Technical notes`) before the file is regenerated; `manage.py changelog --check` says so when it finds them.
 
 ## Engineering rules
 

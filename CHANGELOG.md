@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-19)
+## December 2026 (2026-12-01 to 2026-12-20)
 
 ### High impact
 
@@ -1303,6 +1303,10 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
+
+- **Fixed**: Page help corrected on 21 pages · Page help · 2026-12-20
+
+  The page help of 21 pages now matches what those pages do. The largest corrections: a reagent lot's **Release for use** is not offered to someone who recorded a standardization or a growth-promotion check of it or set a check aside; a sample rejected on receipt also waits for a stability pull that takes its material before it can be disposed of; the stock item list shows the total **In stock** only; and the lot number on the isolate list opens the lot record for a stability pull or a reassessment.
 
 - **Fixed**: Equipment work with a service report and identity changes no longer fail when server clocks differ · Laboratory · 2026-12-16
 

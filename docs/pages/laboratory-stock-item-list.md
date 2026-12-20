@@ -4,7 +4,7 @@ urls: laboratory:stock_item_list
 views: laboratory.stock_item_views.stock_item_list
 templates: ops/list.html
 models: laboratory.StockItem, laboratory.ReagentLot, laboratory.StockEntry, laboratory.ConsumableLot
-reviewed: 2026-12-09
+reviewed: 2026-12-20
 summary: The reagents, reference standards, prepared solutions and consumables kept in stock, whatever the lot, with what is in stock across their lots against the reorder level. Find an item to reorder or add a new one.
 ---
 
@@ -39,7 +39,7 @@ Register of the reagents, reference standards, prepared solutions and consumable
 - **Section tabs**: Overview, Equipment, Calibrations, Qualifications, Training, Reagents and standards, Stock items, Consumables, Contract laboratories, Resource use. The current page is highlighted.
 - **Header**: title "Stock items" and a **New stock item** button for Analyst and Quality. The introduction: "The reagents, reference standards, prepared solutions and consumables kept in stock, whatever the lot, with what is in stock across their lots and the reorder level. In stock adds up what is left of the item's lots neither rejected nor used up and within their last day of use: the released lots and the lots awaiting release. A consumable's lots count until their expiry date."
 - **Toolbar**: **Search** and **Status** (All, To reorder (at or below the reorder level), No reorder level), with **Apply** and **Clear all**. Filters and sort live in the address.
-- **Table**: Code (links to the record, with the name under it), Kind, In stock, Reorder level, Lots added. Sort by Code (default). In stock reads, for example, "0.45 L (0.2 L released, 0.25 L awaiting release)", or "(awaiting release)" when only unreleased lots are added; at or below the reorder level it shows the warning label Reorder.
+- **Table**: Code (links to the record, with the name under it), Kind, In stock, Reorder level, Lots added. Sort by Code (default). In stock is the total in the item's unit, for example "0.45 L"; the item's record shows how much of it is released and how much awaits release. At or below the reorder level it shows the warning label Reorder.
 - **Footer**: "Showing x–y of N", rows per page and a pager.
 - **Empty state**: "No records yet": "Add the reagents, standards, solutions and consumables you keep in stock, then name the item when you record each lot." with **New stock item** for Analyst and Quality.
 

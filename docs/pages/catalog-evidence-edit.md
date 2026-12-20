@@ -4,7 +4,7 @@ urls: catalog:evidence_edit
 views: catalog.evidence_views.evidence_edit
 templates: catalog/form.html
 models: catalog.MethodEvidence
-reviewed: 2026-11-19
+reviewed: 2026-12-20
 summary: Correct the fields of a draft method evidence record, with a reason. Whoever changes a draft cannot approve it.
 ---
 
@@ -57,7 +57,7 @@ Changes the fields of a draft evidence record. The change is kept in the audit t
 | Procedure studied | `MethodEvidence.procedure_ref` | Text, max 200 | Yes | Procedure and revision |
 | Intended use | `MethodEvidence.intended_use` | Text, max 4000 | Yes | What the method is used for |
 | Source of the procedure | `MethodEvidence.source` | Text, max 200 | For a compendial verification or transfer | Pharmacopoeial text and edition, or transferring laboratory |
-| Transfer approach | `MethodEvidence.transfer_approach` | Choice | For a transfer | Cleared when the kind is not a transfer |
+| Transfer approach | `MethodEvidence.transfer_approach` | Choice | For a transfer | Only a transfer has one; any other kind with an approach chosen is refused |
 | Protocol | `MethodEvidence.protocol_ref` | Text, max 200 | No | Protocol and revision |
 | Report | `MethodEvidence.report_ref` | Text, max 200 | Yes | Report and revision |
 | Report link | `MethodEvidence.report_url` | http or https link | No | Link to the report |

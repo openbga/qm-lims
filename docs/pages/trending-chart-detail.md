@@ -4,7 +4,7 @@ urls: trending:chart_detail
 views: trending.views.chart_detail
 templates: trending/chart_detail.html, ops/record.html
 models: trending.Chart, trending.Limits, trending.Evaluation, trending.EvaluationAlert, analytical.AnalyticalTest, laboratory.GrowthPromotionCheck, laboratory.ReagentLot, core.ElectronicSignature, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: One trend chart, of release results, stability results or media performance: the drawing, the open alerts, the results, the limits or rules versions and the evaluations. Quality drafts limits or rules and evaluates alerts here.
 ---
 
@@ -53,7 +53,7 @@ Shows one chart, of release results, stability results or media performance, wit
 - **Notice**: "Out-of-trend alerts" (red) with the number of results that broke a rule and are not covered by an evaluation; "No approved limits" (blue; "No approved rules" on a chart of stability results) when results are plotted but no alert is raised until a version is approved.
 - **Details**, release results: Material, Stage, Test, Unit, Limits in force (v-number link or "None"); with limits in force also Center line, Limits (lower to upper) and Rules; then Results plotted and Created by.
 - **Details**, media performance: Culture medium, Test organism (with the strain), Quantity, Unit (recovery only: %), Limits in force (v-number link or "None"); with limits in force also Center line, Limits and Rules; then Results plotted ("N from M lots") and Created by.
-- **Details**, stability results: Product, Protocol (protocol code with the material beneath), Container and closure, Storage condition, Test, Unit, Rules in force (v-number link or "None"); with rules in force also Rules; then Results plotted ("N of M studies") and Created by.
+- **Details**, stability results: Product, Protocol (protocol code with the material beneath), Container and closure, Storage condition, Test, Unit, Rules in force (v-number link or "None"); with rules in force also Rules; then Results plotted ("N from M studies") and Created by.
 - **Chart**, release results: the drawing with a key (Result, and, when they appear, Alert not evaluated, Alert evaluated, Out of specification, Center line, Limits, Specification limits) and a note when only the latest results are drawn.
 - **Chart**, media performance: drawn as for release results, in the order the media were read and labelled with the day read. The key reads Failed its criterion and Check criteria in place of Out of specification and Specification limits. Hovering a mark shows its lot, the day read, the result and, when failed, "failed its check's criterion".
 - **Chart**, stability results: the drawing over months on stability. Each study has its own marker shape, named in the key (with "and N more" when there are many), and its results are joined in time order. The key adds, when they appear, Alert, not evaluated; Alert, evaluated; Outside the acceptance criterion; and Acceptance criterion. Hovering a mark shows its study, result, time point and rules broken. Empty: "No result plotted yet" ("Results appear here once a review of this test is signed for a lot of this material and stage."; for stability results "Results appear here once a review of this test is signed for a pull of these studies at this condition."; for media performance "Results appear here once a growth-promotion check for release of a lot of this medium records this organism's result.").
@@ -93,7 +93,7 @@ Shows one chart, of release results, stability results or media performance, wit
 | Read on, Found, Recorded | `GrowthPromotionCheck.read_on`, `results`, `recorded_at` | Date, text, date and time | — | Media performance: the day the media were read (results are ordered by it), what the result found in words (for example "Ratio 0.86: ...; minimum 0.7"), and when the check was recorded |
 | Rules broken | `Limits.rules` | Text | — | The rules the result broke, with the run and trend lengths of its version; for stability results each rule with its figures, such as the prediction interval or the projected value |
 | Study, Time point | `Pull.study`, `Pull.timepoint` | Links | — | Stability charts: the study (with its lot) and the time point of the pull the result belongs to |
-| Results plotted | — | "N of M studies" | — | Stability charts: every plotted result and the studies they belong to |
+| Results plotted | — | "N from M studies" | — | Stability charts: every plotted result and the studies they belong to |
 | Why (Not plotted) | — | Text | — | "Not a numeric result", "In another unit (unit)" or "Reported as ..." |
 | State | `Limits.state`, `superseded_at` | Draft, In force, Superseded | — | State of each limits version |
 

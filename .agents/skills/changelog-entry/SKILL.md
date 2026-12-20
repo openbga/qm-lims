@@ -91,15 +91,9 @@ uv run python manage.py changelog --check   # CI: fails on an invalid entry or a
 Commit the entry file and `CHANGELOG.md` together. `whatsnew/tests` covers the parser and the
 page. Run the local entry check in CONTRIBUTING.md when reviewing a change.
 
-## A branch that still edits CHANGELOG.md by hand
+## Hand edits to CHANGELOG.md
 
-Branches started before `changelog.d/` existed add bullets under `## [Unreleased]`. After
-rebasing onto `develop`:
-
-1. Copy your branch's bullets aside (`git diff develop... -- CHANGELOG.md` lists them). Resolve
-   a conflict in `CHANGELOG.md` either way: step 3 regenerates the whole file.
-2. Turn each bullet into an entry file as above: a plain summary on top, the bullet's technical
-   text under `## Technical notes` so nothing is lost. Merge bullets that describe one change.
-3. Run `uv run python manage.py changelog` and commit `changelog.d/` and `CHANGELOG.md`.
-
-`manage.py changelog --check` prints these steps and a diff of the hand edits when it finds them.
+`manage.py changelog --check` refuses a `CHANGELOG.md` that differs from what `changelog.d/`
+generates and prints the difference. Move each hand-written change into an entry file as above
+(its technical text under `## Technical notes`) and resolve a conflict in `CHANGELOG.md` either
+way, then run `uv run python manage.py changelog` and commit `changelog.d/` and `CHANGELOG.md`.

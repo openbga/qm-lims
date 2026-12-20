@@ -4,7 +4,7 @@ urls: analytical:plates_set_aside
 views: analytical.plates.plates_set_aside
 templates: analytical/form.html, analytical/_summary.html
 models: analytical.AnalyticalTest, analytical.PlateSet, core.AuditEvent
-reviewed: 2026-12-15
+reviewed: 2026-12-20
 summary: Set the plates or tubes of one replicate aside unread, with the reason, when they were dropped or contaminated, the incubator failed or the reading window was missed. That replicate then gives no result.
 ---
 
@@ -42,7 +42,7 @@ Ends incubating plates, or the tubes of a most probable number, without a readin
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
-| **Set the plates aside** / **Set the tubes aside** | The page opens | Analyst | Ends the plates or tubes as Set aside; shows "Plates of replicate N set aside. That replicate gives no result; quality records that the test cannot be completed." ("Tubes of replicate N set aside. ...") and returns to the test record |
+| **Set the plates aside** / **Set the tubes aside** | The page opens | Analyst | Ends the plates or tubes as Set aside; shows "Plates of replicate N set aside. That replicate gives no result. Quality records that the test cannot be completed." ("Tubes of replicate N set aside. ...") and returns to the test record |
 | **Cancel** | Always | Analyst | Returns to the test record |
 
 ## Fields

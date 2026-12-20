@@ -4,7 +4,7 @@ urls: stability:location_detail
 views: stability.storage_views.location_detail
 templates: ops/record.html
 models: stability.StorageLocation, sampling.SampleAliquot, stability.ReserveSample, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: One storage location: the condition it keeps, its equipment, the retained reserve samples, lot samples and aliquots held there now, and its history. Quality can retire it once it holds none.
 ---
 
@@ -23,7 +23,7 @@ summary: One storage location: the condition it keeps, its equipment, the retain
 2. Read [[Storage excursions]] for the latest ones here, and [[History]] at the foot for who recorded and retired the location.
 ## Good to know
 - The reserves, lot samples and aliquots listed are those whose current place is this location, after any moves. Disposed or ended ones are not listed.
-- [[Storage excursions]] lists every excursion recorded here, withdrawn ones too. One awaiting review holds back the QC disposition of a lot whose sample it held.
+- [[Storage excursions]] lists the latest 20 excursions recorded here, withdrawn ones too. One awaiting review holds back the QC disposition of a lot whose sample it held.
 - A location holding a retained reserve, a lot sample not disposed of or an aliquot not ended cannot be retired. A refused retirement leaves the location as it was.
 - A retired location stays on record, with the custody records that name it. Nothing is placed or moved there afterwards.
 - The location itself is never edited. Only its retirement changes it, and that raises the revision.

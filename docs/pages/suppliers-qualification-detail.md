@@ -4,7 +4,7 @@ urls: suppliers:qualification_detail
 views: suppliers.qualification_views.qualification_detail
 templates: ops/record.html
 models: suppliers.SupplierQualification, suppliers.Supplier, catalog.Material, quality.SupplierResultAcceptance, quality.Lot, core.ElectronicSignature, core.AuditEvent, suppliers.Reconfirmation, quality.LotReceipt
-reviewed: 2026-12-14
+reviewed: 2026-12-20
 summary: One supplier qualification: the evidence, the tests and dates it covers, its signatures, and every supplier result proposed or accepted under it. Quality users approve or revoke it here.
 ---
 
@@ -70,7 +70,7 @@ The evidence that a supplier's certificate results can be relied on for one mate
 | Approved / Revoked | `SupplierQualification.approved_at`, `.revoked_at` | Time with zone | — | Signing times; "—" until they happen |
 | Revision | `SupplierQualification.revision` | Integer | — | Rises by 1 with each signature |
 | Acceptance / State / Proposed by | `SupplierResultAcceptance` (SRA-n), `.state`, `.proposed_by` | Link, label, user | — | The proposal or acceptance made under this qualification; Awaiting acceptance, Accepted or Withdrawn, or "No longer stands" for a record of a quarantined lot whose basis has changed |
-| Lot / Lot status | `SupplierResultAcceptance.lot` → `Lot.number`, `.state` | Link, text | — | The lot and its status now (Quarantine or Released) |
+| Lot / Lot status | `SupplierResultAcceptance.lot` → `Lot.number`, `.state` | Link, text | — | The lot and its status now (Quarantine, Released, Rejected or Cancelled) |
 | Test / Result stated / Certificate / Lot received | `SupplierResultAcceptance.evidence` | Text, date | — | As frozen when the result was proposed: test name and code, the stated result with its unit, the supplier certificate number and the date the lot was received |
 | Reconfirmation | `SupplierQualification.initial_lots`, `.every_lots`, `.every_months` | Lots, months | — | Initial and recurring counts covered by the signature. Blank settings show as No interval |
 | Next comparison / Last comparison | `Reconfirmation.basis`, `.signed_at`, `.state` | Count, date, lot link, outcome | — | Remaining lots and calendar date where set, the lot due or a later lot after failure, and the most recent signed decision |
