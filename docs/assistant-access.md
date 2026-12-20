@@ -38,7 +38,10 @@ recorded it. The Monitoring samples group returns the identifier, point code, st
 link of an environmental or utility monitoring sample named by its exact identifier, without its
 readings, excursions, dates or people, and the Excursion investigations group the identifier,
 status (open or concluded) and staff link of an excursion investigation named by its exact
-identifier, without its findings, outcome, excursions or references.
+identifier, without its findings, outcome, excursions or references. The Monitoring points group
+returns the code, kind, status (in use or retired), whether approved limits are in force, whether
+a draft is pending and staff link of a monitoring point named by its exact code, without its name,
+area, limits, excursions or trend alerts.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show

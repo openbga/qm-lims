@@ -181,6 +181,7 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
         "find_nonconformance",
         "find_monitoring_sample",
         "find_excursion_investigation",
+        "find_monitoring_point",
     ]
 
 
