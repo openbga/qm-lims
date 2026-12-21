@@ -985,7 +985,7 @@ def test_the_technique_and_procedure_are_the_method_version_in_force_now(
     """A pending draft's technique, procedure and suitability evidence are never returned; once
     the draft is approved and supersedes the version in force, the next call returns the new
     version with its technique, procedure and evidence. An approved version that starts later is
-    not in force yet. Neither version lists suitable resources, so both show an empty table."""
+    not in force yet. Version 2 lists no suitable resources, so its table is empty."""
     sign(users["admin"], lookups=["methods"], classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     record = records["methods"]["syn-method-revising"]
@@ -1253,7 +1253,7 @@ def test_the_resources_are_the_method_version_in_force_now_as_its_table_shows_th
     # The page shows the register beside each line; the look-up does not.
     assert "SYN-LC-07" in page and "SYN-RS-07" in page
     # Lot numbers are L- and the identifier, so the identifiers cover them too.
-    for fragment in ("SYN-LC-07", "SYN-BAL-07", "SYN-RS-07", "SYN-R-07", "SYN-PS-07"):
+    for fragment in ("SYN-LC-01", "SYN-LC-07", "SYN-BAL-07", "SYN-RS-07", "SYN-R-07", "SYN-PS-07"):
         assert fragment not in text
 
     # A new draft copies the lines; one removed and one added stay on the draft.
