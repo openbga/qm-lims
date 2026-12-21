@@ -48,11 +48,13 @@ GROUPS = {
     ),
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
-        "pending and staff page of a specification named by its exact code"
+        "pending and staff page of a specification named by its exact code, and its title "
+        "only with the specifications and methods class"
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
-        "test method named by its exact code"
+        "test method named by its exact code, and its title only with the specifications and "
+        "methods class"
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
@@ -127,8 +129,13 @@ GROUPS = {
 # signed settings (``AssistantAccess.classes``). Whoever runs an assistant holds what is sent to
 # it, so a look-up returns a field of one of these classes only while the class is on. A class is
 # listed once a look-up returns fields of it.
+SPECIFICATIONS_METHODS = "specifications_methods"
 SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
+    SPECIFICATIONS_METHODS: (
+        "Specifications and methods: with the Specifications and Methods look-ups, the title of "
+        "the specification or test method"
+    ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
         "supplier, and with the Certificates look-up, the recipient a certificate is issued to"
@@ -593,6 +600,9 @@ FIND_SPECIFICATION = {
             "status": {"type": "string"},
             "draft_pending": {"type": "boolean"},
             "url": {"type": "string"},
+            # The specifications and methods class (SPECIFICATION_FIELDS): returned only while it
+            # is on.
+            "title": {"type": "string"},
         },
         "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -632,6 +642,8 @@ FIND_METHOD = {
             "status": {"type": "string"},
             "draft_pending": {"type": "boolean"},
             "url": {"type": "string"},
+            # The specifications and methods class (METHOD_FIELDS): returned only while it is on.
+            "title": {"type": "string"},
         },
         "required": ["code", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1326,6 +1338,34 @@ class Tool:
         }
 
 
+SPECIFICATION_FIELDS = ClassFields(
+    SPECIFICATIONS_METHODS,
+    on=(
+        "The laboratory switched the specifications and methods class on, so the title of the "
+        "specification is also returned, as its staff page shows it. The title is given when "
+        "the specification is created and is not part of an approved version."
+    ),
+    off=(
+        "The title is not returned: it belongs to the specifications and methods class, which "
+        "the laboratory has not switched on."
+    ),
+)
+
+
+METHOD_FIELDS = ClassFields(
+    SPECIFICATIONS_METHODS,
+    on=(
+        "The laboratory switched the specifications and methods class on, so the title of the "
+        "method is also returned, as its staff page shows it. The title is given when the "
+        "method is created and is not part of an approved version."
+    ),
+    off=(
+        "The title is not returned: it belongs to the specifications and methods class, which "
+        "the laboratory has not switched on."
+    ),
+)
+
+
 SUPPLIER_FIELDS = ClassFields(
     SUPPLIERS_RECIPIENTS,
     on=(
@@ -1721,7 +1761,7 @@ def find_specification(call, arguments):
     spec = (
         Specification.objects.filter(code=code)
         .select_related("material")
-        .only("pk", "code", "stage", "material__code")
+        .only("pk", "code", "title", "stage", "material__code")
         .annotate(
             approved=having_revision(
                 SpecificationRevision, "specification", RevisionStatus.APPROVED
@@ -1732,7 +1772,7 @@ def find_specification(call, arguments):
     )
     if spec is None:
         raise mcp.NotFound(SPECIFICATION_NOT_FOUND)
-    return {
+    facts = {
         "code": spec.code,
         "material_code": spec.material.code,
         "stage": spec.get_stage_display(),
@@ -1740,6 +1780,10 @@ def find_specification(call, arguments):
         "draft_pending": spec.drafts,
         "url": call.site + reverse("catalog:specification", args=[spec.pk]),
     }
+    if SPECIFICATIONS_METHODS in call.classes:
+        # As Title on the staff specification page shows it (SPECIFICATION_FIELDS).
+        facts["title"] = spec.title
+    return facts
 
 
 def find_method(call, arguments):
@@ -1757,7 +1801,7 @@ def find_method(call, arguments):
         raise mcp.NotFound(METHOD_NOT_FOUND) from None
     method = (
         Method.objects.filter(code=code)
-        .only("pk", "code")
+        .only("pk", "code", "title")
         .annotate(
             approved=having_revision(MethodRevision, "method", RevisionStatus.APPROVED),
             drafts=having_revision(MethodRevision, "method", RevisionStatus.DRAFT),
@@ -1766,12 +1810,16 @@ def find_method(call, arguments):
     )
     if method is None:
         raise mcp.NotFound(METHOD_NOT_FOUND)
-    return {
+    facts = {
         "code": method.code,
         "status": HAS_APPROVED if method.approved else NO_APPROVED,
         "draft_pending": method.drafts,
         "url": call.site + reverse("catalog:method", args=[method.pk]),
     }
+    if SPECIFICATIONS_METHODS in call.classes:
+        # As the heading line of the staff method page shows it (METHOD_FIELDS).
+        facts["title"] = method.title
+    return facts
 
 
 def find_certificate(call, arguments):
@@ -2422,8 +2470,8 @@ TOOLS = {
         Tool(FIND_PREPARATION, "preparations", find_preparation),
         Tool(FIND_TEST, "tests", find_test),
         Tool(FIND_INVESTIGATION, "investigations", find_investigation),
-        Tool(FIND_SPECIFICATION, "specifications", find_specification),
-        Tool(FIND_METHOD, "methods", find_method),
+        Tool(FIND_SPECIFICATION, "specifications", find_specification, (SPECIFICATION_FIELDS,)),
+        Tool(FIND_METHOD, "methods", find_method, (METHOD_FIELDS,)),
         Tool(FIND_CERTIFICATE, "certificates", find_certificate, (CERTIFICATE_FIELDS,)),
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),

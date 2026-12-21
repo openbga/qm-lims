@@ -2,7 +2,8 @@
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the first
 class with fields, suppliers and recipients: switching a class on adds its fields and switching
-it off removes them, on the next call of the same connection. Synthetic accounts and suppliers,
+it off removes them, on the next call of the same connection. The specifications and methods class
+is checked with its look-ups in test_specification_method_lookups. Synthetic accounts and suppliers,
 and Django's test client in place of an assistant.
 """
 
@@ -179,6 +180,8 @@ def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
 def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, users, enabled):
     before = {name: copy.deepcopy(tool.definition) for name, tool in lookups.TOOLS.items()}
     with_fields = {
+        "find_specification": lookups.FIND_SPECIFICATION,
+        "find_method": lookups.FIND_METHOD,
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
     }
@@ -256,3 +259,15 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(list(lookups.GROUPS), []) == []
     others = [g for g in lookups.GROUPS if g not in ("suppliers", "certificates")]
     assert lookups.classes_in_use(others, [CLASS]) == []
+
+    titles = lookups.SPECIFICATIONS_METHODS
+    assert lookups.classes_in_use(["specifications"], [titles]) == [titles]
+    assert lookups.classes_in_use(["methods"], [titles, CLASS]) == [titles]
+    assert lookups.classes_in_use(["methods", "suppliers"], [CLASS, titles]) == [titles, CLASS]
+    others = [g for g in lookups.GROUPS if g not in ("specifications", "methods")]
+    assert lookups.classes_in_use(others, [titles]) == []
+
+
+def test_each_class_with_fields_is_returned_by_a_look_up():
+    returned = {added.name for tool in lookups.TOOLS.values() for added in tool.fields}
+    assert returned == set(lookups.CLASSES), "a class is listed once a look-up returns it"
