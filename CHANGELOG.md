@@ -1365,6 +1365,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With `specifications_methods` on, `find_method` adds `suitability_kind` and `suitability_evidence` (strings or null) and `evidence_record` (an object with `identifier`, `state` and `url`, or null) to its structured result, from the approved version that applies at the time of the call. Its output schema in `tools/list` always declares the three as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read the suitable resources of a method's version in force with its class of fields · Account access · 2026-12-21
+
+  With the **Specifications and methods** class of fields switched on, the **Methods** look-up also returns the instruments, reagents, reference standards and prepared solutions the approved version in force now lists as suitable, in the order of its **Suitable instruments, reagents and standards** table on the method page. Each comes with its name, its kind (such as **Instrument category**), its use (**Recorded with every result** or **May be used**) and whether an instrument must also be qualified for the method. What the laboratory register holds now for each line stays on the page. The list is empty when the version lists none, and no list comes back when no approved version applies now. Resources of a draft or another version are never returned. Switching the class off removes them from the next answer of every open connection.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With `specifications_methods` on, `find_method` adds `resources` to its structured result: null when no approved version applies at the time of the call, otherwise an array of at most 20 objects with `name`, `kind` and `use` (strings) and `qualified_for_method` (boolean). Its output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read the technique and procedure of a method's version in force with its class of fields · Account access · 2026-12-21
 
   With the **Specifications and methods** class of fields switched on, the **Methods** look-up also returns the number of the approved version in force now, as the method page shows it, and the technique and controlled procedure (the document ID and revision of the written procedure) of that version, as **Technique** and **Controlled procedure** show them on the method page. All three are empty when no approved version applies now, such as when the only version is a draft, was withdrawn or has expired. Values from a draft or another version are never returned. The version's suitability evidence, summary, resources, calculation and other settings stay on the staff page. Switching the class off removes all three fields from the next answer of every open connection.

@@ -1,7 +1,8 @@
 """Assistant access, second increment: the specification and method look-up groups and the
 specifications and methods class of fields, which adds their titles, the scope, version in
 force and that version's basis and tests of a specification, and the version in force and that
-version's technique, controlled procedure and suitability evidence of a method.
+version's technique, controlled procedure, suitability evidence and suitable resources of a
+method.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -32,6 +33,7 @@ from catalog import evidence as method_evidence
 from catalog import forms as catalog_forms
 from catalog import services as catalog_services
 from catalog.models import (
+    MAX_METHOD_RESOURCES,
     Method,
     MethodEvidence,
     MethodRevision,
@@ -39,6 +41,7 @@ from catalog.models import (
     SpecificationRevision,
 )
 from catalog.tests import test_method_evidence as evidence_records
+from catalog.tests import test_method_resources as method_resources
 from catalog.tests.factories import (
     PIN,
     approve,
@@ -491,6 +494,8 @@ def class_fields(group, record):
         "suitability_kind": kind,
         "suitability_evidence": report,
         "evidence_record": None,
+        # No fixture version lists suitable resources: an empty table when one is in force.
+        "resources": [] if version else None,
     }
 
 
@@ -534,6 +539,7 @@ def test_each_group_offers_only_its_own_look_up(client, users, enabled):
 def test_the_code_lengths_are_the_ones_a_record_can_hold():
     assert lookups.SPECIFICATION_CODE_LENGTH == Specification._meta.get_field("code").max_length
     assert lookups.METHOD_CODE_LENGTH == Method._meta.get_field("code").max_length
+    assert lookups.MAX_METHOD_RESOURCES == MAX_METHOD_RESOURCES
 
 
 # The look-ups
@@ -818,6 +824,7 @@ def titled(group, records):
             "suitability_kind": None,
             "suitability_evidence": None,
             "evidence_record": None,
+            "resources": None,
         }
     return (
         record,
@@ -867,6 +874,7 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
         "suitability_kind": ["string", "null"],
         "suitability_evidence": ["string", "null"],
         "evidence_record": ["object", "null"],
+        "resources": ["array", "null"],
     }
     for field in added:
         assert off["outputSchema"]["properties"][field]["type"] == declared[field]
@@ -880,6 +888,10 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
         held = off["outputSchema"]["properties"]["evidence_record"]
         assert set(held["required"]) == {"identifier", "state", "url"}
         assert held["additionalProperties"] is False
+        listed_resources = off["outputSchema"]["properties"]["resources"]
+        assert listed_resources["maxItems"] == MAX_METHOD_RESOURCES
+        assert set(listed_resources["items"]["required"]) == set(HPLC_LINE)
+        assert listed_resources["items"]["additionalProperties"] is False
     assert off["outputSchema"]["additionalProperties"] is False
     assert "which the laboratory has not switched on" in off["description"]
 
@@ -932,6 +944,7 @@ def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabl
                     "suitability_kind",
                     "suitability_evidence",
                     "evidence_record",
+                    "resources",
                 }
                 assert "98" not in text
                 # Only the procedure and evidence of the version in force: version 1 of
@@ -989,6 +1002,8 @@ def test_the_technique_and_procedure_are_the_method_version_in_force_now(
     assert shown_method_in_force(page) == 2
     assert shown_method_version(page, record, 2) == second[1:3]
     assert shown_suitability(page, record, 2) == (VALIDATION, SECOND_EVIDENCE, None)
+    # Neither version lists suitable resources: the panel says none are listed.
+    assert shown_resources(page, record, 2) == []
 
     # An approved version whose effective period has not started yet is not in force.
     later = catalog_services.new_method_revision(
@@ -1109,6 +1124,153 @@ def test_the_evidence_record_relied_on_comes_with_its_state_and_staff_page(
         report,
         {**held, "state": "Withdrawn", "url": reverse("catalog:evidence_detail", args=[item.pk])},
     )
+
+
+# The suitable resources a method version may list, one of each kind, as the look-up returns them.
+HPLC_LINE = {
+    "name": "HPLC",
+    "kind": "Instrument category",
+    "use": "Recorded with every result",
+    "qualified_for_method": True,
+}
+STANDARD_LINE = {
+    "name": "Caffeine RS",
+    "kind": "Reference standard",
+    "use": "Recorded with every result",
+    "qualified_for_method": False,
+}
+SOLVENT_LINE = {
+    "name": "Acetonitrile",
+    "kind": "Reagent",
+    "use": "May be used",
+    "qualified_for_method": False,
+}
+MOBILE_PHASE_LINE = {
+    "name": "Mobile phase A",
+    "kind": "Prepared solution",
+    "use": "Recorded with every result",
+    "qualified_for_method": False,
+}
+BALANCE_LINE = {
+    "name": "Analytical balance",
+    "kind": "Instrument category",
+    "use": "May be used",
+    "qualified_for_method": False,
+}
+
+
+def shown_resources(content, record, version):
+    """The Suitable instruments, reagents and standards table of the panel of a version on the
+    staff method page, as the look-up returns it, or [] when the panel says none are listed."""
+    revision = record.revisions.get(version=version)
+    panel = content.split(f'id="version-{revision.pk}"', 1)[1].split('id="version-', 1)[0]
+    panel = panel.split("Suitable instruments, reagents and standards</h3>", 1)[1]
+    if panel.lstrip().startswith("<p>None listed."):
+        return []
+    table = panel.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    shown = []
+    for row in re.findall(r"<tr>(.*?)</tr>", table, re.S):
+        cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)
+        name, kind = cells[0].split("<small", 1)
+        use = cells[1].split("<small", 1)
+        shown.append(
+            {
+                "name": text_of(name),
+                "kind": text_of("<small" + kind),
+                "use": text_of(use[0]),
+                "qualified_for_method": f"Qualified for {record.code}" in cells[1],
+            }
+        )
+    return shown
+
+
+def test_the_resources_are_the_method_version_in_force_now_as_its_table_shows_them(
+    client, users, enabled, records
+):
+    """The resources of the version in force come in the order of its Suitable instruments,
+    reagents and standards table, each kind as the table names it, without what the register holds
+    now (asset IDs, lots and their states). A pending draft's resources are never returned; once
+    it is approved and supersedes the version in force, the next call returns its resources."""
+    author = person("syn-resource-author", "quality")
+    approver = person("syn-resource-approver", "quality")
+    analyst = person("syn-resource-analyst", "analyst")
+    method_resources.equipment(analyst, "SYN-LC-07", "HPLC")
+    method_resources.equipment(analyst, "SYN-BAL-07", "Analytical balance")
+    method_resources.lot(analyst, "SYN-RS-07", "Caffeine RS")
+    method_resources.lot(analyst, "SYN-R-07", "Acetonitrile", kind="reagent")
+    method_resources.lot(analyst, "SYN-PS-07", "Mobile phase A", kind="prepared_solution")
+    draft = method_revision(author, code="syn-method-resources")
+    record = draft.method
+
+    def add(revision, line, kind):
+        method_resources.add(
+            author,
+            revision,
+            kind=kind,
+            name=line["name"],
+            required=line["use"] == "Recorded with every result",
+            method_qualified=line["qualified_for_method"],
+        )
+
+    # Listed in an order no sort of name or kind gives.
+    add(draft, STANDARD_LINE, "reference_standard")
+    add(draft, HPLC_LINE, "instrument")
+    add(draft, SOLVENT_LINE, "reagent")
+    add(draft, MOBILE_PHASE_LINE, "prepared_solution")
+    first = [STANDARD_LINE, HPLC_LINE, SOLVENT_LINE, MOBILE_PHASE_LINE]
+
+    sign(users["admin"], lookups=["methods"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+
+    def answer():
+        result = find(client, token, "methods", {"code": record.code}).json()["result"]
+        return result["structuredContent"], result["content"][0]["text"]
+
+    # A draft only: nothing is in force, so no resources come back.
+    facts, _text = answer()
+    assert (facts["version_in_force"], facts["resources"]) == (None, None)
+
+    approve(draft, approver)
+    facts, text = answer()
+    assert facts["version_in_force"] == 1
+    assert facts["resources"] == first
+    page = client.get(facts["url"]).content.decode()
+    assert shown_resources(page, record, 1) == first
+    # The page shows the register beside each line; the look-up does not.
+    assert "SYN-LC-07" in page and "SYN-RS-07" in page
+    # Lot numbers are L- and the identifier, so the identifiers cover them too.
+    for fragment in ("SYN-LC-07", "SYN-BAL-07", "SYN-RS-07", "SYN-R-07", "SYN-PS-07"):
+        assert fragment not in text
+
+    # A new draft copies the lines; one removed and one added stay on the draft.
+    second = catalog_services.new_method_revision(
+        actor=author,
+        method=record,
+        technique=SECOND_TECHNIQUE,
+        document_ref=SECOND_PROCEDURE,
+        suitability_kind="validation",
+        suitability_ref=SECOND_EVIDENCE,
+        effective_from=window()[0],
+        effective_until=window()[1],
+        reason="Synthetic revision",
+    )
+    catalog_services.remove_method_resource(
+        actor=author, item=second.resources.get(name="Acetonitrile"), reason="Not suitable"
+    )
+    add(second, BALANCE_LINE, "instrument")
+    facts, text = answer()
+    assert facts["version_in_force"] == 1
+    assert facts["resources"] == first
+    assert "Analytical balance" not in text
+
+    approve(second, person("syn-resource-approver-2", "quality"))
+    facts, text = answer()
+    then = [STANDARD_LINE, HPLC_LINE, MOBILE_PHASE_LINE, BALANCE_LINE]
+    assert facts["version_in_force"] == 2
+    assert facts["resources"] == then
+    assert shown_resources(client.get(facts["url"]).content.decode(), record, 2) == then
+    assert "Acetonitrile" not in text
 
 
 def test_the_basis_and_tests_are_the_version_in_force_now_and_follow_approval(
