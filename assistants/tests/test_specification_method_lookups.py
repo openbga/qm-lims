@@ -1,7 +1,7 @@
 """Assistant access, second increment: the specification and method look-up groups and the
 specifications and methods class of fields, which adds their titles, the scope, version in
 force and that version's basis and tests of a specification, and the version in force and that
-version's technique and controlled procedure of a method.
+version's technique, controlled procedure and suitability evidence of a method.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -28,10 +28,19 @@ from assistants.tests.test_connections import CLIENT, call, connect, sign
 from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog import evidence as method_evidence
 from catalog import forms as catalog_forms
 from catalog import services as catalog_services
-from catalog.models import Method, MethodRevision, Specification, SpecificationRevision
+from catalog.models import (
+    Method,
+    MethodEvidence,
+    MethodRevision,
+    Specification,
+    SpecificationRevision,
+)
+from catalog.tests import test_method_evidence as evidence_records
 from catalog.tests.factories import (
+    PIN,
     approve,
     count_line,
     material,
@@ -130,17 +139,42 @@ SECOND_TECHNIQUE = "Synthetic UV-Vis v2"
 SECOND_PROCEDURE = "SOP-SYN-second rev 2"
 # Its summary, shown on the staff page and never returned.
 SECOND_SUMMARY = "Synthetic summary of version 2"
+SECOND_EVIDENCE = "VAL-SYN-second"
+VALIDATION = "Method validation"
+NONE_IN_FORCE = (None, None, None, None, None)
+# The pharmacopoeial text an evidence record of a compendial verification names; it stays on the
+# record's staff page.
+COMPENDIAL_SOURCE = "Synthetic Pharmacopoeia 1.0, chapter 2.2.29"
 # Each method of the fixture: the version in force now, as its staff page shows it, and the
-# technique and controlled procedure of that version. A pending draft, a withdrawn or expired
-# version is never in force.
+# technique, controlled procedure, kind of suitability evidence and its report of that version.
+# A pending draft, a withdrawn or expired version is never in force. No fixture version relies
+# on an evidence record kept here.
 METHODS_IN_FORCE = {
-    "syn-method-approved": (1, "HPLC-UV", "SOP-SYN-syn-method-approved rev 1"),
-    "syn-method-draft": (None, None, None),
-    "syn-method-revising": (1, "HPLC-UV", "SOP-SYN-syn-method-revising rev 1"),
-    "syn-method-withdrawn": (None, None, None),
-    "syn-method-expired": (None, None, None),
-    "syn-method-superseded": (2, SECOND_TECHNIQUE, SECOND_PROCEDURE),
-    "syn-method-later": (None, None, None),
+    "syn-method-approved": (
+        1,
+        "HPLC-UV",
+        "SOP-SYN-syn-method-approved rev 1",
+        VALIDATION,
+        "VAL-SYN-syn-method-approved",
+    ),
+    "syn-method-draft": NONE_IN_FORCE,
+    "syn-method-revising": (
+        1,
+        "HPLC-UV",
+        "SOP-SYN-syn-method-revising rev 1",
+        VALIDATION,
+        "VAL-SYN-syn-method-revising",
+    ),
+    "syn-method-withdrawn": NONE_IN_FORCE,
+    "syn-method-expired": NONE_IN_FORCE,
+    "syn-method-superseded": (
+        2,
+        SECOND_TECHNIQUE,
+        SECOND_PROCEDURE,
+        VALIDATION,
+        SECOND_EVIDENCE,
+    ),
+    "syn-method-later": NONE_IN_FORCE,
 }
 
 
@@ -155,7 +189,7 @@ def second_version(author, method, days=None):
         technique=SECOND_TECHNIQUE,
         document_ref=SECOND_PROCEDURE,
         suitability_kind="validation",
-        suitability_ref="VAL-SYN-second",
+        suitability_ref=SECOND_EVIDENCE,
         summary=SECOND_SUMMARY,
         effective_from=start,
         effective_until=end,
@@ -364,11 +398,33 @@ def shown_method_in_force(content):
 def shown_method_version(content, record, version):
     """The Technique and Controlled procedure facts of the panel of a version on the staff method
     page."""
-    revision = record.revisions.get(version=version)
-    panel = content.split(f'id="version-{revision.pk}"', 1)[1].split("</dl>", 1)[0]
+    panel = version_panel(content, record, version)
     technique = panel.split("<dt>Technique</dt><dd>", 1)[1].split("</dd>", 1)[0]
     procedure = panel.split("<dt>Controlled procedure</dt><dd>", 1)[1].split("</dd>", 1)[0]
     return text_of(technique), text_of(procedure)
+
+
+def version_panel(content, record, version):
+    revision = record.revisions.get(version=version)
+    return content.split(f'id="version-{revision.pk}"', 1)[1].split("</dl>", 1)[0]
+
+
+def shown_suitability(content, record, version):
+    """The Suitability fact of the panel of a version on the staff method page, as the look-up
+    returns it: the kind, the report and the evidence record relied on (identifier, whether the
+    fact warns that it was withdrawn, and the link), or None for an external reference only."""
+    panel = version_panel(content, record, version)
+    fact = panel.split("<dt>Suitability</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    link = re.search(r'<a class="vr-id-link" href="([^"]+)">([^<]+)</a> · ', fact)
+    if link:
+        fact = fact[link.end() :]
+    kind, rest = fact.split(" · ", 1)
+    report = text_of(rest.split("<small>", 1)[0].split("<span", 1)[0])
+    record_ = None
+    if link:
+        state = "Withdrawn" if "Record withdrawn" in fact else "Approved"
+        record_ = {"identifier": link.group(2), "state": state, "url": link.group(1)}
+    return text_of(kind), report, record_
 
 
 def shown_basis(client, record, version):
@@ -426,12 +482,15 @@ def class_fields(group, record):
             "page": 1,
             "next_page": None,
         }
-    version, technique, procedure = METHODS_IN_FORCE[record.code]
+    version, technique, procedure, kind, report = METHODS_IN_FORCE[record.code]
     return {
         "title": record.title,
         "version_in_force": version,
         "technique": technique,
         "controlled_procedure": procedure,
+        "suitability_kind": kind,
+        "suitability_evidence": report,
+        "evidence_record": None,
     }
 
 
@@ -624,12 +683,18 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
                 assert shown_tests(client, record, facts["version_in_force"]) == facts["tests"]
         else:
             # A method's version in force as the same line shows it, and that version's
-            # technique and controlled procedure as its panel on the page shows them.
+            # technique, controlled procedure and suitability evidence as its panel on the page
+            # shows them.
             assert shown_method_in_force(page) == facts["version_in_force"]
             if facts["version_in_force"] is not None:
                 assert shown_method_version(page, record, facts["version_in_force"]) == (
                     facts["technique"],
                     facts["controlled_procedure"],
+                )
+                assert shown_suitability(page, record, facts["version_in_force"]) == (
+                    facts["suitability_kind"],
+                    facts["suitability_evidence"],
+                    facts["evidence_record"],
                 )
 
 
@@ -743,13 +808,16 @@ def titled(group, records):
             reason="Synthetic method",
         )[0]
         facts = {}
-        # Its only version is a draft, so none is in force and no technique or procedure comes
-        # back.
+        # Its only version is a draft, so none is in force and no technique, procedure or
+        # suitability evidence comes back.
         added = {
             "title": TITLE,
             "version_in_force": None,
             "technique": None,
             "controlled_procedure": None,
+            "suitability_kind": None,
+            "suitability_evidence": None,
+            "evidence_record": None,
         }
     return (
         record,
@@ -796,6 +864,9 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
         "next_page": ["integer", "null"],
         "technique": ["string", "null"],
         "controlled_procedure": ["string", "null"],
+        "suitability_kind": ["string", "null"],
+        "suitability_evidence": ["string", "null"],
+        "evidence_record": ["object", "null"],
     }
     for field in added:
         assert off["outputSchema"]["properties"][field]["type"] == declared[field]
@@ -805,6 +876,10 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
         assert tests["maxItems"] == lookups.PAGE_SIZE
         assert set(tests["items"]["required"]) == set(ASSAY)
         assert tests["items"]["additionalProperties"] is False
+    else:
+        held = off["outputSchema"]["properties"]["evidence_record"]
+        assert set(held["required"]) == {"identifier", "state", "url"}
+        assert held["additionalProperties"] is False
     assert off["outputSchema"]["additionalProperties"] is False
     assert "which the laboratory has not switched on" in off["description"]
 
@@ -835,8 +910,8 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
 def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabled, records):
     """The class adds the tests of a specification's version in force, each naming its method by
     code only: no method's technique, procedure or evidence comes with them. A method's own
-    look-up adds the technique and controlled procedure of its version in force only, never its
-    suitability evidence or another version's procedure."""
+    look-up adds the technique, controlled procedure and suitability evidence of its version in
+    force only, never another version's procedure or evidence, nor the version's summary."""
     sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     for group in GROUPS:
@@ -854,16 +929,23 @@ def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabl
                     "version_in_force",
                     "technique",
                     "controlled_procedure",
+                    "suitability_kind",
+                    "suitability_evidence",
+                    "evidence_record",
                 }
                 assert "98" not in text
-                # Only the procedure of the version in force: version 1 of syn-method-superseded
-                # and the pending draft of syn-method-revising stay on the staff page.
+                # Only the procedure and evidence of the version in force: version 1 of
+                # syn-method-superseded and the pending draft of syn-method-revising stay on the
+                # staff page.
                 procedures = set(re.findall(r"SOP-SYN-[\w-]+ rev \d", text))
-                in_force = METHODS_IN_FORCE[code][2]
-                assert procedures == ({in_force} if in_force else set())
+                reports = set(re.findall(r"VAL-SYN-[\w-]+", text))
+                in_force = METHODS_IN_FORCE[code]
+                assert procedures == ({in_force[2]} if in_force[2] else set())
+                assert reports == ({in_force[4]} if in_force[4] else set())
                 if code == "syn-method-revising":
                     assert SECOND_TECHNIQUE not in text and SECOND_PROCEDURE not in text
-                withheld = ("VAL-SYN", "validation", "Synthetic summary")
+                    assert SECOND_EVIDENCE not in text
+                withheld = ("Synthetic summary",)
             else:
                 assert facts["tests"] == TESTS[code]
                 withheld = ("SOP-SYN", "VAL-SYN", "HPLC")
@@ -874,9 +956,10 @@ def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabl
 def test_the_technique_and_procedure_are_the_method_version_in_force_now(
     client, users, enabled, records
 ):
-    """A pending draft's technique and procedure are never returned; once the draft is approved
-    and supersedes the version in force, the next call returns the new version with its technique
-    and procedure. An approved version that starts later is not in force yet."""
+    """A pending draft's technique, procedure and suitability evidence are never returned; once
+    the draft is approved and supersedes the version in force, the next call returns the new
+    version with its technique, procedure and evidence. An approved version that starts later is
+    not in force yet."""
     sign(users["admin"], lookups=["methods"], classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     record = records["methods"]["syn-method-revising"]
@@ -885,21 +968,27 @@ def test_the_technique_and_procedure_are_the_method_version_in_force_now(
         facts = find(client, token, "methods", {"code": record.code}).json()["result"][
             "structuredContent"
         ]
-        return facts["version_in_force"], facts["technique"], facts["controlled_procedure"]
+        return (
+            facts["version_in_force"],
+            facts["technique"],
+            facts["controlled_procedure"],
+            facts["suitability_evidence"],
+        )
 
     draft = record.revisions.get(version=2)
     assert draft.status == "draft" and draft.document_ref == SECOND_PROCEDURE
-    first = (1, "HPLC-UV", "SOP-SYN-syn-method-revising rev 1")
+    first = (1, "HPLC-UV", "SOP-SYN-syn-method-revising rev 1", "VAL-SYN-syn-method-revising")
     assert in_force() == first
 
     approve(draft, person("syn-catalog-approver-2", "quality"))
-    second = (2, SECOND_TECHNIQUE, SECOND_PROCEDURE)
+    second = (2, SECOND_TECHNIQUE, SECOND_PROCEDURE, SECOND_EVIDENCE)
     assert in_force() == second
     client.force_login(users["quality"])
     url = reverse("catalog:method", args=[record.pk])
     page = client.get(url).content.decode()
     assert shown_method_in_force(page) == 2
-    assert shown_method_version(page, record, 2) == second[1:]
+    assert shown_method_version(page, record, 2) == second[1:3]
+    assert shown_suitability(page, record, 2) == (VALIDATION, SECOND_EVIDENCE, None)
 
     # An approved version whose effective period has not started yet is not in force.
     later = catalog_services.new_method_revision(
@@ -916,6 +1005,110 @@ def test_the_technique_and_procedure_are_the_method_version_in_force_now(
     approve(later, person("syn-catalog-approver-3", "quality"))
     assert in_force() == second
     assert shown_method_in_force(client.get(url).content.decode()) == 2
+
+
+def test_the_evidence_record_relied_on_comes_with_its_state_and_staff_page(
+    client, users, enabled, records
+):
+    """A method version in force that relies on an evidence record kept here returns the record's
+    identifier, state and staff page with the kind and report taken from it, as the version's
+    Suitability fact shows them, and nothing else of the record. Once quality withdraws the
+    record, the next call says Withdrawn, as the fact warns, and the version stays in force."""
+    author = person("syn-evidence-author", "quality")
+    analyst = person("syn-evidence-analyst", "analyst")
+    checker = person("syn-evidence-checker", "quality")
+    draft = method_revision(author, code="syn-method-evidence")
+    item = evidence_records.record(
+        analyst, draft.method, kind="compendial_verification", source=COMPENDIAL_SOURCE
+    )
+    evidence_records.characteristic(analyst, item)
+    item = evidence_records.approve_record(item, checker)
+    method_evidence.set_suitability(
+        actor=author, revision=draft, reason="Evidence approved", evidence=item
+    )
+    approve(draft, person("syn-evidence-approver", "quality"))
+    record = draft.method
+
+    sign(users["admin"], lookups=["methods"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+
+    def answer():
+        result = find(client, token, "methods", {"code": record.code}).json()["result"]
+        return result["structuredContent"], result["content"][0]["text"]
+
+    facts, text = answer()
+    held = {
+        "identifier": item.identifier,
+        "state": "Approved",
+        "url": "https://testserver" + reverse("catalog:evidence_detail", args=[item.pk]),
+    }
+    report = evidence_records.FIELDS["report_ref"]
+    assert facts["version_in_force"] == 1
+    assert (facts["suitability_kind"], facts["suitability_evidence"]) == (
+        "Compendial method verification",
+        report,
+    )
+    assert facts["evidence_record"] == held
+    page = client.get(facts["url"]).content.decode()
+    assert shown_suitability(page, record, 1) == (
+        facts["suitability_kind"],
+        report,
+        {**held, "url": reverse("catalog:evidence_detail", args=[item.pk])},
+    )
+    # The record's staff page opens for the same person.
+    assert client.get(held["url"]).status_code == 200
+    # Nothing else of the record: its title, procedure studied, intended use, source, protocol,
+    # report link, conclusion and characteristics stay on its staff page.
+    withheld = ("title", "procedure_ref", "intended_use", "protocol_ref", "report_url", "statement")
+    for field in withheld:
+        assert evidence_records.FIELDS[field] not in text
+    assert COMPENDIAL_SOURCE not in text
+    for fragment in ("Recovery", "99.6", "accuracy", "Suitable for", '"suitable"'):
+        assert fragment not in text
+
+    # A pending draft that relies on another approved record changes nothing: only the record of
+    # the version in force is returned.
+    second = catalog_services.new_method_revision(
+        actor=author,
+        method=record,
+        technique=SECOND_TECHNIQUE,
+        document_ref=SECOND_PROCEDURE,
+        suitability_kind="validation",
+        suitability_ref=SECOND_EVIDENCE,
+        effective_from=window()[0],
+        effective_until=window()[1],
+        reason="Synthetic revision",
+    )
+    other = evidence_records.record(analyst, record, report_ref="VR-SYN-other rev 1")
+    evidence_records.characteristic(analyst, other)
+    other = evidence_records.approve_record(other, checker)
+    method_evidence.set_suitability(
+        actor=author, revision=second, reason="Evidence approved", evidence=other
+    )
+    facts, text = answer()
+    assert facts["version_in_force"] == 1
+    assert facts["evidence_record"] == held
+    assert f'"{other.identifier}"' not in text and "VR-SYN-other" not in text
+
+    item.refresh_from_db()
+    method_evidence.withdraw_evidence(
+        actor=checker,
+        pin=PIN,
+        evidence=item,
+        expected_revision=item.revision,
+        reason="Synthetic withdrawal",
+    )
+    assert MethodEvidence.objects.get(pk=item.pk).state == "withdrawn"
+    facts, _text = answer()
+    assert facts["version_in_force"] == 1
+    assert facts["evidence_record"] == {**held, "state": "Withdrawn"}
+    page = client.get(facts["url"]).content.decode()
+    assert shown_suitability(page, record, 1) == (
+        facts["suitability_kind"],
+        report,
+        {**held, "state": "Withdrawn", "url": reverse("catalog:evidence_detail", args=[item.pk])},
+    )
 
 
 def test_the_basis_and_tests_are_the_version_in_force_now_and_follow_approval(

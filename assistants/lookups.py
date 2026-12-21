@@ -54,8 +54,9 @@ GROUPS = {
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
-        "test method named by its exact code, and its title, version in force and the technique "
-        "and controlled procedure of that version only with the specifications and methods class"
+        "test method named by its exact code, and its title, version in force and the technique, "
+        "controlled procedure and suitability evidence of that version only with the "
+        "specifications and methods class"
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
@@ -138,7 +139,7 @@ CLASSES = {
         "the specification or test method, and with the Specifications look-up, the scope of the "
         "specification, its version in force and the basis and tests of that version with "
         "their acceptance criteria, and with the Methods look-up, the version in force of the "
-        "method and the technique and controlled procedure of that version"
+        "method and the technique, controlled procedure and suitability evidence of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -673,8 +674,9 @@ FIND_METHOD = {
         "version is pending and the address of its staff page, where the person signs in to "
         "see each version's technique, controlled procedure, suitability evidence, resources "
         "and effective dates before acting. An approved version may have expired or been "
-        "superseded. The technique and controlled procedure are returned only with the "
-        "specifications and methods class. Read only: nothing is changed or signed."
+        "superseded. The technique, controlled procedure and suitability evidence are returned "
+        "only with the specifications and methods class. Read only: nothing is changed or "
+        "signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -701,6 +703,18 @@ FIND_METHOD = {
             "version_in_force": {"type": ["integer", "null"]},
             "technique": {"type": ["string", "null"]},
             "controlled_procedure": {"type": ["string", "null"]},
+            "suitability_kind": {"type": ["string", "null"]},
+            "suitability_evidence": {"type": ["string", "null"]},
+            "evidence_record": {
+                "type": ["object", "null"],
+                "properties": {
+                    "identifier": {"type": "string"},
+                    "state": {"type": "string"},
+                    "url": {"type": "string"},
+                },
+                "required": ["identifier", "state", "url"],
+                "additionalProperties": False,
+            },
         },
         "required": ["code", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1434,16 +1448,24 @@ METHOD_FIELDS = ClassFields(
         "approved version in force now, as the staff page shows it, and the technique and "
         "controlled procedure (the document ID and revision of the written procedure) of that "
         "version, as Technique and Controlled procedure of that version on the staff page show "
-        "them. The title is given when the method is created and does not change from one "
-        "version to the next. The version in force, technique and controlled procedure are null "
-        "when no approved version applies now. Only those of the version in force are returned, "
-        "never those of a draft or another version, and not the suitability evidence, summary, "
-        "resources, calculation or other settings of the version, which are on its staff page."
+        "them. The suitability evidence of that version comes as its Suitability fact on the "
+        "staff page shows it: suitability_kind is the kind of evidence (Method validation, "
+        "Compendial method verification, Method transfer or Documented fitness for intended use), "
+        "suitability_evidence the report it names and where it is kept, and evidence_record the "
+        "laboratory's evidence record the version relies on, with its identifier, state (Approved, "
+        "or Withdrawn once quality withdrew it after the version was approved) and staff page, or "
+        "null when the version names an external reference only. The title is given when the "
+        "method is created and does not change from one version to the next. The version in "
+        "force, technique, controlled procedure and suitability evidence are null when no "
+        "approved version applies now. Only those of the version in force are returned, never "
+        "those of a draft or another version, and not the title, performance characteristics or "
+        "conclusion of the evidence record, nor the summary, resources, calculation or other "
+        "settings of the version, which are on the staff pages."
     ),
     off=(
-        "The title, version in force, technique and controlled procedure are not returned: they "
-        "belong to the specifications and methods class, which the laboratory has not switched "
-        "on."
+        "The title, version in force, technique, controlled procedure and suitability evidence "
+        "are not returned: they belong to the specifications and methods class, which the "
+        "laboratory has not switched on."
     ),
 )
 
@@ -1972,6 +1994,20 @@ def find_method(call, arguments):
     facts["version_in_force"] = in_force.version if in_force else None
     facts["technique"] = in_force.technique if in_force else None
     facts["controlled_procedure"] = in_force.document_ref if in_force else None
+    # Its Suitability fact (catalog/includes/suitability.html): the kind and report, and the
+    # evidence record it relies on with the state that fact warns of once withdrawn.
+    facts["suitability_kind"] = in_force.get_suitability_kind_display() if in_force else None
+    facts["suitability_evidence"] = in_force.suitability_ref if in_force else None
+    record = in_force.evidence if in_force and in_force.evidence_id else None
+    facts["evidence_record"] = (
+        {
+            "identifier": record.identifier,
+            "state": record.get_state_display(),
+            "url": call.site + reverse("catalog:evidence_detail", args=[record.pk]),
+        }
+        if record
+        else None
+    )
     return facts
 
 
