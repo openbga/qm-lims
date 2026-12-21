@@ -632,12 +632,18 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "No approved version",
             "draft_pending": True,
             "url": base + reverse("catalog:method", args=[method.pk]),
-            # The specifications and methods class is on: as the staff page shows it.
+            # The specifications and methods class is on: as the staff page shows it, and no
+            # version in force, technique or controlled procedure while its only version is a
+            # draft.
             "title": method.title,
+            "version_in_force": None,
+            "technique": None,
+            "controlled_procedure": None,
         }
         page.goto(described["url"])
         expect(page.get_by_text(method.title, exact=True).first).to_be_visible()
         expect(page.get_by_role("heading", name="method-test-001")).to_be_visible()
+        expect(page.locator(".vr-page-meta")).not_to_contain_text("in force")
         page.screenshot(path=str(artifacts / "assistant-method-page.png"), full_page=True)
         page.goto(base + reverse("catalog:methods") + "?q=method-test-001")
         row = page.get_by_role("row").filter(has_text="method-test-001")

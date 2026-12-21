@@ -19,9 +19,10 @@ out-of-specification investigation named by its exact identifier, with the ident
 of the test it investigates. The Specifications group returns the code, material code, stage,
 approval status, whether a draft is pending and staff link of a specification named by its exact
 code, and the Methods group the code, approval status, whether a draft is pending and staff link
-of a test method named by its exact code, without limits, tests or procedures, and its title
-(and a specification's scope, version in force and the basis and tests of that version) only
-with the specifications and methods class of fields. The
+of a test method named by its exact code, and its title (and a specification's scope, version in
+force and the basis and tests of that version, and a method's version in force and the technique
+and controlled procedure of that version) only with the specifications and methods class of
+fields. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, and its recipient only with
 the suppliers and recipients class of fields. The Stability studies group returns the

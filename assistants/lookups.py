@@ -54,8 +54,8 @@ GROUPS = {
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
-        "test method named by its exact code, and its title only with the specifications and "
-        "methods class"
+        "test method named by its exact code, and its title, version in force and the technique "
+        "and controlled procedure of that version only with the specifications and methods class"
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
@@ -137,7 +137,8 @@ CLASSES = {
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
         "the specification or test method, and with the Specifications look-up, the scope of the "
         "specification, its version in force and the basis and tests of that version with "
-        "their acceptance criteria"
+        "their acceptance criteria, and with the Methods look-up, the version in force of the "
+        "method and the technique and controlled procedure of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -670,9 +671,10 @@ FIND_METHOD = {
         "Look up one test method by its exact code and return the code, its status on the "
         "staff method list (Has approved version or No approved version), whether a draft "
         "version is pending and the address of its staff page, where the person signs in to "
-        "see each version's procedure reference, suitability evidence, resources and "
-        "effective dates before acting. An approved version may have expired or been "
-        "superseded. Read only: nothing is changed or signed."
+        "see each version's technique, controlled procedure, suitability evidence, resources "
+        "and effective dates before acting. An approved version may have expired or been "
+        "superseded. The technique and controlled procedure are returned only with the "
+        "specifications and methods class. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -696,6 +698,9 @@ FIND_METHOD = {
             "url": {"type": "string"},
             # The specifications and methods class (METHOD_FIELDS): returned only while it is on.
             "title": {"type": "string"},
+            "version_in_force": {"type": ["integer", "null"]},
+            "technique": {"type": ["string", "null"]},
+            "controlled_procedure": {"type": ["string", "null"]},
         },
         "required": ["code", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1425,12 +1430,20 @@ METHOD_FIELDS = ClassFields(
     SPECIFICATIONS_METHODS,
     on=(
         "The laboratory switched the specifications and methods class on, so the title of the "
-        "method is also returned, as its staff page shows it. The title is given when the "
-        "method is created and does not change from one version to the next."
+        "method is also returned, as its staff page shows it, and so are the number of the "
+        "approved version in force now, as the staff page shows it, and the technique and "
+        "controlled procedure (the document ID and revision of the written procedure) of that "
+        "version, as Technique and Controlled procedure of that version on the staff page show "
+        "them. The title is given when the method is created and does not change from one "
+        "version to the next. The version in force, technique and controlled procedure are null "
+        "when no approved version applies now. Only those of the version in force are returned, "
+        "never those of a draft or another version, and not the suitability evidence, summary, "
+        "resources, calculation or other settings of the version, which are on its staff page."
     ),
     off=(
-        "The title is not returned: it belongs to the specifications and methods class, which "
-        "the laboratory has not switched on."
+        "The title, version in force, technique and controlled procedure are not returned: they "
+        "belong to the specifications and methods class, which the laboratory has not switched "
+        "on."
     ),
 )
 
@@ -1945,9 +1958,20 @@ def find_method(call, arguments):
         "draft_pending": method.drafts,
         "url": call.site + reverse("catalog:method", args=[method.pk]),
     }
-    if SPECIFICATIONS_METHODS in call.classes:
-        # As the heading line of the staff method page shows it (METHOD_FIELDS).
-        facts["title"] = method.title
+    if SPECIFICATIONS_METHODS not in call.classes:
+        return facts
+    from django.utils import timezone
+
+    from catalog.services import effective_revision
+
+    # As the heading line of the staff method page shows it (METHOD_FIELDS).
+    facts["title"] = method.title
+    # The version the same line shows as in force now (catalog.views.method_detail), and its
+    # Technique and Controlled procedure as that version's panel on the page shows them.
+    in_force = effective_revision(MethodRevision, method, timezone.now())
+    facts["version_in_force"] = in_force.version if in_force else None
+    facts["technique"] = in_force.technique if in_force else None
+    facts["controlled_procedure"] = in_force.document_ref if in_force else None
     return facts
 
 

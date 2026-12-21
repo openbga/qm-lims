@@ -1,6 +1,7 @@
 """Assistant access, second increment: the specification and method look-up groups and the
-specifications and methods class of fields, which adds their titles and the scope, version in
-force and that version's basis and tests of a specification.
+specifications and methods class of fields, which adds their titles, the scope, version in
+force and that version's basis and tests of a specification, and the version in force and that
+version's technique and controlled procedure of a method.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -121,7 +122,45 @@ METHODS = {
     "syn-method-withdrawn": ("No approved version", False),
     "syn-method-expired": ("Has approved version", False),
     "syn-method-superseded": ("Has approved version", False),
+    # Its only version is approved but starts later: listed as approved, yet none is in force.
+    "syn-method-later": ("Has approved version", False),
 }
+# A second version of a method, with its own technique and controlled procedure.
+SECOND_TECHNIQUE = "Synthetic UV-Vis v2"
+SECOND_PROCEDURE = "SOP-SYN-second rev 2"
+# Its summary, shown on the staff page and never returned.
+SECOND_SUMMARY = "Synthetic summary of version 2"
+# Each method of the fixture: the version in force now, as its staff page shows it, and the
+# technique and controlled procedure of that version. A pending draft, a withdrawn or expired
+# version is never in force.
+METHODS_IN_FORCE = {
+    "syn-method-approved": (1, "HPLC-UV", "SOP-SYN-syn-method-approved rev 1"),
+    "syn-method-draft": (None, None, None),
+    "syn-method-revising": (1, "HPLC-UV", "SOP-SYN-syn-method-revising rev 1"),
+    "syn-method-withdrawn": (None, None, None),
+    "syn-method-expired": (None, None, None),
+    "syn-method-superseded": (2, SECOND_TECHNIQUE, SECOND_PROCEDURE),
+    "syn-method-later": (None, None, None),
+}
+
+
+def second_version(author, method, days=None):
+    """A new draft version of a method with SECOND_TECHNIQUE and SECOND_PROCEDURE, effective as
+    its first version unless days are given."""
+    first = method.revisions.get(version=1)
+    start, end = window(*days) if days else (first.effective_from, first.effective_until)
+    return catalog_services.new_method_revision(
+        actor=author,
+        method=method,
+        technique=SECOND_TECHNIQUE,
+        document_ref=SECOND_PROCEDURE,
+        suitability_kind="validation",
+        suitability_ref="VAL-SYN-second",
+        summary=SECOND_SUMMARY,
+        effective_from=start,
+        effective_until=end,
+        reason="Synthetic revision",
+    )
 
 
 def water(author, revision, method):
@@ -159,14 +198,15 @@ def records():
     method("syn-method-draft")
     revising = method("syn-method-revising")
     approve(revising, approver)
-    method_revision(author, code="syn-method-revising", method=revising.method)
+    second_version(author, revising.method)
     withdraw(method("syn-method-withdrawn"), author)
     approve(method("syn-method-expired", (-30, -1)), approver)
     superseded = method("syn-method-superseded")
     approve(superseded, approver)
-    approve(method_revision(author, method=superseded.method), approver)
+    approve(second_version(author, superseded.method), approver)
     superseded.refresh_from_db()
     assert superseded.superseded_by is not None
+    approve(method("syn-method-later", (30, 400)), approver)
     methods = {m.code: m for m in Method.objects.filter(code__in=METHODS)}
 
     # Each specification tests with the approved method, as approval requires a test line.
@@ -314,6 +354,23 @@ def shown_in_force(content):
     return int(meta.split("Version <strong>", 1)[1].split("</strong>", 1)[0])
 
 
+def shown_method_in_force(content):
+    """The version number the heading line of the staff method page shows in force, or None."""
+    meta = content.split('<ul class="vr-page-meta">', 1)[1].split("</ul>", 1)[0]
+    found = re.search(r"<li>Version (\d+) in force</li>", meta)
+    return int(found.group(1)) if found else None
+
+
+def shown_method_version(content, record, version):
+    """The Technique and Controlled procedure facts of the panel of a version on the staff method
+    page."""
+    revision = record.revisions.get(version=version)
+    panel = content.split(f'id="version-{revision.pk}"', 1)[1].split("</dl>", 1)[0]
+    technique = panel.split("<dt>Technique</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    procedure = panel.split("<dt>Controlled procedure</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    return text_of(technique), text_of(procedure)
+
+
 def shown_basis(client, record, version):
     """The basis as the Basis fact of the staff page of the version shows it."""
     revision = record.revisions.get(version=version)
@@ -369,7 +426,13 @@ def class_fields(group, record):
             "page": 1,
             "next_page": None,
         }
-    return {"title": record.title}
+    version, technique, procedure = METHODS_IN_FORCE[record.code]
+    return {
+        "title": record.title,
+        "version_in_force": version,
+        "technique": technique,
+        "controlled_procedure": procedure,
+    }
 
 
 def recorded(group):
@@ -559,6 +622,15 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
                 shown = shown_basis(client, record, facts["version_in_force"])
                 assert shown == html.escape(facts["basis"])
                 assert shown_tests(client, record, facts["version_in_force"]) == facts["tests"]
+        else:
+            # A method's version in force as the same line shows it, and that version's
+            # technique and controlled procedure as its panel on the page shows them.
+            assert shown_method_in_force(page) == facts["version_in_force"]
+            if facts["version_in_force"] is not None:
+                assert shown_method_version(page, record, facts["version_in_force"]) == (
+                    facts["technique"],
+                    facts["controlled_procedure"],
+                )
 
 
 @pytest.mark.parametrize(
@@ -671,7 +743,14 @@ def titled(group, records):
             reason="Synthetic method",
         )[0]
         facts = {}
-        added = {"title": TITLE}
+        # Its only version is a draft, so none is in force and no technique or procedure comes
+        # back.
+        added = {
+            "title": TITLE,
+            "version_in_force": None,
+            "technique": None,
+            "controlled_procedure": None,
+        }
     return (
         record,
         added,
@@ -715,6 +794,8 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
         "tests": ["array", "null"],
         "page": "integer",
         "next_page": ["integer", "null"],
+        "technique": ["string", "null"],
+        "controlled_procedure": ["string", "null"],
     }
     for field in added:
         assert off["outputSchema"]["properties"][field]["type"] == declared[field]
@@ -751,26 +832,90 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
     assert listed() == off
 
 
-def test_no_procedure_or_evidence_comes_with_the_fields(client, users, enabled, records):
+def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabled, records):
     """The class adds the tests of a specification's version in force, each naming its method by
-    code only: no method's technique, procedure or evidence comes with them."""
+    code only: no method's technique, procedure or evidence comes with them. A method's own
+    look-up adds the technique and controlled procedure of its version in force only, never its
+    suitability evidence or another version's procedure."""
     sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     for group in GROUPS:
         for code in records[group]:
             result = find(client, token, group, {"code": code}).json()["result"]
             facts = result["structuredContent"]
+            text = result["content"][0]["text"]
             assert facts["title"] == f"Synthetic {code}"
             # The method look-up has no scope; every fixture specification is general.
             assert facts.get("scope") == ("general" if group == "specifications" else None)
             if group == "methods":
-                assert not {"version_in_force", "basis", "tests", "page"} & set(facts)
-                assert "98" not in result["content"][0]["text"]
+                assert set(facts) == {
+                    *expected(group, code, records[group][code]),
+                    "title",
+                    "version_in_force",
+                    "technique",
+                    "controlled_procedure",
+                }
+                assert "98" not in text
+                # Only the procedure of the version in force: version 1 of syn-method-superseded
+                # and the pending draft of syn-method-revising stay on the staff page.
+                procedures = set(re.findall(r"SOP-SYN-[\w-]+ rev \d", text))
+                in_force = METHODS_IN_FORCE[code][2]
+                assert procedures == ({in_force} if in_force else set())
+                if code == "syn-method-revising":
+                    assert SECOND_TECHNIQUE not in text and SECOND_PROCEDURE not in text
+                withheld = ("VAL-SYN", "validation", "Synthetic summary")
             else:
                 assert facts["tests"] == TESTS[code]
-            text = result["content"][0]["text"]
-            for withheld in ("SOP-SYN", "VAL-SYN", "HPLC"):
-                assert withheld not in text
+                withheld = ("SOP-SYN", "VAL-SYN", "HPLC")
+            for fragment in withheld:
+                assert fragment not in text
+
+
+def test_the_technique_and_procedure_are_the_method_version_in_force_now(
+    client, users, enabled, records
+):
+    """A pending draft's technique and procedure are never returned; once the draft is approved
+    and supersedes the version in force, the next call returns the new version with its technique
+    and procedure. An approved version that starts later is not in force yet."""
+    sign(users["admin"], lookups=["methods"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    record = records["methods"]["syn-method-revising"]
+
+    def in_force():
+        facts = find(client, token, "methods", {"code": record.code}).json()["result"][
+            "structuredContent"
+        ]
+        return facts["version_in_force"], facts["technique"], facts["controlled_procedure"]
+
+    draft = record.revisions.get(version=2)
+    assert draft.status == "draft" and draft.document_ref == SECOND_PROCEDURE
+    first = (1, "HPLC-UV", "SOP-SYN-syn-method-revising rev 1")
+    assert in_force() == first
+
+    approve(draft, person("syn-catalog-approver-2", "quality"))
+    second = (2, SECOND_TECHNIQUE, SECOND_PROCEDURE)
+    assert in_force() == second
+    client.force_login(users["quality"])
+    url = reverse("catalog:method", args=[record.pk])
+    page = client.get(url).content.decode()
+    assert shown_method_in_force(page) == 2
+    assert shown_method_version(page, record, 2) == second[1:]
+
+    # An approved version whose effective period has not started yet is not in force.
+    later = catalog_services.new_method_revision(
+        actor=person("syn-catalog-author-3", "quality"),
+        method=record,
+        technique="Synthetic GC-FID v3",
+        document_ref="SOP-SYN-third rev 3",
+        suitability_kind="validation",
+        suitability_ref="VAL-SYN-third",
+        effective_from=window(30, 400)[0],
+        effective_until=window(30, 400)[1],
+        reason="Synthetic future revision",
+    )
+    approve(later, person("syn-catalog-approver-3", "quality"))
+    assert in_force() == second
+    assert shown_method_in_force(client.get(url).content.decode()) == 2
 
 
 def test_the_basis_and_tests_are_the_version_in_force_now_and_follow_approval(
