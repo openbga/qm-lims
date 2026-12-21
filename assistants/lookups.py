@@ -103,7 +103,9 @@ GROUPS = {
     "monitoring_points": (
         "Monitoring points: the code, kind, status, whether limits are in force, whether a "
         "draft is pending and staff page of an environmental or utility monitoring point named "
-        "by its exact code, without its name, area, limits, excursions or trend alerts"
+        "by its exact code, without its name, area, excursions or trend alerts, and its version "
+        "of limits in force with the classification, basis, trend rules and limits of that "
+        "version only with the specifications and methods class"
     ),
     "trend_charts": (
         "Trend charts: the identifier, kind, test code, whether an approved version is in "
@@ -140,7 +142,9 @@ CLASSES = {
         "specification, its version in force and the basis and tests of that version with "
         "their acceptance criteria, and with the Methods look-up, the version in force of the "
         "method and the technique, controlled procedure, suitability evidence and suitable "
-        "resources of that version"
+        "resources of that version, and with the Monitoring points look-up, the version in force "
+        "of the limits of the point and the classification, basis, trend rules and alert levels "
+        "and action limits of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -237,6 +241,13 @@ EXCURSION_INVESTIGATION_NOT_FOUND = (
 )
 MONITORING_POINT_CODE_LENGTH = 40  # monitoring.Point.code
 MONITORING_POINT_NOT_FOUND = "Not found: no monitoring point you may open has this exact code."
+MONITORING_POINT_USAGE = (
+    "find_monitoring_point takes code, the exact monitoring point code (1 to "
+    f"{MONITORING_POINT_CODE_LENGTH} characters), and optionally page, a whole number from 1"
+)
+MONITORING_POINT_ONE_PAGE = (
+    "find_monitoring_point has 1 page for this monitoring point: ask for page 1 or leave page out"
+)
 # The In use and Retired choices of the Status filter of the staff monitoring point list.
 POINT_IN_USE = "In use"
 POINT_RETIRED = "Retired"
@@ -1166,10 +1177,11 @@ FIND_MONITORING_POINT = {
         "signs "
         "in before acting to see its name and area, the limits and trend rules in force, its "
         "excursions and trend alerts not investigated and its samples. No name, area, "
-        "description, classification, limit, excursion, trend alert, sample, date or person is "
-        "returned, and In use does not say that the point has no excursion or trend alert "
-        "waiting. Monitoring samples are found with find_monitoring_sample. Read only: nothing "
-        "is changed or signed."
+        "description, excursion, trend alert, sample, reading, date or person is returned, and "
+        "In use does not say that the point has no excursion or trend alert waiting. The "
+        "version in force with its classification, basis, trend rules and limits is returned "
+        "only with the specifications and methods class. Monitoring samples are found with "
+        "find_monitoring_sample. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1179,7 +1191,16 @@ FIND_MONITORING_POINT = {
                 "minLength": 1,
                 "maxLength": MONITORING_POINT_CODE_LENGTH,
                 "description": "The exact monitoring point code, as the point list shows it.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the parameters of the limits in force, from 1, returned only "
+                    "with the specifications and methods class."
+                ),
+            },
         },
         "required": ["code"],
         "additionalProperties": False,
@@ -1193,6 +1214,41 @@ FIND_MONITORING_POINT = {
             "limits": {"type": "string"},
             "draft_pending": {"type": "boolean"},
             "url": {"type": "string"},
+            # The specifications and methods class (POINT_FIELDS): returned only while it is on.
+            "version_in_force": {"type": ["integer", "null"]},
+            "classification": {"type": ["string", "null"]},
+            "basis": {"type": ["string", "null"]},
+            "trend_rules": {"type": ["array", "null"], "items": {"type": "string"}},
+            "parameters": {
+                "type": ["array", "null"],
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "code": {"type": "string"},
+                        "name": {"type": "string"},
+                        "applies_to": {"type": "string"},
+                        "unit": {"type": "string"},
+                        "result_type": {"type": "string"},
+                        "limits_are": {"type": "string"},
+                        "alert_level": {"type": ["string", "null"]},
+                        "action_limit": {"type": "string"},
+                    },
+                    "required": [
+                        "code",
+                        "name",
+                        "applies_to",
+                        "unit",
+                        "result_type",
+                        "limits_are",
+                        "alert_level",
+                        "action_limit",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["code", "kind", "status", "limits", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1491,6 +1547,36 @@ METHOD_FIELDS = ClassFields(
         "The title, version in force, technique, controlled procedure, suitability evidence and "
         "resources are not returned: they belong to the specifications and methods class, which "
         "the laboratory has not switched on."
+    ),
+)
+
+
+POINT_FIELDS = ClassFields(
+    SPECIFICATIONS_METHODS,
+    on=(
+        "The laboratory switched the specifications and methods class on, so the version of the "
+        "point's alert levels and action limits approved by quality and in force now is also "
+        "returned, as Limits in force on the staff point page shows it, with the classification "
+        "of that version (the grade, class or zone of the area, empty where none applies) as "
+        "the point page shows it, its basis as Basis of the limits on the version's staff page "
+        "shows it, and its trend rules in words as Trend rules on the point page shows them (an "
+        "empty list means no trend rule: each reading is judged only against its alert level "
+        "and action limit). The parameters of that version come as its Parameters table shows "
+        "them, in its order: the parameter code and name, the samples it applies to (Taken at "
+        "any time, At rest or In operation), unit, result type (Count or Numeric), whether the "
+        "limits are a maximum or a minimum (Not more than or Not less than), the alert level "
+        "(null when the version sets none) and the action limit, each an exact decimal number "
+        "in a string, in pages of at most "
+        f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last. The "
+        "version in force, classification, basis, trend rules and parameters are null when no "
+        "approved version is in force now. Only those of the "
+        "version in force are returned, never those of a draft or another version, and no "
+        "reading, excursion or trend alert comes with them."
+    ),
+    off=(
+        "The version in force, classification, basis, trend rules and parameters are not "
+        "returned: they belong to the specifications and methods class, which the laboratory "
+        "has not switched on."
     ),
 )
 
@@ -2481,14 +2567,18 @@ def find_excursion_investigation(call, arguments):
 
 
 def find_monitoring_point(call, arguments):
-    code = exact(
-        arguments,
-        "find_monitoring_point",
-        "code",
-        MONITORING_POINT_CODE_LENGTH,
-        "monitoring point code",
-        MONITORING_POINT_NOT_FOUND,
-    )
+    code = arguments.get("code")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"code", "page"}
+        or not isinstance(code, str)
+        or not 1 <= len(code) <= MONITORING_POINT_CODE_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(MONITORING_POINT_USAGE)
+    if "\x00" in code or any(0xD800 <= ord(c) <= 0xDFFF for c in code):
+        raise mcp.NotFound(MONITORING_POINT_NOT_FOUND)  # PostgreSQL refuses these in text
     from django.db.models import Exists, OuterRef
 
     from monitoring import services as monitoring
@@ -2512,16 +2602,69 @@ def find_monitoring_point(call, arguments):
     )
     if point is None:
         raise mcp.NotFound(MONITORING_POINT_NOT_FOUND)
-    return {
+    # As the point page and the list judge it: the approved version in force now.
+    in_force = monitoring.current_limits(point)
+    facts = {
         "code": point.code,
         "kind": point.get_kind_display(),
         # In use or Retired, as the list's Status filter names them; not the list's State
         # column, which counts the excursions and trend alerts waiting, from the readings.
         "status": POINT_RETIRED if point.retired_at else POINT_IN_USE,
-        # As the point page and the list judge it: the approved version in force now.
-        "limits": LIMITS_IN_FORCE if monitoring.current_limits(point) else NO_LIMITS,
+        "limits": LIMITS_IN_FORCE if in_force else NO_LIMITS,
         "draft_pending": point.drafts,
         "url": call.site + reverse("monitoring:point_detail", args=[point.pk]),
+    }
+    if SPECIFICATIONS_METHODS not in call.classes:
+        if page > 1:
+            raise mcp.BadArguments(MONITORING_POINT_ONE_PAGE)
+        return facts
+    if in_force is None:
+        if page > 1:
+            raise mcp.BadArguments(MONITORING_POINT_ONE_PAGE)
+        held = ("version_in_force", "classification", "basis", "trend_rules", "parameters")
+        return facts | dict.fromkeys(held) | {"page": 1, "next_page": None}
+    from monitoring import trends
+
+    # Limits in force, Classification and Trend rules of the staff point page
+    # (monitoring.views.point_detail) and Basis of the limits of the version's page
+    # (monitoring.views.limits_facts).
+    facts |= {
+        "version_in_force": in_force.version,
+        "classification": in_force.classification,
+        "basis": in_force.rationale,
+        "trend_rules": trends.describe(in_force),
+    }
+    # The Parameters table of the version's page (monitoring.views.line_rows), in its order.
+    lines = in_force.lines.order_by("code", "occupancy", "pk")
+    last = max(1, -(-lines.count() // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_monitoring_point has {last} page{'s' if last > 1 else ''} of parameters for "
+            f"this monitoring point: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "parameters": [
+            point_parameter(line) for line in lines[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
+def point_parameter(line):
+    """One row of the Parameters table of a monitoring point's limits version
+    (monitoring.views.line_rows), as the monitoring point look-up returns it."""
+    from catalog.units import plain
+
+    return {
+        "code": line.code,
+        "name": line.name,
+        "applies_to": line.get_occupancy_display(),
+        "unit": line.unit,
+        "result_type": line.get_result_type_display(),
+        "limits_are": line.get_direction_display(),
+        "alert_level": plain(line.alert),
+        "action_limit": plain(line.action),
     }
 
 
@@ -2720,7 +2863,7 @@ TOOLS = {
             "excursion_investigations",
             find_excursion_investigation,
         ),
-        Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point),
+        Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point, (POINT_FIELDS,)),
         Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart),
         Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
         Tool(FIND_TRAINING_RECORD, "training_records", find_training_record),

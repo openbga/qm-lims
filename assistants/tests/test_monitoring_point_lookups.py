@@ -1,4 +1,6 @@
-"""Assistant access, second increment: the monitoring point look-up group.
+"""Assistant access, second increment: the monitoring point look-up group, and the
+specifications and methods class of fields, which adds the version of a point's limits in force
+with its classification, basis, trend rules and parameters.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Monitoring points group, with synthetic accounts, monitoring points, limits and samples made
@@ -7,6 +9,7 @@ through the production services, and Django's test client in place of an assista
 
 import json
 import re
+from decimal import Decimal
 
 import pytest
 from django.db import connection as db
@@ -25,7 +28,15 @@ from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from monitoring import services as monitoring
 from monitoring.models import Limits, Point
-from monitoring.tests.conftest import approve, log, make_people, make_point, read, review
+from monitoring.tests.conftest import (
+    add_line,
+    approve,
+    log,
+    make_people,
+    make_point,
+    read,
+    review,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -451,3 +462,370 @@ def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enab
             for fragment in ("SYN-B-01", "SYN-Q-987")
         ), row
     assert recorded().count() == 2
+
+
+# The specifications and methods class: the limits and trend rules of the version in force
+
+CLASS = lookups.SPECIFICATIONS_METHODS
+HELD = ("version_in_force", "classification", "basis", "trend_rules", "parameters")
+# The parameters of the ruled point, given in an order other than the table's: a count with an
+# alert level in operation and at rest, and a numeric minimum without one.
+RULED_LINES = [
+    {"code": "viable-air", "occupancy": "in_operation"},
+    {
+        "code": "flow",
+        "name": "Synthetic sampler flow",
+        "unit": "%",
+        "result_type": "numeric",
+        "direction": "min",
+        "alert": None,
+        "action": Decimal("95.50"),
+    },
+    {"code": "viable-air", "occupancy": "at_rest", "alert": Decimal("1"), "action": Decimal("2")},
+]
+RULED_PARAMETERS = [
+    {
+        "code": "flow",
+        "name": "Synthetic sampler flow",
+        "applies_to": "Taken at any time",
+        "unit": "%",
+        "result_type": "Numeric",
+        "limits_are": "Not less than",
+        "alert_level": None,
+        "action_limit": "95.5",
+    },
+    {
+        "code": "viable-air",
+        "name": "Viable particles",
+        "applies_to": "At rest",
+        "unit": "CFU/m³",
+        "result_type": "Count",
+        "limits_are": "Not more than",
+        "alert_level": "1",
+        "action_limit": "2",
+    },
+    {
+        "code": "viable-air",
+        "name": "Viable particles",
+        "applies_to": "In operation",
+        "unit": "CFU/m³",
+        "result_type": "Count",
+        "limits_are": "Not more than",
+        "alert_level": "5",
+        "action_limit": "10",
+    },
+]
+RULES = [
+    "2 samples in a row with an excursion",
+    "3 excursions or more within 30 days",
+]
+
+
+def ruled(people, code="SYN-R-01"):
+    """A point whose approved version 1 holds three parameters and two trend rules."""
+    point, limits = make_point(people, code=code, lines=RULED_LINES, approved=False)
+    limits.refresh_from_db()
+    monitoring.set_trend_rules(
+        actor=people["author"],
+        limits=limits,
+        expected_revision=limits.revision,
+        reason="Synthetic trend rules",
+        trend_rules=["in_a_row", "frequent"],
+        row_count=2,
+        frequent_count=3,
+        frequent_days=30,
+    )
+    return fresh(point), approve(limits, people["approver"])
+
+
+def answer(client, token, arguments):
+    result = find(client, token, arguments).json()["result"]
+    assert result["isError"] is False, result
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+def definition(client, token):
+    tools = call(client, token, "tools/list").json()["result"]["tools"]
+    return {t["name"]: t for t in tools}["find_monitoring_point"]
+
+
+def text_of(shown):
+    return shown["text"] if isinstance(shown, dict) else shown
+
+
+def shown_point(client, point):
+    """Limits in force, Classification and Trend rules as the staff point page shows them."""
+    page = client.get(reverse("monitoring:point_detail", args=[point.pk]))
+    assert page.status_code == 200
+    facts = {label: text_of(value) for label, value in page.context["facts"]}
+    return facts["Limits in force"], facts["Classification"], facts["Trend rules"]
+
+
+def shown_version(client, limits):
+    """Basis of the limits and the Parameters table as the staff page of the version shows
+    them, in the look-up's terms."""
+    page = client.get(reverse("monitoring:limits_detail", args=[limits.pk]))
+    assert page.status_code == 200
+    basis = {label: text_of(value) for label, value in page.context["facts"]}
+    table = page.context["sections"][0]
+    assert table["title"] == "Parameters"
+    rows = [
+        {
+            "code": row[0]["sub"],
+            "name": row[0]["text"],
+            "applies_to": text_of(row[1]),
+            "unit": text_of(row[2]),
+            "result_type": text_of(row[3]),
+            "limits_are": text_of(row[4]),
+            "alert_level": text_of(row[5]) or None,
+            "action_limit": text_of(row[6]),
+        }
+        for row in table["rows"]
+    ]
+    return basis["Basis of the limits"], rows
+
+
+def test_the_class_adds_the_limits_in_force_and_switching_it_off_removes_them(
+    client, users, enabled, em_people
+):
+    point, limits = ruled(em_people)
+    sign(users["admin"], lookups=["monitoring_points"])
+    token = connect(client, users["quality"])["access_token"]
+    base = answer(client, token, {"code": point.code})
+    assert set(base) == {"code", "kind", "status", "limits", "draft_pending", "url"}
+    off = definition(client, token)
+    # One schema fits both answers: the fields are declared but never required.
+    properties = off["outputSchema"]["properties"]
+    for field, kind in {
+        "version_in_force": ["integer", "null"],
+        "classification": ["string", "null"],
+        "basis": ["string", "null"],
+        "trend_rules": ["array", "null"],
+        "parameters": ["array", "null"],
+        "page": "integer",
+        "next_page": ["integer", "null"],
+    }.items():
+        assert properties[field]["type"] == kind
+        assert field not in off["outputSchema"]["required"]
+    rows = properties["parameters"]
+    assert rows["maxItems"] == lookups.PAGE_SIZE
+    assert set(rows["items"]["required"]) == set(RULED_PARAMETERS[0])
+    assert rows["items"]["additionalProperties"] is False
+    assert "which the laboratory has not switched on" in off["description"]
+
+    # Another class adds nothing to this look-up.
+    sign(users["admin"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    assert answer(client, token, {"code": point.code}) == base
+    assert definition(client, token) == off
+
+    # The same connection: the next call reads the class, and the fields come back exactly.
+    sign(users["admin"], classes=[CLASS])
+    facts = answer(client, token, {"code": point.code})
+    assert facts == base | {
+        "version_in_force": 1,
+        "classification": "Grade B",
+        "basis": "Synthetic limits for tests",
+        "trend_rules": RULES,
+        "parameters": RULED_PARAMETERS,
+        "page": 1,
+        "next_page": None,
+    }
+    on = definition(client, token)
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the specifications and methods class on" in on["description"]
+
+    # The staff pages show the same version, classification, rules, basis and table.
+    client.force_login(users["quality"])
+    assert shown_point(client, point) == ("v1", "Grade B", "; ".join(RULES))
+    assert shown_version(client, limits) == ("Synthetic limits for tests", RULED_PARAMETERS)
+
+    sign(users["admin"], classes=[])
+    assert answer(client, token, {"code": point.code}) == base
+    assert definition(client, token) == off
+
+
+def test_with_the_class_each_point_answers_as_its_pages_show_it(client, users, enabled, points):
+    """No approved version in force: the fields are null. A draft pending, or left on a retired
+    point, adds nothing: the version in force is the approved one."""
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    viable = {
+        "code": "viable-air",
+        "name": "Viable particles",
+        "applies_to": "Taken at any time",
+        "unit": "CFU/m³",
+        "result_type": "Count",
+        "limits_are": "Not more than",
+        "alert_level": "5",
+        "action_limit": "10",
+    }
+    for key, point in points.items():
+        facts = answer(client, token, {"code": point.code})
+        assert {k: facts[k] for k in expected(key, point)} == expected(key, point)
+        assert (facts["page"], facts["next_page"]) == (1, None)
+        if key == "no_limits":
+            assert {k: facts[k] for k in HELD} == dict.fromkeys(HELD)
+            assert shown_point(client, point) == ("", "", "")
+            continue
+        assert {k: facts[k] for k in HELD} == {
+            "version_in_force": 1,
+            "classification": "Grade B",
+            "basis": "Synthetic limits for tests",
+            "trend_rules": [],
+            "parameters": [viable],
+        }
+        assert shown_point(client, point) == ("v1", "Grade B", "None")
+        in_force = Limits.objects.get(point=point, version=1)
+        assert shown_version(client, in_force) == (facts["basis"], facts["parameters"])
+
+
+def test_only_the_version_in_force_is_returned_never_a_draft(
+    client, users, enabled, em_people, points
+):
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    point = points["drafted"]
+    draft = Limits.objects.get(point=point, state=Limits.State.DRAFT)
+    # The draft changes its basis, classification, a parameter and its trend rules.
+    monitoring.change_limits(
+        actor=em_people["author"],
+        limits=draft,
+        expected_revision=draft.revision,
+        reason="Synthetic change",
+        classification="Synthetic grade A",
+        rationale="Synthetic draft basis",
+    )
+    add_line(draft, em_people["author"], code="synthetic-draft", name="Synthetic draft line")
+    draft.refresh_from_db()
+    monitoring.set_trend_rules(
+        actor=em_people["author"],
+        limits=draft,
+        expected_revision=draft.revision,
+        reason="Synthetic trend rules",
+        trend_rules=["drift"],
+        drift_count=6,
+    )
+    before = answer(client, token, {"code": point.code})
+    text = find(client, token, {"code": point.code}).json()["result"]["content"][0]["text"]
+    for withheld in ("Synthetic grade A", "Synthetic draft", "synthetic-draft", "nearer"):
+        assert withheld not in text
+    assert (before["version_in_force"], before["classification"]) == (1, "Grade B")
+
+    approve(draft, em_people["approver"])
+    after = answer(client, token, {"code": point.code})
+    assert after["version_in_force"] == 2
+    assert (after["classification"], after["basis"]) == (
+        "Synthetic grade A",
+        "Synthetic draft basis",
+    )
+    assert after["trend_rules"] == ["6 results in a row each nearer the limit than the one before"]
+    assert [p["code"] for p in after["parameters"]] == ["synthetic-draft", "viable-air"]
+    client.force_login(users["quality"])
+    assert shown_point(client, point)[:2] == ("v2", "Synthetic grade A")
+
+
+def test_the_parameters_come_in_pages_of_at_most_50(client, users, enabled, em_people):
+    lines = [{"code": f"p{n:02d}", "name": f"Synthetic parameter {n}"} for n in range(51)]
+    point, limits = make_point(em_people, code="SYN-MANY", lines=reversed(lines))
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    first = answer(client, token, {"code": point.code})
+    assert [p["code"] for p in first["parameters"]] == [f"p{n:02d}" for n in range(50)]
+    assert (first["page"], first["next_page"]) == (1, 2)
+    second = answer(client, token, {"code": point.code, "page": 2})
+    assert [p["code"] for p in second["parameters"]] == ["p50"]
+    assert (second["page"], second["next_page"]) == (2, None)
+    assert {k: second[k] for k in HELD if k != "parameters"} == {
+        k: first[k] for k in HELD if k != "parameters"
+    }
+    client.force_login(users["quality"])
+    assert shown_version(client, limits)[1] == first["parameters"] + second["parameters"]
+
+    beyond = find(client, token, {"code": point.code, "page": 3}).json()["result"]
+    assert beyond["isError"] is True and "structuredContent" not in beyond
+    assert beyond["content"][0]["text"] == (
+        "find_monitoring_point has 2 pages of parameters for this monitoring point: ask for a "
+        "page from 1 to 2"
+    )
+
+
+@pytest.mark.parametrize("classes", [[], [CLASS]])
+def test_a_page_beyond_the_first_needs_parameters_to_page_through(
+    client, users, enabled, points, classes
+):
+    """Without the class, or without a version in force, an answer has one page."""
+    sign(users["admin"], lookups=["monitoring_points"], classes=classes)
+    token = connect(client, users["quality"])["access_token"]
+    point = points["no_limits"] if classes else points["in_use"]
+    assert answer(client, token, {"code": point.code, "page": 1})["code"] == point.code
+    result = find(client, token, {"code": point.code, "page": 2}).json()["result"]
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == lookups.MONITORING_POINT_ONE_PAGE
+    assert sorted((c.outcome, c.refusal) for c in recorded()) == [
+        (AssistantCall.ANSWERED, ""),
+        (AssistantCall.REFUSED, "invalid_request"),
+    ]
+
+
+@pytest.mark.parametrize("page", [0, -1, True, 1.0, "1", None])
+def test_a_page_that_is_not_a_whole_number_from_1_is_a_tool_error(
+    client, users, enabled, points, page
+):
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    result = find(client, token, {"code": points["in_use"].code, "page": page}).json()["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    assert result["content"][0]["text"] == lookups.MONITORING_POINT_USAGE
+
+
+def test_with_the_class_a_point_the_person_may_not_open_answers_as_not_found(
+    client, users, enabled, points, monkeypatch
+):
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find(client, token, {"code": "SYN-B-99"}).json()["result"]
+    monkeypatch.setattr("monitoring.services.READ_ROLES", ("analyst",))
+    hidden = find(client, token, {"code": points["in_use"].code}).json()["result"]
+    assert hidden == unknown
+    assert "Grade B" not in json.dumps(hidden)
+
+
+def test_with_the_class_the_look_up_still_only_reads(client, users, enabled, em_people, points):
+    point, _limits = ruled(em_people)
+    sign(users["admin"], lookups=["monitoring_points"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [*Point.objects.order_by("pk"), *Limits.objects.order_by("pk")]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        for code in [point.code, *(p.code for p in points.values())]:
+            assert answer(client, token, {"code": code})["code"] == code
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    assert all(
+        any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    # The class reads the version's parameters, but never a reading, excursion or trend alert.
+    reads = " ".join(q["sql"] for q in queries.captured_queries)
+    assert '"monitoring_limitline"' in reads
+    for table in (
+        "monitoring_sample",
+        "monitoring_reading",
+        "monitoring_investigation",
+        "monitoring_covered",
+        "monitoring_coveredtrend",
+    ):
+        assert f'"{table}"' not in reads
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)

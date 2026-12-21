@@ -856,6 +856,25 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "limits": "Approved limits in force",
             "draft_pending": False,
             "url": base + reverse("monitoring:point_detail", args=[em_point.pk]),
+            # The specifications and methods class is on: the version of its limits in force.
+            "version_in_force": 1,
+            "classification": "Grade B",
+            "basis": "Synthetic limits for tests",
+            "trend_rules": [],
+            "parameters": [
+                {
+                    "code": "viable-air",
+                    "name": "Viable particles",
+                    "applies_to": "Taken at any time",
+                    "unit": "CFU/m³",
+                    "result_type": "Count",
+                    "limits_are": "Not more than",
+                    "alert_level": "5",
+                    "action_limit": "10",
+                }
+            ],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(point_facts["url"])
         expect(page.get_by_role("heading", name=re.compile("SYN-EM-01")).first).to_be_visible()
