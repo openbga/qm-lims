@@ -1,6 +1,6 @@
 """Assistant access, second increment: the specification and method look-up groups and the
-specifications and methods class of fields, which adds their titles and the scope of a
-specification.
+specifications and methods class of fields, which adds their titles and the scope, version in
+force and that version's basis of a specification.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -35,6 +35,7 @@ from catalog.tests.factories import (
     numeric_line,
     person,
     specification,
+    window,
 )
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
@@ -53,6 +54,16 @@ SPECIFICATIONS = {
     # An approved version keeps counting once it has expired or been superseded, as on the list.
     "syn-spec-expired": ("Incoming material", "Has approved version", False),
     "syn-spec-superseded": ("In-process", "Has approved version", False),
+}
+# Each specification of the fixture: the version in force now, as its staff page shows it, and the
+# basis of that version. A pending draft, a withdrawn or expired version is never in force.
+IN_FORCE = {
+    "syn-spec-approved": (1, "Synthetic limits for testing only"),
+    "syn-spec-draft": (None, None),
+    "syn-spec-revising": (1, "Synthetic limits for testing only"),
+    "syn-spec-withdrawn": (None, None),
+    "syn-spec-expired": (None, None),
+    "syn-spec-superseded": (2, "Synthetic limits, version 2"),
 }
 # Each method of the fixture: the Status column of the staff method list and Draft pending.
 METHODS = {
@@ -218,10 +229,34 @@ def shown_scope(content):
     return fact.split(" (overlay: ", 1)[0]
 
 
+def shown_in_force(content):
+    """The version number the heading line of the staff specification page shows in force, or
+    None."""
+    meta = content.split('<ul class="vr-page-meta">', 1)[1].split("</ul>", 1)[0]
+    if " in force</li>" not in meta:
+        return None
+    return int(meta.split("Version <strong>", 1)[1].split("</strong>", 1)[0])
+
+
+def shown_basis(client, record, version):
+    """The basis as the Basis fact of the staff page of the version shows it."""
+    revision = record.revisions.get(version=version)
+    page = client.get(reverse("catalog:specification_revision", args=[revision.pk]))
+    assert page.status_code == 200
+    content = page.content.decode()
+    return content.split("<dt>Basis</dt><dd>", 1)[1].split("</dd>", 1)[0]
+
+
 def class_fields(group, record):
     """The fields the specifications and methods class adds to the look-up of a record."""
     if group == "specifications":
-        return {"title": record.title, "scope": record.scope}
+        version, basis = IN_FORCE[record.code]
+        return {
+            "title": record.title,
+            "scope": record.scope,
+            "version_in_force": version,
+            "basis": basis,
+        }
     return {"title": record.title}
 
 
@@ -397,8 +432,8 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
         assert facts["status"] in row
         assert ("Draft pending" in row) is facts["draft_pending"]
 
-    # With the specifications and methods class on, the title and a specification's scope as the
-    # same page shows them.
+    # With the specifications and methods class on, the title and a specification's scope and
+    # version in force as the same page shows them, and that version's basis as its page does.
     sign(users["admin"], classes=[CLASS])
     for code, record in records[group].items():
         facts = find(client, token, group, {"code": code}).json()["result"]["structuredContent"]
@@ -407,6 +442,10 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
         assert shown_title(group, page) == html.escape(facts["title"])
         if group == "specifications":
             assert shown_scope(page) == facts["scope"]
+            assert shown_in_force(page) == facts["version_in_force"]
+            if facts["version_in_force"] is not None:
+                shown = shown_basis(client, record, facts["version_in_force"])
+                assert shown == html.escape(facts["basis"])
 
 
 @pytest.mark.parametrize(
@@ -495,7 +534,8 @@ def titled(group, records):
             reason="Synthetic specification",
         )[0]
         facts = {"material_code": mat.code, "stage": "Incoming material"}
-        added = {"title": TITLE, "scope": SCOPE}
+        # Its only version is a draft, so none is in force and no basis comes back.
+        added = {"title": TITLE, "scope": SCOPE, "version_in_force": None, "basis": None}
     else:
         record = catalog_services.create_method(
             actor=author,
@@ -546,8 +586,14 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
     assert answer() == base
     off = listed()
     # One schema fits both answers: the fields are declared but never required.
+    declared = {
+        "title": {"type": "string"},
+        "scope": {"type": "string"},
+        "version_in_force": {"type": ["integer", "null"]},
+        "basis": {"type": ["string", "null"]},
+    }
     for field in added:
-        assert off["outputSchema"]["properties"][field] == {"type": "string"}
+        assert off["outputSchema"]["properties"][field] == declared[field]
         assert field not in off["outputSchema"]["required"]
     assert off["outputSchema"]["additionalProperties"] is False
     assert "which the laboratory has not switched on" in off["description"]
@@ -576,9 +622,7 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
     assert listed() == off
 
 
-def test_the_fields_are_the_record_s_own_and_no_version_text_comes_with_them(
-    client, users, enabled, records
-):
+def test_no_test_line_limit_or_procedure_comes_with_the_fields(client, users, enabled, records):
     sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     for group in GROUPS:
@@ -588,10 +632,54 @@ def test_the_fields_are_the_record_s_own_and_no_version_text_comes_with_them(
             assert facts["title"] == f"Synthetic {code}"
             # The method look-up has no scope; every fixture specification is general.
             assert facts.get("scope") == ("general" if group == "specifications" else None)
+            if group == "methods":
+                assert "version_in_force" not in facts and "basis" not in facts
             text = result["content"][0]["text"]
-            # Still no basis, limit, test line, procedure or evidence reference.
-            for withheld in ("Synthetic limits", "SOP-SYN", "VAL-SYN", "HPLC", "assay", "%"):
+            # Still no limit, test line, procedure or evidence reference.
+            for withheld in ("SOP-SYN", "VAL-SYN", "HPLC", "assay", "98.0", "%"):
                 assert withheld not in text
+
+
+def test_the_basis_is_the_version_in_force_now_and_follows_approval(
+    client, users, enabled, records
+):
+    """A pending draft's basis is never returned; once the draft is approved and supersedes the
+    version in force, the next call returns the new version and its basis."""
+    sign(users["admin"], lookups=["specifications"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    record = records["specifications"]["syn-spec-revising"]
+
+    def answer():
+        return find(client, token, "specifications", {"code": record.code}).json()["result"][
+            "structuredContent"
+        ]
+
+    draft = record.revisions.get(version=2)
+    assert draft.status == "draft" and draft.basis == "Synthetic limits, version 2"
+    assert (answer()["version_in_force"], answer()["basis"]) == (
+        1,
+        "Synthetic limits for testing only",
+    )
+
+    approve(draft, person("syn-catalog-approver-2", "quality"))
+    assert (answer()["version_in_force"], answer()["basis"]) == (2, "Synthetic limits, version 2")
+    client.force_login(users["quality"])
+    page = client.get(answer()["url"]).content.decode()
+    assert shown_in_force(page) == 2
+    assert shown_basis(client, record, 2) == "Synthetic limits, version 2"
+
+    # An approved version whose effective period has not started yet is not in force.
+    later_start, later_end = window(30, 400)
+    later = catalog_services.new_specification_revision(
+        actor=person("syn-catalog-author-2", "quality"),
+        specification=record,
+        basis="Synthetic limits, version 3",
+        effective_from=later_start,
+        effective_until=later_end,
+        reason="Synthetic future revision",
+    )
+    approve(later, person("syn-catalog-approver-3", "quality"))
+    assert (answer()["version_in_force"], answer()["basis"]) == (2, "Synthetic limits, version 2")
 
 
 # Nothing the look-ups reach signs or changes a record, and the record of calls holds no content
