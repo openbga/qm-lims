@@ -1361,8 +1361,6 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
   In the application: **Assistant access**
 
-  In the application: **Assistant access**
-
   > **Technical notes**
   >
   > - With `specifications_methods` on, `find_monitoring_point` adds `version_in_force` (integer), `classification`, `basis` (strings), `trend_rules` (array of strings), `parameters` (array of at most 50 objects with `code`, `name`, `applies_to`, `unit`, `result_type`, `limits_are` and `action_limit` strings and `alert_level`, a string or null), `page` and `next_page` to its structured result. All but `page` and `next_page` are null when no approved version is in force at the time of the call. Levels and limits are exact decimal strings. The tool takes an optional `page` argument, a whole number from 1. Its output schema in `tools/list` always declares the new fields as optional properties. No migration.

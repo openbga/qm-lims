@@ -1567,10 +1567,9 @@ POINT_FIELDS = ClassFields(
         "limits are a maximum or a minimum (Not more than or Not less than), the alert level "
         "(null when the version sets none) and the action limit, each an exact decimal number "
         "in a string, in pages of at most "
-        f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last. A reading "
-        "beyond the alert level or the action limit is an excursion; a value on a level or "
-        "limit is within it. The version in force, classification, basis, trend rules and "
-        "parameters are null when no approved version is in force now. Only those of the "
+        f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last. The "
+        "version in force, classification, basis, trend rules and parameters are null when no "
+        "approved version is in force now. Only those of the "
         "version in force are returned, never those of a draft or another version, and no "
         "reading, excursion or trend alert comes with them."
     ),
