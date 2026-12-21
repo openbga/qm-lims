@@ -49,8 +49,8 @@ GROUPS = {
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
         "pending and staff page of a specification named by its exact code, and its title, "
-        "scope, version in force and the basis of that version only with the specifications and "
-        "methods class"
+        "scope, version in force and the basis and tests of that version only with the "
+        "specifications and methods class"
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
@@ -136,7 +136,8 @@ CLASSES = {
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
         "the specification or test method, and with the Specifications look-up, the scope of the "
-        "specification, its version in force and the basis of that version"
+        "specification, its version in force and the basis and tests of that version with "
+        "their acceptance criteria"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -182,6 +183,13 @@ INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exa
 INVESTIGATION_CLOSED = "Closed"
 SPECIFICATION_CODE_LENGTH = 60  # catalog.Specification.code
 SPECIFICATION_NOT_FOUND = "Not found: no specification you may open has this exact code."
+SPECIFICATION_USAGE = (
+    "find_specification takes code, the exact specification code (1 to "
+    f"{SPECIFICATION_CODE_LENGTH} characters), and optionally page, a whole number from 1"
+)
+SPECIFICATION_ONE_PAGE = (
+    "find_specification has 1 page for this specification: ask for page 1 or leave page out"
+)
 METHOD_CODE_LENGTH = 60  # catalog.Method.code
 METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
 CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
@@ -577,8 +585,8 @@ FIND_SPECIFICATION = {
         "approved version or No approved version), whether a draft version is pending and the "
         "address of its staff page, where the person signs in to see each version's tests, "
         "limits, basis and effective dates before acting. An approved version may have expired "
-        "or been superseded. No test, limit or method is returned. Read only: nothing is "
-        "changed or signed."
+        "or been superseded. Tests and limits are returned only with the specifications and "
+        "methods class. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -588,7 +596,16 @@ FIND_SPECIFICATION = {
                 "minLength": 1,
                 "maxLength": SPECIFICATION_CODE_LENGTH,
                 "description": "The exact specification code, as the specification list shows it.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the tests of the version in force, from 1, returned only with "
+                    "the specifications and methods class."
+                ),
+            },
         },
         "required": ["code"],
         "additionalProperties": False,
@@ -608,6 +625,36 @@ FIND_SPECIFICATION = {
             "scope": {"type": "string"},
             "version_in_force": {"type": ["integer", "null"]},
             "basis": {"type": ["string", "null"]},
+            "tests": {
+                "type": ["array", "null"],
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "position": {"type": "integer"},
+                        "code": {"type": "string"},
+                        "name": {"type": "string"},
+                        "method": {"type": "string"},
+                        "result_type": {"type": "string"},
+                        "criterion": {"type": "string"},
+                        "rounding": {"type": "string"},
+                        "required": {"type": "string"},
+                    },
+                    "required": [
+                        "position",
+                        "code",
+                        "name",
+                        "method",
+                        "result_type",
+                        "criterion",
+                        "rounding",
+                        "required",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1353,13 +1400,23 @@ SPECIFICATION_FIELDS = ClassFields(
         "the market or customer overlay the specification applies to, and an overlay can name a "
         "customer, as the basis of a version can. The title and scope are given when the "
         "specification is created and do not change from one version to the next. The version "
-        "in force and its basis are null when no approved version applies now; only the basis "
-        "of the version in force is returned, never that of a draft or another version, and "
-        "never a version's tests or limits."
+        "in force and its basis are null when no approved version applies now. The tests of "
+        "the version in force come as the Tests and acceptance criteria table of the version's "
+        "staff page shows them, in its order: the position, test code, name, method code, type "
+        "of result, acceptance criterion with its limits and unit, rounding (Exact, Not "
+        "applicable or the decimals a result is rounded to before comparison) and whether the "
+        "test is required, in pages of at most "
+        f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last, and tests "
+        "is null when no approved version applies now. The acceptance criterion is the text of "
+        "the table: with a decision rule it states the rule with the expanded uncertainty U and "
+        "coverage factor k, and for a table in stages or a sampling plan its summary. The "
+        "replication, retests, rows of a table in stages and where U was evaluated are on the "
+        "version's page. Only the basis and tests of the version in force are returned, never "
+        "those of a draft or another version."
     ),
     off=(
-        "The title, scope, version in force and basis are not returned: they belong to the "
-        "specifications and methods class, which the laboratory has not switched on."
+        "The title, scope, version in force, basis and tests are not returned: they belong to "
+        "the specifications and methods class, which the laboratory has not switched on."
     ),
 )
 
@@ -1753,14 +1810,18 @@ def find_investigation(call, arguments):
 
 
 def find_specification(call, arguments):
-    code = exact(
-        arguments,
-        "find_specification",
-        "code",
-        SPECIFICATION_CODE_LENGTH,
-        "specification code",
-        SPECIFICATION_NOT_FOUND,
-    )
+    code = arguments.get("code")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"code", "page"}
+        or not isinstance(code, str)
+        or not 1 <= len(code) <= SPECIFICATION_CODE_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(SPECIFICATION_USAGE)
+    if "\x00" in code or any(0xD800 <= ord(c) <= 0xDFFF for c in code):
+        raise mcp.NotFound(SPECIFICATION_NOT_FOUND)  # PostgreSQL refuses these in text
     from django.utils import timezone
 
     from catalog import web as staff_pages
@@ -1795,16 +1856,63 @@ def find_specification(call, arguments):
         "draft_pending": spec.drafts,
         "url": call.site + reverse("catalog:specification", args=[spec.pk]),
     }
-    if SPECIFICATIONS_METHODS in call.classes:
-        # As Title and Scope on the staff specification page show them (SPECIFICATION_FIELDS).
-        facts["title"] = spec.title
-        facts["scope"] = spec.scope
-        # The version the same page shows as in force now (catalog.views.specification_detail),
-        # and its basis as Basis on that version's page shows it.
-        in_force = effective_revision(SpecificationRevision, spec, timezone.now())
-        facts["version_in_force"] = in_force.version if in_force else None
-        facts["basis"] = in_force.basis if in_force else None
-    return facts
+    if SPECIFICATIONS_METHODS not in call.classes:
+        if page > 1:
+            raise mcp.BadArguments(SPECIFICATION_ONE_PAGE)
+        return facts
+    # As Title and Scope on the staff specification page show them (SPECIFICATION_FIELDS).
+    facts["title"] = spec.title
+    facts["scope"] = spec.scope
+    # The version the same page shows as in force now (catalog.views.specification_detail),
+    # and its basis as Basis on that version's page shows it.
+    in_force = effective_revision(SpecificationRevision, spec, timezone.now())
+    facts["version_in_force"] = in_force.version if in_force else None
+    facts["basis"] = in_force.basis if in_force else None
+    if in_force is None:
+        if page > 1:
+            raise mcp.BadArguments(SPECIFICATION_ONE_PAGE)
+        return facts | {"tests": None, "page": 1, "next_page": None}
+    # The Tests and acceptance criteria table of that version's page
+    # (catalog.views.specification_revision, catalog/includes/tests_table.html), in its order.
+    lines = in_force.tests.select_related("method")
+    last = max(1, -(-lines.count() // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_specification has {last} page{'s' if last > 1 else ''} of tests for this "
+            f"specification: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "tests": [
+            specification_line(line) for line in lines[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
+def specification_line(line):
+    """One row of the Tests and acceptance criteria table of a specification version's staff
+    page (catalog/includes/tests_table.html), as the specification look-up returns it."""
+    if line.result_type == "qualitative":
+        rounding = "Not applicable"
+    elif line.reporting_decimals is not None:
+        rounding = f"{line.reporting_decimals} decimal{'' if line.reporting_decimals == 1 else 's'}"
+    else:
+        rounding = "Exact"
+    if line.per_container:
+        required = "Required for each sampled container"
+    else:
+        required = "Required" if line.required else "Information only"
+    return {
+        "position": line.position,
+        "code": line.code,
+        "name": line.name,
+        "method": line.method.code,
+        "result_type": line.get_result_type_display(),
+        "criterion": line.limit_text,
+        "rounding": rounding,
+        "required": required,
+    }
 
 
 def find_method(call, arguments):

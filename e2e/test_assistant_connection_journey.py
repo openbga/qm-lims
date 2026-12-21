@@ -599,11 +599,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "draft_pending": True,
             "url": base + reverse("catalog:specification", args=[specification.pk]),
             # The specifications and methods class is on: as Title and Scope on the staff page,
-            # and no version in force or basis while its only version is a draft.
+            # and no version in force, basis or tests while its only version is a draft.
             "title": specification.title,
             "scope": specification.scope,
             "version_in_force": None,
             "basis": None,
+            "tests": None,
+            "page": 1,
+            "next_page": None,
         }
         page.goto(specified["url"])
         expect(page.get_by_text(specification.title, exact=True).first).to_be_visible()
