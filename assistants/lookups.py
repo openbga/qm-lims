@@ -55,8 +55,8 @@ GROUPS = {
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
         "test method named by its exact code, and its title, version in force and the technique, "
-        "controlled procedure and suitability evidence of that version only with the "
-        "specifications and methods class"
+        "controlled procedure, suitability evidence and suitable resources of that version only "
+        "with the specifications and methods class"
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
@@ -139,7 +139,8 @@ CLASSES = {
         "the specification or test method, and with the Specifications look-up, the scope of the "
         "specification, its version in force and the basis and tests of that version with "
         "their acceptance criteria, and with the Methods look-up, the version in force of the "
-        "method and the technique, controlled procedure and suitability evidence of that version"
+        "method and the technique, controlled procedure, suitability evidence and suitable "
+        "resources of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -194,6 +195,9 @@ SPECIFICATION_ONE_PAGE = (
 )
 METHOD_CODE_LENGTH = 60  # catalog.Method.code
 METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
+# catalog.models.MAX_METHOD_RESOURCES: the rows a version lists, capped by add_method_resource
+# (catalog.services) while the version is a draft and frozen once it is approved.
+MAX_METHOD_RESOURCES = 20
 CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
 CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
 STUDY_IDENTIFIER_LENGTH = 60  # stability.Study.identifier
@@ -674,9 +678,9 @@ FIND_METHOD = {
         "version is pending and the address of its staff page, where the person signs in to "
         "see each version's technique, controlled procedure, suitability evidence, resources "
         "and effective dates before acting. An approved version may have expired or been "
-        "superseded. The technique, controlled procedure and suitability evidence are returned "
-        "only with the specifications and methods class. Read only: nothing is changed or "
-        "signed."
+        "superseded. The technique, controlled procedure, suitability evidence and suitable "
+        "resources are returned only with the specifications and methods class. Read only: "
+        "nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -714,6 +718,21 @@ FIND_METHOD = {
                 },
                 "required": ["identifier", "state", "url"],
                 "additionalProperties": False,
+            },
+            "resources": {
+                "type": ["array", "null"],
+                "maxItems": MAX_METHOD_RESOURCES,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "kind": {"type": "string"},
+                        "use": {"type": "string"},
+                        "qualified_for_method": {"type": "boolean"},
+                    },
+                    "required": ["name", "kind", "use", "qualified_for_method"],
+                    "additionalProperties": False,
+                },
             },
         },
         "required": ["code", "status", "draft_pending", "url"],
@@ -1454,18 +1473,24 @@ METHOD_FIELDS = ClassFields(
         "suitability_evidence the report it names and where it is kept, and evidence_record the "
         "laboratory's evidence record the version relies on, with its identifier, state (Approved, "
         "or Withdrawn once quality withdrew it after the version was approved) and staff page, or "
-        "null when the version names an external reference only. The title is given when the "
-        "method is created and does not change from one version to the next. The version in "
-        "force, technique, controlled procedure and suitability evidence are null when no "
-        "approved version applies now. Only those of the version in force are returned, never "
-        "those of a draft or another version, and not the title, performance characteristics or "
-        "conclusion of the evidence record, nor the summary, resources, calculation or other "
-        "settings of the version, which are on the staff pages."
+        "null when the version names an external reference only. The resources are the rows of "
+        "that version's Suitable instruments, reagents and standards table on the staff page, in "
+        "its order: each with its name, kind (Instrument category, Reagent, Reference standard "
+        "or Prepared solution), use (Recorded with every result, or May be used) and whether an "
+        "instrument must also be qualified for the method. An empty list means the version lists "
+        "none, so any instrument, reagent or standard that passes its calibration, release and "
+        "expiry checks may be recorded. The title is given when the method is created and does "
+        "not change from one version to the next. The version in force, technique, controlled "
+        "procedure, suitability evidence and resources are null when no approved version applies "
+        "now. Only those of the version in force are returned, never those of a draft or another "
+        "version, and not the title, performance characteristics or conclusion of the evidence "
+        "record, the instruments and lots the register holds now for each resource, nor the "
+        "summary, calculation or other settings of the version, which are on the staff pages."
     ),
     off=(
-        "The title, version in force, technique, controlled procedure and suitability evidence "
-        "are not returned: they belong to the specifications and methods class, which the "
-        "laboratory has not switched on."
+        "The title, version in force, technique, controlled procedure, suitability evidence and "
+        "resources are not returned: they belong to the specifications and methods class, which "
+        "the laboratory has not switched on."
     ),
 )
 
@@ -2008,7 +2033,28 @@ def find_method(call, arguments):
         if record
         else None
     )
+    # Its Suitable instruments, reagents and standards table (catalog/includes/resources.html),
+    # in its order, without the register column the page adds for the laboratory's own lots.
+    facts["resources"] = (
+        [
+            method_resource(item)
+            for item in in_force.resources.only("name", "kind", "required", "method_qualified")
+        ]
+        if in_force
+        else None
+    )
     return facts
+
+
+def method_resource(item):
+    """One row of the Suitable instruments, reagents and standards table of a method version's
+    staff page (catalog/includes/resources.html), as the method look-up returns it."""
+    return {
+        "name": item.name,
+        "kind": "Instrument category" if item.is_instrument else item.get_kind_display(),
+        "use": "Recorded with every result" if item.required else "May be used",
+        "qualified_for_method": item.method_qualified,
+    }
 
 
 def find_certificate(call, arguments):

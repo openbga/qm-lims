@@ -633,8 +633,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "draft_pending": True,
             "url": base + reverse("catalog:method", args=[method.pk]),
             # The specifications and methods class is on: as the staff page shows it, and no
-            # version in force, technique, controlled procedure or suitability evidence while its
-            # only version is a draft.
+            # version in force, technique, controlled procedure, suitability evidence or resources
+            # while its only version is a draft.
             "title": method.title,
             "version_in_force": None,
             "technique": None,
@@ -642,6 +642,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "suitability_kind": None,
             "suitability_evidence": None,
             "evidence_record": None,
+            "resources": None,
         }
         page.goto(described["url"])
         expect(page.get_by_text(method.title, exact=True).first).to_be_visible()

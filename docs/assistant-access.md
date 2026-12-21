@@ -21,8 +21,8 @@ approval status, whether a draft is pending and staff link of a specification na
 code, and the Methods group the code, approval status, whether a draft is pending and staff link
 of a test method named by its exact code, and its title (and a specification's scope, version in
 force and the basis and tests of that version, and a method's version in force and the technique,
-controlled procedure and suitability evidence of that version) only with the specifications and
-methods class of fields. The
+controlled procedure, suitability evidence and suitable resources of that version) only with the
+specifications and methods class of fields. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, and its recipient only with
 the suppliers and recipients class of fields. The Stability studies group returns the
