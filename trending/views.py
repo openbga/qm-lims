@@ -152,13 +152,19 @@ def evaluation_state(evaluation):
     return status(evaluation.get_outcome_display(), tone)
 
 
-def rules_text(limits):
+def rules_in_words(limits):
+    """Each rule of a version with its settings, which the assistant look-up of trend charts
+    returns too."""
     if limits.basis == Limits.Basis.STABILITY:
-        return "; ".join(describe_stability(rule, limits) for rule in limits.rules)
-    return "; ".join(
+        return [describe_stability(rule, limits) for rule in limits.rules]
+    return [
         describe(rule, run_length=limits.run_length, trend_length=limits.trend_length)
         for rule in limits.rules
-    )
+    ]
+
+
+def rules_text(limits):
+    return "; ".join(rules_in_words(limits))
 
 
 def study_url(study):

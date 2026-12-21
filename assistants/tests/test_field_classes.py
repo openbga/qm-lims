@@ -185,6 +185,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
         "find_monitoring_point": lookups.FIND_MONITORING_POINT,
+        "find_trend_chart": lookups.FIND_TREND_CHART,
     }
     snapshots = {name: repr(definition) for name, definition in with_fields.items()}
     sign(users["admin"], lookups=list(lookups.GROUPS), classes=list(lookups.CLASSES))
@@ -254,7 +255,9 @@ def test_the_approval_page_lists_a_class_only_with_a_look_up_that_returns_it(
     assert not shown()
 
 
-@pytest.mark.parametrize("group", ["specifications", "methods", "monitoring_points"])
+@pytest.mark.parametrize(
+    "group", ["specifications", "methods", "monitoring_points", "trend_charts"]
+)
 def test_the_approval_page_lists_the_specifications_and_methods_class_with_its_look_ups(
     client, users, enabled, group
 ):
@@ -288,9 +291,9 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["methods"], [titles, CLASS]) == [titles]
     assert lookups.classes_in_use(["methods", "suppliers"], [CLASS, titles]) == [titles, CLASS]
     assert lookups.classes_in_use(["monitoring_points"], [titles, CLASS]) == [titles]
-    others = [
-        g for g in lookups.GROUPS if g not in ("specifications", "methods", "monitoring_points")
-    ]
+    assert lookups.classes_in_use(["trend_charts"], [titles, CLASS]) == [titles]
+    returning = ("specifications", "methods", "monitoring_points", "trend_charts")
+    others = [g for g in lookups.GROUPS if g not in returning]
     assert lookups.classes_in_use(others, [titles]) == []
 
 

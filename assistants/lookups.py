@@ -110,7 +110,9 @@ GROUPS = {
     "trend_charts": (
         "Trend charts: the identifier, kind, test code, whether an approved version is in "
         "force, whether a draft is pending and staff page of a trend chart named by its exact "
-        "identifier, without its results, limits, rules or out-of-trend alerts"
+        "identifier, without its results or out-of-trend alerts, and its version in force with "
+        "the basis, limits and rules of that version only with the specifications and methods "
+        "class"
     ),
     "trend_evaluations": (
         "Out-of-trend evaluations: the identifier, status (open or concluded), chart identifier "
@@ -144,7 +146,9 @@ CLASSES = {
         "method and the technique, controlled procedure, suitability evidence and suitable "
         "resources of that version, and with the Monitoring points look-up, the version in force "
         "of the limits of the point and the classification, basis, trend rules and alert levels "
-        "and action limits of that version"
+        "and action limits of that version, and with the Trend charts look-up, the version in "
+        "force of the chart and the basis, unit, center line, standard deviation, limits and "
+        "rules of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -1269,9 +1273,11 @@ FIND_TREND_CHART = {
         "draft version is pending and the address of its staff page, where the person signs "
         "in before acting to see what it follows, its results, the limits and rules in force, "
         "its out-of-trend alerts not yet evaluated and its evaluations. No material, medium, "
-        "result, limit, rule, alert, date or person is returned, and Approved version in force "
-        "does not say that the chart has no alert waiting. Out-of-trend evaluations are found "
-        "with find_trend_evaluation. Read only: nothing is changed or signed."
+        "result, alert, date or person is returned, and Approved version in force does not say "
+        "that the chart has no alert waiting. The version in force with its basis, limits and "
+        "rules is returned only with the specifications and methods class. Out-of-trend "
+        "evaluations are found with find_trend_evaluation. Read only: nothing is changed or "
+        "signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1295,6 +1301,16 @@ FIND_TREND_CHART = {
             "version": {"type": "string"},
             "draft_pending": {"type": "boolean"},
             "url": {"type": "string"},
+            # The specifications and methods class (CHART_FIELDS): returned only while it is on.
+            "version_in_force": {"type": ["integer", "null"]},
+            "limits_from": {"type": ["string", "null"]},
+            "basis": {"type": ["string", "null"]},
+            "unit": {"type": ["string", "null"]},
+            "center_line": {"type": ["string", "null"]},
+            "standard_deviation": {"type": ["string", "null"]},
+            "lower_limit": {"type": ["string", "null"]},
+            "upper_limit": {"type": ["string", "null"]},
+            "rules": {"type": ["array", "null"], "items": {"type": "string"}},
         },
         "required": ["identifier", "kind", "test_code", "version", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1577,6 +1593,34 @@ POINT_FIELDS = ClassFields(
         "The version in force, classification, basis, trend rules and parameters are not "
         "returned: they belong to the specifications and methods class, which the laboratory "
         "has not switched on."
+    ),
+)
+
+
+CHART_FIELDS = ClassFields(
+    SPECIFICATIONS_METHODS,
+    on=(
+        "The laboratory switched the specifications and methods class on, so the version "
+        "approved by quality and in force now is also returned, as Limits in force (Rules in "
+        "force, on a chart of stability results) on the staff chart page shows it, with its "
+        "rules in words as Rules on that page shows them; a result that breaks one of them "
+        "raises an out-of-trend alert. As the version's staff page shows them come its basis "
+        "(Basis of the limits or Basis of the rules: why these limits and rules), where its "
+        "limits come from (Computed from a baseline of results, or Entered), the center line, "
+        "the standard deviation and the lower and upper limits, each an exact decimal number in "
+        "a string, or null when the version sets none, and the unit of the chart they are in "
+        "(empty for a productivity ratio, which has none). These are limits for judging a "
+        "trend, not the acceptance criteria of the specification. A chart of stability results "
+        "has rules and no limits, so where its limits come from, the center line, standard "
+        "deviation and limits are null; its rules state their own settings. All of these are "
+        "null when no approved version is in force now. Only those of the version in force are "
+        "returned, never those of a draft or another version, and no result, baseline period or "
+        "result, or alert comes with them."
+    ),
+    off=(
+        "The version in force, where its limits come from, its basis, unit, center line, "
+        "standard deviation, limits and rules are not returned: they belong to the "
+        "specifications and methods class, which the laboratory has not switched on."
     ),
 )
 
@@ -2679,6 +2723,7 @@ def find_trend_chart(call, arguments):
     )
     from django.db.models import Exists, OuterRef
 
+    from catalog.units import plain
     from laboratory.ui import CANONICAL_ID
     from trending import views as staff_pages
     from trending.models import Chart, Limits
@@ -2693,30 +2738,61 @@ def find_trend_chart(call, arguments):
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(TREND_CHART_NOT_FOUND)  # not an identifier a chart can have
 
-    def having(state):
-        return Exists(Limits.objects.filter(chart=OuterRef("pk"), state=state))
-
     chart = (
         Chart.objects.filter(pk=int(number))
-        .only("pk", "kind", "test_code")
+        .only("pk", "kind", "test_code", "unit")
         .annotate(
-            # The list's Status filter: No approved version and Version drafted. An approved
-            # version stays in force until approving the next one supersedes it.
-            approved=having(Limits.State.APPROVED),
-            drafts=having(Limits.State.DRAFT),
+            # The Version drafted choice of the list's Status filter.
+            drafts=Exists(Limits.objects.filter(chart=OuterRef("pk"), state=Limits.State.DRAFT))
         )
         .first()
     )
     if chart is None:
         raise mcp.NotFound(TREND_CHART_NOT_FOUND)
-    return {
+    # An approved version stays in force until approving the next one supersedes it. The results
+    # of its baseline, which the frozen content repeats, are left unread.
+    in_force = (
+        chart.versions.filter(state=Limits.State.APPROVED, superseded_at__isnull=True)
+        .defer("baseline", "content")
+        .first()
+    )
+    facts = {
         "identifier": chart.identifier,
         "kind": chart.get_kind_display(),
         "test_code": chart.test_code,
         # Not the list's State column, which counts the open alerts, from the results.
-        "version": VERSION_IN_FORCE if chart.approved else NO_VERSION,
+        "version": VERSION_IN_FORCE if in_force else NO_VERSION,
         "draft_pending": chart.drafts,
         "url": call.site + reverse("trending:chart_detail", args=[chart.pk]),
+    }
+    if SPECIFICATIONS_METHODS not in call.classes:
+        return facts
+    if in_force is None:
+        held = (
+            "version_in_force",
+            "limits_from",
+            "basis",
+            "unit",
+            "center_line",
+            "standard_deviation",
+            "lower_limit",
+            "upper_limit",
+            "rules",
+        )
+        return facts | dict.fromkeys(held)
+    # The facts of the staff chart page (trending.views.chart_detail) and of the version's page
+    # (trending.views.limits_facts); rules for stability results state no Basis fact there.
+    ruled = in_force.basis == Limits.Basis.STABILITY
+    return facts | {
+        "version_in_force": in_force.version,
+        "limits_from": None if ruled else in_force.get_basis_display(),
+        "basis": in_force.rationale,
+        "unit": chart.unit,
+        "center_line": plain(in_force.center),
+        "standard_deviation": plain(in_force.sigma),
+        "lower_limit": plain(in_force.lower),
+        "upper_limit": plain(in_force.upper),
+        "rules": staff_pages.rules_in_words(in_force),
     }
 
 
@@ -2864,7 +2940,7 @@ TOOLS = {
             find_excursion_investigation,
         ),
         Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point, (POINT_FIELDS,)),
-        Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart),
+        Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_FIELDS,)),
         Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
         Tool(FIND_TRAINING_RECORD, "training_records", find_training_record),
         Tool(FIND_QUALIFICATION, "qualifications", find_qualification),

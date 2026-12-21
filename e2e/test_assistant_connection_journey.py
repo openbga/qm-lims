@@ -894,6 +894,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "version": "Approved version in force",
             "draft_pending": False,
             "url": base + reverse("trending:chart_detail", args=[chart.pk]),
+            # The specifications and methods class is on: the version of its limits in force.
+            "version_in_force": 1,
+            "limits_from": "Entered",
+            "basis": "Synthetic alert limits from SOP-SYN-TREND",
+            "unit": "%",
+            "center_line": "100",
+            "standard_deviation": None,
+            "lower_limit": "98.5",
+            "upper_limit": "101.5",
+            "rules": ["A result outside the limits"],
         }
         page.goto(chart_facts["url"])
         expect(page.get_by_role("heading", name=chart_title)).to_be_visible()
