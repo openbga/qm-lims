@@ -921,6 +921,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tools `find_trend_chart` (argument `identifier`, 1 to 21 characters, `TC-` and a canonical record number; structured result `identifier`, `kind`, `test_code`, `version`, `draft_pending`, `url`) and `find_trend_evaluation` (argument `identifier`, 1 to 22 characters, `OOT-` and a canonical record number; structured result `identifier`, `status`, `chart`, `url`), listed by `tools/list` only while the `trend_charts` or `trend_evaluations` group is in `AssistantAccess.lookups`. Both apply the rule of the staff trend pages, now one function, `trending.views.access`, that the pages call too. Not-found answers, schema errors and the record of calls behave as for `find_excursion_investigation`. No migration: the groups are new allowed values of the existing setting.
 
+- **Added**: A connected AI assistant can read the title of a specification or test method, with a new class of fields · Account access · 2026-12-20 · [#259](https://github.com/openbga/qm-lims/pull/259)
+
+  **Change assistant access** offers a second class of fields, **Specifications and methods**. With it switched on, the **Specifications** and **Methods** look-ups also return the title of the specification or test method, as its page shows it. No version's basis, tests, limits or procedure is returned. Switching the class off removes the title from the next answer of every open connection.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With `specifications_methods` on, `find_specification` and `find_method` add `title` (a string) to their structured result. Their output schemas in `tools/list` always declare `title` as an optional property, so an answer fits a schema listed before the setting changed; only the description says whether it is returned. No migration.
+
 - **Added**: A connected AI assistant can read who a certificate is issued to, with the suppliers and recipients class · Account access · 2026-12-20 · [#258](https://github.com/openbga/qm-lims/pull/258)
 
   With the **Suppliers and recipients** class of fields switched on in **Change assistant access**, the **Certificates** look-up also returns the recipient a certificate of analysis is issued to, as **Issued to** on the certificate page shows it, and none for a general certificate. The recipients listed to be told of a withdrawal are still not returned. Switching the class off removes the recipient from the next answer of every open connection. The class's label now names both look-ups.

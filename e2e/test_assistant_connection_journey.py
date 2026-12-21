@@ -122,7 +122,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "training_records",
             "qualifications",
         ],
-        classes=["suppliers_recipients"],
+        classes=["specifications_methods", "suppliers_recipients"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -432,6 +432,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["training_records"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["qualifications"], exact=False)).to_be_visible()
+        expect(page.get_by_text(CLASSES["specifications_methods"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["suppliers_recipients"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
@@ -597,8 +598,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "No approved version",
             "draft_pending": True,
             "url": base + reverse("catalog:specification", args=[specification.pk]),
+            # The specifications and methods class is on: as Title on the staff page.
+            "title": specification.title,
         }
         page.goto(specified["url"])
+        expect(page.get_by_text(specification.title, exact=True).first).to_be_visible()
         expect(page.get_by_role("heading", name="spec-test-001")).to_be_visible()
         expect(page.get_by_text("Incoming material").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-specification-page.png"), full_page=True)
@@ -617,8 +621,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "No approved version",
             "draft_pending": True,
             "url": base + reverse("catalog:method", args=[method.pk]),
+            # The specifications and methods class is on: as the staff page shows it.
+            "title": method.title,
         }
         page.goto(described["url"])
+        expect(page.get_by_text(method.title, exact=True).first).to_be_visible()
         expect(page.get_by_role("heading", name="method-test-001")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-method-page.png"), full_page=True)
         page.goto(base + reverse("catalog:methods") + "?q=method-test-001")
