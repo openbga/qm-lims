@@ -1058,8 +1058,8 @@ def test_the_evidence_record_relied_on_comes_with_its_state_and_staff_page(
     )
     # The record's staff page opens for the same person.
     assert client.get(held["url"]).status_code == 200
-    # Nothing else of the record: its title, intended use, protocol, report link, conclusion and
-    # characteristics stay on its staff page.
+    # Nothing else of the record: its title, procedure studied, intended use, source, protocol,
+    # report link, conclusion and characteristics stay on its staff page.
     withheld = ("title", "procedure_ref", "intended_use", "protocol_ref", "report_url", "statement")
     for field in withheld:
         assert evidence_records.FIELDS[field] not in text
