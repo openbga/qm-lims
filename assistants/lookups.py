@@ -48,8 +48,8 @@ GROUPS = {
     ),
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
-        "pending and staff page of a specification named by its exact code, and its title "
-        "only with the specifications and methods class"
+        "pending and staff page of a specification named by its exact code, and its title and "
+        "scope only with the specifications and methods class"
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
@@ -134,7 +134,8 @@ SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
-        "the specification or test method"
+        "the specification or test method, and with the Specifications look-up, the scope of the "
+        "specification"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -603,6 +604,7 @@ FIND_SPECIFICATION = {
             # The specifications and methods class (SPECIFICATION_FIELDS): returned only while it
             # is on.
             "title": {"type": "string"},
+            "scope": {"type": "string"},
         },
         "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1341,13 +1343,15 @@ class Tool:
 SPECIFICATION_FIELDS = ClassFields(
     SPECIFICATIONS_METHODS,
     on=(
-        "The laboratory switched the specifications and methods class on, so the title of the "
-        "specification is also returned, as its staff page shows it. The title is given when "
-        "the specification is created and is not part of an approved version."
+        "The laboratory switched the specifications and methods class on, so the title and "
+        "scope of the specification are also returned, as its staff page shows them. The scope "
+        "is general, or the market or customer overlay the specification applies to, and an "
+        "overlay can name a customer. The title and scope are given when the specification is "
+        "created and do not change from one version to the next."
     ),
     off=(
-        "The title is not returned: it belongs to the specifications and methods class, which "
-        "the laboratory has not switched on."
+        "The title and scope are not returned: they belong to the specifications and methods "
+        "class, which the laboratory has not switched on."
     ),
 )
 
@@ -1357,7 +1361,7 @@ METHOD_FIELDS = ClassFields(
     on=(
         "The laboratory switched the specifications and methods class on, so the title of the "
         "method is also returned, as its staff page shows it. The title is given when the "
-        "method is created and is not part of an approved version."
+        "method is created and does not change from one version to the next."
     ),
     off=(
         "The title is not returned: it belongs to the specifications and methods class, which "
@@ -1761,7 +1765,7 @@ def find_specification(call, arguments):
     spec = (
         Specification.objects.filter(code=code)
         .select_related("material")
-        .only("pk", "code", "title", "stage", "material__code")
+        .only("pk", "code", "title", "stage", "scope", "material__code")
         .annotate(
             approved=having_revision(
                 SpecificationRevision, "specification", RevisionStatus.APPROVED
@@ -1781,8 +1785,9 @@ def find_specification(call, arguments):
         "url": call.site + reverse("catalog:specification", args=[spec.pk]),
     }
     if SPECIFICATIONS_METHODS in call.classes:
-        # As Title on the staff specification page shows it (SPECIFICATION_FIELDS).
+        # As Title and Scope on the staff specification page show them (SPECIFICATION_FIELDS).
         facts["title"] = spec.title
+        facts["scope"] = spec.scope
     return facts
 
 
