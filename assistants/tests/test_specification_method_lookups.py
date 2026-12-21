@@ -27,10 +27,12 @@ from assistants.tests.test_connections import CLIENT, call, connect, sign
 from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog import forms as catalog_forms
 from catalog import services as catalog_services
 from catalog.models import Method, MethodRevision, Specification, SpecificationRevision
 from catalog.tests.factories import (
     approve,
+    count_line,
     material,
     method_revision,
     numeric_line,
@@ -38,6 +40,9 @@ from catalog.tests.factories import (
     specification,
     window,
 )
+from catalog.tests.test_decision_rules import GUARDED
+from catalog.tests.test_sample_units import data as unit_plan_data
+from catalog.tests.test_stage_tables import form_data, plan_line
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 
@@ -329,7 +334,8 @@ def shown_tests(client, record, version):
     page = client.get(reverse("catalog:specification_revision", args=[revision.pk]))
     assert page.status_code == 200
     content = page.content.decode()
-    table = content.split("<caption", 1)[1].split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    table = content.split("Tests and acceptance criteria</caption>", 1)[1]
+    table = table.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
     shown = []
     for row in re.findall(r"<tr>(.*?)</tr>", table, re.S):
         cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)
@@ -815,6 +821,45 @@ def test_the_basis_and_tests_are_the_version_in_force_now_and_follow_approval(
     approve(later, person("syn-catalog-approver-3", "quality"))
     assert in_force() == (2, "Synthetic limits, version 2", [ASSAY, WATER])
     assert shown_in_force(client.get(url).content.decode()) == 2
+
+
+def test_every_kind_of_line_comes_as_the_staff_table_shows_it(client, users, enabled, records):
+    """A line judged in stages, a sample-unit plan, a sampling plan for each sampled container, a
+    numeric line with a guarded decision rule and a plain count, each as the version page shows
+    it: the criterion holds the decision rule with U and k and the plan or table summary."""
+    author = person("syn-catalog-kinds", "quality")
+    method = Method.objects.get(code=METHOD)
+    record, draft = specification(author, material(author, code="syn-mat-0094"), "syn-spec-kinds")
+    for data in (form_data(method), unit_plan_data(method, position="2")):
+        form = catalog_forms.TestLineForm(data)
+        assert form.is_valid(), form.errors
+        catalog_services.add_test_line(actor=author, revision=draft, **form.cleaned_data)
+    plan_line(author, draft, method, position=3, per_container=True)
+    numeric_line(author, draft, method, low="95.0", high="105.0", position=4, **GUARDED)
+    count_line(author, draft, method, position=5)
+    approve(draft, person("syn-catalog-approver-5", "quality"))
+    sign(users["admin"], lookups=["specifications"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    facts = find(client, token, "specifications", {"code": record.code}).json()["result"][
+        "structuredContent"
+    ]
+    client.force_login(users["quality"])
+    assert facts["tests"] == shown_tests(client, record, 1)
+    lines = {t["code"]: t for t in facts["tests"]}
+    assert list(lines) == ["dissolution", "units", "major_defects", "assay", "tamc"]
+    assert lines["dissolution"]["rounding"] == "0 decimals"
+    assert "(acceptance table in stages)" in lines["dissolution"]["criterion"]
+    assert "m = 10" in lines["units"]["criterion"]
+    assert "(sampling by attributes)" in lines["major_defects"]["criterion"]
+    assert lines["major_defects"]["required"] == "Required for each sampled container"
+    assert "U = 0.8 %" in lines["assay"]["criterion"]
+    assert "k = 2" in lines["assay"]["criterion"]
+    assert (lines["tamc"]["result_type"], lines["tamc"]["criterion"]) == (
+        "Count (whole number)",
+        "\u2264 1000 CFU/g",
+    )
+    # Where U was evaluated stays on the version page.
+    assert GUARDED["uncertainty_basis"] not in json.dumps(facts)
 
 
 def test_the_tests_come_in_pages_of_at_most_fifty(client, users, enabled, records):

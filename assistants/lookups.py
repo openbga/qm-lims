@@ -1407,9 +1407,12 @@ SPECIFICATION_FIELDS = ClassFields(
         "applicable or the decimals a result is rounded to before comparison) and whether the "
         "test is required, in pages of at most "
         f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last, and tests "
-        "is null when no approved version applies now. The replication, retests, stages and "
-        "uncertainty of a test are on the version's page. Only the basis and tests of the "
-        "version in force are returned, never those of a draft or another version."
+        "is null when no approved version applies now. The acceptance criterion is the text of "
+        "the table: with a decision rule it states the rule with the expanded uncertainty U and "
+        "coverage factor k, and for a table in stages or a sampling plan its summary. The "
+        "replication, retests, rows of a table in stages and where U was evaluated are on the "
+        "version's page. Only the basis and tests of the version in force are returned, never "
+        "those of a draft or another version."
     ),
     off=(
         "The title, scope, version in force, basis and tests are not returned: they belong to "
