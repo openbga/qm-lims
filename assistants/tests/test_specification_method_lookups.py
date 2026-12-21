@@ -122,10 +122,14 @@ METHODS = {
     "syn-method-withdrawn": ("No approved version", False),
     "syn-method-expired": ("Has approved version", False),
     "syn-method-superseded": ("Has approved version", False),
+    # Its only version is approved but starts later: listed as approved, yet none is in force.
+    "syn-method-later": ("Has approved version", False),
 }
 # A second version of a method, with its own technique and controlled procedure.
 SECOND_TECHNIQUE = "Synthetic UV-Vis v2"
 SECOND_PROCEDURE = "SOP-SYN-second rev 2"
+# Its summary, shown on the staff page and never returned.
+SECOND_SUMMARY = "Synthetic summary of version 2"
 # Each method of the fixture: the version in force now, as its staff page shows it, and the
 # technique and controlled procedure of that version. A pending draft, a withdrawn or expired
 # version is never in force.
@@ -136,6 +140,7 @@ METHODS_IN_FORCE = {
     "syn-method-withdrawn": (None, None, None),
     "syn-method-expired": (None, None, None),
     "syn-method-superseded": (2, SECOND_TECHNIQUE, SECOND_PROCEDURE),
+    "syn-method-later": (None, None, None),
 }
 
 
@@ -151,6 +156,7 @@ def second_version(author, method, days=None):
         document_ref=SECOND_PROCEDURE,
         suitability_kind="validation",
         suitability_ref="VAL-SYN-second",
+        summary=SECOND_SUMMARY,
         effective_from=start,
         effective_until=end,
         reason="Synthetic revision",
@@ -200,6 +206,7 @@ def records():
     approve(second_version(author, superseded.method), approver)
     superseded.refresh_from_db()
     assert superseded.superseded_by is not None
+    approve(method("syn-method-later", (30, 400)), approver)
     methods = {m.code: m for m in Method.objects.filter(code__in=METHODS)}
 
     # Each specification tests with the approved method, as approval requires a test line.
@@ -856,7 +863,7 @@ def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabl
                 assert procedures == ({in_force} if in_force else set())
                 if code == "syn-method-revising":
                     assert SECOND_TECHNIQUE not in text and SECOND_PROCEDURE not in text
-                withheld = ("VAL-SYN", "validation", "Synthetic method")
+                withheld = ("VAL-SYN", "validation", "Synthetic summary")
             else:
                 assert facts["tests"] == TESTS[code]
                 withheld = ("SOP-SYN", "VAL-SYN", "HPLC")
