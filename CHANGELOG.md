@@ -1355,7 +1355,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Low impact
 
-- **Added**: A connected AI assistant can read the scope of a specification with the specifications and methods class · Account access · 2026-12-20
+- **Added**: A connected AI assistant can read the scope of a specification with the specifications and methods class · Account access · 2026-12-20 · [#260](https://github.com/openbga/qm-lims/pull/260)
 
   With the **Specifications and methods** class of fields switched on, the **Specifications** look-up also returns the scope of the specification: **general**, or the market or customer overlay it applies to, as **Scope** on its page shows it. An overlay can name a customer, so the scope is off with the rest of the class until an administrator switches it on. Switching the class off removes the scope from the next answer of every open connection.
 

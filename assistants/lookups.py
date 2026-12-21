@@ -1347,7 +1347,7 @@ SPECIFICATION_FIELDS = ClassFields(
         "scope of the specification are also returned, as its staff page shows them. The scope "
         "is general, or the market or customer overlay the specification applies to, and an "
         "overlay can name a customer. The title and scope are given when the specification is "
-        "created and are not part of an approved version."
+        "created and do not change from one version to the next."
     ),
     off=(
         "The title and scope are not returned: they belong to the specifications and methods "
@@ -1361,7 +1361,7 @@ METHOD_FIELDS = ClassFields(
     on=(
         "The laboratory switched the specifications and methods class on, so the title of the "
         "method is also returned, as its staff page shows it. The title is given when the "
-        "method is created and is not part of an approved version."
+        "method is created and does not change from one version to the next."
     ),
     off=(
         "The title is not returned: it belongs to the specifications and methods class, which "
