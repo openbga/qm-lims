@@ -1,5 +1,6 @@
 """Assistant access, second increment: the specification and method look-up groups and the
-specifications and methods class of fields, which adds their titles.
+specifications and methods class of fields, which adds their titles and the scope of a
+specification.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -210,6 +211,20 @@ def shown_title(group, content):
     return meta.rsplit("<li>", 1)[1].split("</li>", 1)[0]
 
 
+def shown_scope(content):
+    """The scope as the Scope fact of the staff specification page shows it, without the note that
+    follows an overlay."""
+    fact = content.split("<dt>Scope</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    return fact.split(" (overlay: ", 1)[0]
+
+
+def class_fields(group, record):
+    """The fields the specifications and methods class adds to the look-up of a record."""
+    if group == "specifications":
+        return {"title": record.title, "scope": record.scope}
+    return {"title": record.title}
+
+
 def recorded(group):
     return AssistantCall.objects.filter(operation=f"tools/call {GROUPS[group][0]}")
 
@@ -382,13 +397,16 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
         assert facts["status"] in row
         assert ("Draft pending" in row) is facts["draft_pending"]
 
-    # With the specifications and methods class on, the title as the same page shows it.
+    # With the specifications and methods class on, the title and a specification's scope as the
+    # same page shows them.
     sign(users["admin"], classes=[CLASS])
     for code, record in records[group].items():
         facts = find(client, token, group, {"code": code}).json()["result"]["structuredContent"]
-        assert facts == expected(group, code, record) | {"title": record.title}
+        assert facts == expected(group, code, record) | class_fields(group, record)
         page = client.get(facts["url"]).content.decode()
         assert shown_title(group, page) == html.escape(facts["title"])
+        if group == "specifications":
+            assert shown_scope(page) == facts["scope"]
 
 
 @pytest.mark.parametrize(
@@ -454,6 +472,8 @@ def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
 
 # A title with characters a page escapes, given when the record is created.
 TITLE = "Synthetic assay & identity <HPLC> \u2265 98.0 %"
+# An overlay scope naming a synthetic customer, as a specification may be scoped.
+SCOPE = "syn-customer-0042"
 
 
 def titled(group, records):
@@ -468,13 +488,14 @@ def titled(group, records):
             title=TITLE,
             material=mat,
             stage="incoming",
-            scope="syn-titled",
+            scope=SCOPE,
             basis="Synthetic limits for testing only",
             effective_from=start,
             effective_until=end,
             reason="Synthetic specification",
         )[0]
         facts = {"material_code": mat.code, "stage": "Incoming material"}
+        added = {"title": TITLE, "scope": SCOPE}
     else:
         record = catalog_services.create_method(
             actor=author,
@@ -489,20 +510,25 @@ def titled(group, records):
             reason="Synthetic method",
         )[0]
         facts = {}
-    return record, {
-        "code": record.code,
-        **facts,
-        "status": "No approved version",
-        "draft_pending": True,
-        "url": staff_link(group, record),
-    }
+        added = {"title": TITLE}
+    return (
+        record,
+        added,
+        {
+            "code": record.code,
+            **facts,
+            "status": "No approved version",
+            "draft_pending": True,
+            "url": staff_link(group, record),
+        },
+    )
 
 
 @pytest.mark.parametrize("group", GROUPS)
-def test_the_class_adds_the_title_and_switching_it_off_removes_it(
+def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
     client, users, enabled, records, group
 ):
-    record, base = titled(group, records)
+    record, added, base = titled(group, records)
     assert record.title == TITLE
     sign(users["admin"], lookups=[group])
     token = connect(client, users["quality"])["access_token"]
@@ -519,9 +545,10 @@ def test_the_class_adds_the_title_and_switching_it_off_removes_it(
 
     assert answer() == base
     off = listed()
-    # One schema fits both answers: the title is declared but never required.
-    assert off["outputSchema"]["properties"]["title"] == {"type": "string"}
-    assert "title" not in off["outputSchema"]["required"]
+    # One schema fits both answers: the fields are declared but never required.
+    for field in added:
+        assert off["outputSchema"]["properties"][field] == {"type": "string"}
+        assert field not in off["outputSchema"]["required"]
     assert off["outputSchema"]["additionalProperties"] is False
     assert "which the laboratory has not switched on" in off["description"]
 
@@ -530,23 +557,26 @@ def test_the_class_adds_the_title_and_switching_it_off_removes_it(
     assert answer() == base
     assert listed() == off
 
-    # The same connection: the next call reads the class, and the title comes back exactly.
+    # The same connection: the next call reads the class, and the fields come back exactly.
     sign(users["admin"], classes=[CLASS])
-    assert answer() == base | {"title": TITLE}
+    assert answer() == base | added
     on = listed()
     assert on["outputSchema"] == off["outputSchema"]
     assert "switched the specifications and methods class on" in on["description"]
 
-    # The staff page shows the same title.
+    # The staff page shows the same title and scope.
     client.force_login(users["quality"])
-    assert shown_title(group, client.get(base["url"]).content.decode()) == html.escape(TITLE)
+    page = client.get(base["url"]).content.decode()
+    assert shown_title(group, page) == html.escape(TITLE)
+    if group == "specifications":
+        assert shown_scope(page) == SCOPE
 
     sign(users["admin"], classes=[])
     assert answer() == base
     assert listed() == off
 
 
-def test_the_title_is_the_record_s_own_and_no_version_text_comes_with_it(
+def test_the_fields_are_the_record_s_own_and_no_version_text_comes_with_them(
     client, users, enabled, records
 ):
     sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
@@ -554,7 +584,10 @@ def test_the_title_is_the_record_s_own_and_no_version_text_comes_with_it(
     for group in GROUPS:
         for code in records[group]:
             result = find(client, token, group, {"code": code}).json()["result"]
-            assert result["structuredContent"]["title"] == f"Synthetic {code}"
+            facts = result["structuredContent"]
+            assert facts["title"] == f"Synthetic {code}"
+            # The method look-up has no scope; every fixture specification is general.
+            assert facts.get("scope") == ("general" if group == "specifications" else None)
             text = result["content"][0]["text"]
             # Still no basis, limit, test line, procedure or evidence reference.
             for withheld in ("Synthetic limits", "SOP-SYN", "VAL-SYN", "HPLC", "assay", "%"):
