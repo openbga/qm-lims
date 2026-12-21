@@ -921,7 +921,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - New MCP tools `find_trend_chart` (argument `identifier`, 1 to 21 characters, `TC-` and a canonical record number; structured result `identifier`, `kind`, `test_code`, `version`, `draft_pending`, `url`) and `find_trend_evaluation` (argument `identifier`, 1 to 22 characters, `OOT-` and a canonical record number; structured result `identifier`, `status`, `chart`, `url`), listed by `tools/list` only while the `trend_charts` or `trend_evaluations` group is in `AssistantAccess.lookups`. Both apply the rule of the staff trend pages, now one function, `trending.views.access`, that the pages call too. Not-found answers, schema errors and the record of calls behave as for `find_excursion_investigation`. No migration: the groups are new allowed values of the existing setting.
 
-- **Added**: A connected AI assistant can read the title of a specification or test method, with a new class of fields · Account access · 2026-12-20
+- **Added**: A connected AI assistant can read the title of a specification or test method, with a new class of fields · Account access · 2026-12-20 · [#259](https://github.com/openbga/qm-lims/pull/259)
 
   **Change assistant access** offers a second class of fields, **Specifications and methods**. With it switched on, the **Specifications** and **Methods** look-ups also return the title of the specification or test method, as its page shows it. No version's basis, tests, limits or procedure is returned. Switching the class off removes the title from the next answer of every open connection.
 

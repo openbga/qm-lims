@@ -253,6 +253,28 @@ def test_the_approval_page_lists_a_class_only_with_a_look_up_that_returns_it(
     assert not shown()
 
 
+@pytest.mark.parametrize("group", ["specifications", "methods"])
+def test_the_approval_page_lists_the_specifications_and_methods_class_with_its_look_ups(
+    client, users, enabled, group
+):
+    from assistants.tests.test_connections import authorize_params, with_second_factor
+
+    titles = lookups.SPECIFICATIONS_METHODS
+    with_second_factor(client, users["quality"])
+    params = authorize_params("v" * 64)
+
+    def shown():
+        page = client.get(reverse("assistants:authorize"), params).content.decode()
+        return lookups.CLASSES[titles] in page, lookups.CLASSES[CLASS] in page
+
+    sign(users["admin"], lookups=["lots", "suppliers"], classes=[titles])
+    assert shown() == (False, False)
+    sign(users["admin"], lookups=["lots", group], classes=[titles, CLASS])
+    assert shown() == (True, False)
+    sign(users["admin"], classes=[CLASS])
+    assert shown() == (False, False)
+
+
 def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["suppliers"], [CLASS]) == [CLASS]
     assert lookups.classes_in_use(["certificates"], [CLASS]) == [CLASS]

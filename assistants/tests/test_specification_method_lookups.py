@@ -201,6 +201,15 @@ def model_of(group):
     return Specification if group == "specifications" else Method
 
 
+def shown_title(group, content):
+    """The title as the staff page shows it: the Title fact of a specification, the item after
+    the status in the heading line of a method."""
+    if group == "specifications":
+        return content.split("<dt>Title</dt><dd>", 1)[1].split("</dd>", 1)[0]
+    meta = content.split('<ul class="vr-page-meta">', 1)[1].split("</ul>", 1)[0]
+    return meta.rsplit("<li>", 1)[1].split("</li>", 1)[0]
+
+
 def recorded(group):
     return AssistantCall.objects.filter(operation=f"tools/call {GROUPS[group][0]}")
 
@@ -378,7 +387,8 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
     for code, record in records[group].items():
         facts = find(client, token, group, {"code": code}).json()["result"]["structuredContent"]
         assert facts == expected(group, code, record) | {"title": record.title}
-        assert html.escape(facts["title"]) in client.get(facts["url"]).content.decode()
+        page = client.get(facts["url"]).content.decode()
+        assert shown_title(group, page) == html.escape(facts["title"])
 
 
 @pytest.mark.parametrize(
@@ -529,7 +539,7 @@ def test_the_class_adds_the_title_and_switching_it_off_removes_it(
 
     # The staff page shows the same title.
     client.force_login(users["quality"])
-    assert html.escape(TITLE) in client.get(base["url"]).content.decode()
+    assert shown_title(group, client.get(base["url"]).content.decode()) == html.escape(TITLE)
 
     sign(users["admin"], classes=[])
     assert answer() == base

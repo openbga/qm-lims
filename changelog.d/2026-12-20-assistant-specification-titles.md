@@ -5,6 +5,7 @@ impact: medium
 title: A connected AI assistant can read the title of a specification or test method, with a new class of fields
 area: Account access
 link: assistants:access
+pr: 259
 ---
 **Change assistant access** offers a second class of fields, **Specifications and methods**. With it switched on, the **Specifications** and **Methods** look-ups also return the title of the specification or test method, as its page shows it. No version's basis, tests, limits or procedure is returned. Switching the class off removes the title from the next answer of every open connection.
 
