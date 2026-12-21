@@ -1060,11 +1060,36 @@ def test_the_evidence_record_relied_on_comes_with_its_state_and_staff_page(
     assert client.get(held["url"]).status_code == 200
     # Nothing else of the record: its title, intended use, protocol, report link, conclusion and
     # characteristics stay on its staff page.
-    for field in ("title", "intended_use", "protocol_ref", "report_url", "statement"):
+    withheld = ("title", "procedure_ref", "intended_use", "protocol_ref", "report_url", "statement")
+    for field in withheld:
         assert evidence_records.FIELDS[field] not in text
     assert COMPENDIAL_SOURCE not in text
-    for fragment in ("Recovery", "99.6", "accuracy", "suitable for the"):
+    for fragment in ("Recovery", "99.6", "accuracy", "Suitable for", '"suitable"'):
         assert fragment not in text
+
+    # A pending draft that relies on another approved record changes nothing: only the record of
+    # the version in force is returned.
+    second = catalog_services.new_method_revision(
+        actor=author,
+        method=record,
+        technique=SECOND_TECHNIQUE,
+        document_ref=SECOND_PROCEDURE,
+        suitability_kind="validation",
+        suitability_ref=SECOND_EVIDENCE,
+        effective_from=window()[0],
+        effective_until=window()[1],
+        reason="Synthetic revision",
+    )
+    other = evidence_records.record(analyst, record, report_ref="VR-SYN-other rev 1")
+    evidence_records.characteristic(analyst, other)
+    other = evidence_records.approve_record(other, checker)
+    method_evidence.set_suitability(
+        actor=author, revision=second, reason="Evidence approved", evidence=other
+    )
+    facts, text = answer()
+    assert facts["version_in_force"] == 1
+    assert facts["evidence_record"] == held
+    assert f'"{other.identifier}"' not in text and "VR-SYN-other" not in text
 
     item.refresh_from_db()
     method_evidence.withdraw_evidence(
@@ -1079,7 +1104,11 @@ def test_the_evidence_record_relied_on_comes_with_its_state_and_staff_page(
     assert facts["version_in_force"] == 1
     assert facts["evidence_record"] == {**held, "state": "Withdrawn"}
     page = client.get(facts["url"]).content.decode()
-    assert shown_suitability(page, record, 1)[2]["state"] == "Withdrawn"
+    assert shown_suitability(page, record, 1) == (
+        facts["suitability_kind"],
+        report,
+        {**held, "state": "Withdrawn", "url": reverse("catalog:evidence_detail", args=[item.pk])},
+    )
 
 
 def test_the_basis_and_tests_are_the_version_in_force_now_and_follow_approval(
