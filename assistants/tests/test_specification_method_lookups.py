@@ -649,23 +649,21 @@ def test_the_basis_is_the_version_in_force_now_and_follows_approval(
     token = connect(client, users["quality"])["access_token"]
     record = records["specifications"]["syn-spec-revising"]
 
-    def answer():
-        return find(client, token, "specifications", {"code": record.code}).json()["result"][
+    def in_force():
+        facts = find(client, token, "specifications", {"code": record.code}).json()["result"][
             "structuredContent"
         ]
+        return facts["version_in_force"], facts["basis"]
 
     draft = record.revisions.get(version=2)
     assert draft.status == "draft" and draft.basis == "Synthetic limits, version 2"
-    assert (answer()["version_in_force"], answer()["basis"]) == (
-        1,
-        "Synthetic limits for testing only",
-    )
+    assert in_force() == (1, "Synthetic limits for testing only")
 
     approve(draft, person("syn-catalog-approver-2", "quality"))
-    assert (answer()["version_in_force"], answer()["basis"]) == (2, "Synthetic limits, version 2")
+    assert in_force() == (2, "Synthetic limits, version 2")
     client.force_login(users["quality"])
-    page = client.get(answer()["url"]).content.decode()
-    assert shown_in_force(page) == 2
+    url = reverse("catalog:specification", args=[record.pk])
+    assert shown_in_force(client.get(url).content.decode()) == 2
     assert shown_basis(client, record, 2) == "Synthetic limits, version 2"
 
     # An approved version whose effective period has not started yet is not in force.
@@ -679,7 +677,8 @@ def test_the_basis_is_the_version_in_force_now_and_follows_approval(
         reason="Synthetic future revision",
     )
     approve(later, person("syn-catalog-approver-3", "quality"))
-    assert (answer()["version_in_force"], answer()["basis"]) == (2, "Synthetic limits, version 2")
+    assert in_force() == (2, "Synthetic limits, version 2")
+    assert shown_in_force(client.get(url).content.decode()) == 2
 
 
 # Nothing the look-ups reach signs or changes a record, and the record of calls holds no content

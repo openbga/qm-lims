@@ -1351,10 +1351,11 @@ SPECIFICATION_FIELDS = ClassFields(
         "the number of the approved version in force now, as the staff page shows it, and the "
         "basis of that version, as the version's staff page shows it. The scope is general, or "
         "the market or customer overlay the specification applies to, and an overlay can name a "
-        "customer. The title and scope are given when the specification is created and do not "
-        "change from one version to the next. The version in force and its basis are null when "
-        "no approved version applies now; a draft version's basis is never returned, and "
-        "neither are a version's tests or limits."
+        "customer, as the basis of a version can. The title and scope are given when the "
+        "specification is created and do not change from one version to the next. The version "
+        "in force and its basis are null when no approved version applies now; only the basis "
+        "of the version in force is returned, never that of a draft or another version, and "
+        "never a version's tests or limits."
     ),
     off=(
         "The title, scope, version in force and basis are not returned: they belong to the "
