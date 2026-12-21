@@ -195,7 +195,9 @@ SPECIFICATION_ONE_PAGE = (
 )
 METHOD_CODE_LENGTH = 60  # catalog.Method.code
 METHOD_NOT_FOUND = "Not found: no method you may open has this exact code."
-MAX_METHOD_RESOURCES = 20  # catalog.models.MAX_METHOD_RESOURCES, rows a version lists
+# catalog.models.MAX_METHOD_RESOURCES: the rows a version lists, capped by add_method_resource
+# (catalog.services) while the version is a draft and frozen once it is approved.
+MAX_METHOD_RESOURCES = 20
 CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
 CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
 STUDY_IDENTIFIER_LENGTH = 60  # stability.Study.identifier
@@ -2034,7 +2036,12 @@ def find_method(call, arguments):
     # Its Suitable instruments, reagents and standards table (catalog/includes/resources.html),
     # in its order, without the register column the page adds for the laboratory's own lots.
     facts["resources"] = (
-        [method_resource(item) for item in in_force.resources.all()] if in_force else None
+        [
+            method_resource(item)
+            for item in in_force.resources.only("name", "kind", "required", "method_qualified")
+        ]
+        if in_force
+        else None
     )
     return facts
 

@@ -230,14 +230,20 @@ def records():
     def method(code, days=(-1, 365)):
         return method_revision(author, code=code, start_days=days[0], end_days=days[1])
 
+    # The approved method lists a suitable instrument; so does the expired one, which is never in
+    # force.
+    method_resources.equipment(author, "SYN-LC-01", HPLC_LINE["name"])
     approved = method("syn-method-approved")
+    method_resources.add(author, approved, method_qualified=True)
     approve(approved, approver)
     method("syn-method-draft")
     revising = method("syn-method-revising")
     approve(revising, approver)
     second_version(author, revising.method)
     withdraw(method("syn-method-withdrawn"), author)
-    approve(method("syn-method-expired", (-30, -1)), approver)
+    expired = method("syn-method-expired", (-30, -1))
+    method_resources.add(author, expired, method_qualified=True)
+    approve(expired, approver)
     superseded = method("syn-method-superseded")
     approve(superseded, approver)
     approve(second_version(author, superseded.method), approver)
@@ -494,8 +500,11 @@ def class_fields(group, record):
         "suitability_kind": kind,
         "suitability_evidence": report,
         "evidence_record": None,
-        # No fixture version lists suitable resources: an empty table when one is in force.
-        "resources": [] if version else None,
+        # Only the approved method lists a suitable resource; the others' versions in force show
+        # an empty table, and the expired method's instrument is not returned.
+        "resources": (
+            ([HPLC_LINE] if record.code == METHOD else []) if version is not None else None
+        ),
     }
 
 
@@ -689,8 +698,8 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
                 assert shown_tests(client, record, facts["version_in_force"]) == facts["tests"]
         else:
             # A method's version in force as the same line shows it, and that version's
-            # technique, controlled procedure and suitability evidence as its panel on the page
-            # shows them.
+            # technique, controlled procedure, suitability evidence and suitable resources as its
+            # panel on the page shows them.
             assert shown_method_in_force(page) == facts["version_in_force"]
             if facts["version_in_force"] is not None:
                 assert shown_method_version(page, record, facts["version_in_force"]) == (
@@ -701,6 +710,9 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
                     facts["suitability_kind"],
                     facts["suitability_evidence"],
                     facts["evidence_record"],
+                )
+                assert (
+                    shown_resources(page, record, facts["version_in_force"]) == facts["resources"]
                 )
 
 
@@ -921,9 +933,10 @@ def test_the_class_adds_its_fields_and_switching_it_off_removes_them(
 
 def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabled, records):
     """The class adds the tests of a specification's version in force, each naming its method by
-    code only: no method's technique, procedure or evidence comes with them. A method's own
-    look-up adds the technique, controlled procedure and suitability evidence of its version in
-    force only, never another version's procedure or evidence, nor the version's summary."""
+    code only: no method's technique, procedure, evidence or resources come with them. A method's
+    own look-up adds the technique, controlled procedure, suitability evidence and suitable
+    resources of its version in force only, never another version's procedure or evidence, nor
+    the version's summary."""
     sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     for group in GROUPS:
@@ -972,7 +985,7 @@ def test_the_technique_and_procedure_are_the_method_version_in_force_now(
     """A pending draft's technique, procedure and suitability evidence are never returned; once
     the draft is approved and supersedes the version in force, the next call returns the new
     version with its technique, procedure and evidence. An approved version that starts later is
-    not in force yet."""
+    not in force yet. Neither version lists suitable resources, so both show an empty table."""
     sign(users["admin"], lookups=["methods"], classes=[CLASS])
     token = connect(client, users["quality"])["access_token"]
     record = records["methods"]["syn-method-revising"]
