@@ -48,8 +48,9 @@ GROUPS = {
     ),
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
-        "pending and staff page of a specification named by its exact code, and its title and "
-        "scope only with the specifications and methods class"
+        "pending and staff page of a specification named by its exact code, and its title, "
+        "scope, version in force and the basis of that version only with the specifications and "
+        "methods class"
     ),
     "methods": (
         "Methods: the code, approval status, whether a draft is pending and staff page of a "
@@ -135,7 +136,7 @@ CLASSES = {
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
         "the specification or test method, and with the Specifications look-up, the scope of the "
-        "specification"
+        "specification, its version in force and the basis of that version"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -605,6 +606,8 @@ FIND_SPECIFICATION = {
             # is on.
             "title": {"type": "string"},
             "scope": {"type": "string"},
+            "version_in_force": {"type": ["integer", "null"]},
+            "basis": {"type": ["string", "null"]},
         },
         "required": ["code", "material_code", "stage", "status", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1344,14 +1347,19 @@ SPECIFICATION_FIELDS = ClassFields(
     SPECIFICATIONS_METHODS,
     on=(
         "The laboratory switched the specifications and methods class on, so the title and "
-        "scope of the specification are also returned, as its staff page shows them. The scope "
-        "is general, or the market or customer overlay the specification applies to, and an "
-        "overlay can name a customer. The title and scope are given when the specification is "
-        "created and do not change from one version to the next."
+        "scope of the specification are also returned, as its staff page shows them, and so are "
+        "the number of the approved version in force now, as the staff page shows it, and the "
+        "basis of that version, as the version's staff page shows it. The scope is general, or "
+        "the market or customer overlay the specification applies to, and an overlay can name a "
+        "customer, as the basis of a version can. The title and scope are given when the "
+        "specification is created and do not change from one version to the next. The version "
+        "in force and its basis are null when no approved version applies now; only the basis "
+        "of the version in force is returned, never that of a draft or another version, and "
+        "never a version's tests or limits."
     ),
     off=(
-        "The title and scope are not returned: they belong to the specifications and methods "
-        "class, which the laboratory has not switched on."
+        "The title, scope, version in force and basis are not returned: they belong to the "
+        "specifications and methods class, which the laboratory has not switched on."
     ),
 )
 
@@ -1753,8 +1761,11 @@ def find_specification(call, arguments):
         "specification code",
         SPECIFICATION_NOT_FOUND,
     )
+    from django.utils import timezone
+
     from catalog import web as staff_pages
     from catalog.models import RevisionStatus, Specification, SpecificationRevision
+    from catalog.services import effective_revision
 
     try:
         # The rule of the staff specification list and page (catalog.views.specification_list
@@ -1788,6 +1799,11 @@ def find_specification(call, arguments):
         # As Title and Scope on the staff specification page show them (SPECIFICATION_FIELDS).
         facts["title"] = spec.title
         facts["scope"] = spec.scope
+        # The version the same page shows as in force now (catalog.views.specification_detail),
+        # and its basis as Basis on that version's page shows it.
+        in_force = effective_revision(SpecificationRevision, spec, timezone.now())
+        facts["version_in_force"] = in_force.version if in_force else None
+        facts["basis"] = in_force.basis if in_force else None
     return facts
 
 
