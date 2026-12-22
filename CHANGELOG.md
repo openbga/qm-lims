@@ -931,6 +931,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `results` on, `find_stability_study` adds `results` (rows of `condition`, `time_point`, `test_code`, `test_name`, `status` and `reported`, a list of results with the four result fields of `find_test`), `page` and `next_page` to its structured result, and takes an optional `page` argument. Its output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read who a training record or qualification is about with the personnel records class · Account access · 2026-12-22
+
+  An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence are never returned, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `personnel_records` on, `find_training_record` adds `trainee`, `outcome` and `completed_on`, and `find_qualification` adds `subject`, `valid_from` and `valid_until`, to the structured result. Dates are `YYYY-MM-DD`. The output schemas in `tools/list` always declare them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read the result of a test with the results class of fields · Account access · 2026-12-21
 
   An administrator can switch on a new class of fields, **Results**, with a reason and a signature. It is off at the start. With it on, the **Tests** look-up also returns the reportable result of the test with its unit, as **Reportable** on the test page shows it, with a note when that figure is the acceptance value of the units tested and not a content, and the conformity the page's status states: out of specification from submission on, conforms once reviewed, or conditional pass where a non-binary decision rule gives one. Under such a rule it also returns the **Statement of conformity**. No conformity comes back while any other result awaits review, or for an invalidated or superseded test, whose result is kept but no longer stands. The acceptance criteria, mean, replicates, readings, raw data, people and times are never returned with it. Switching the class off removes these fields from the next answer of every open connection.

@@ -124,12 +124,14 @@ GROUPS = {
     "training_records": (
         "Training records: the identifier, kind, state (awaiting acknowledgement or "
         "acknowledged) and staff page of a training record named by its exact identifier, "
-        "without the trainee, activity, procedure, outcome, trainer, dates or evidence"
+        "without the activity, procedure, trainer or evidence, and its trainee, outcome and day "
+        "of completion only with the personnel records class"
     ),
     "qualifications": (
         "Qualifications: the identifier, type (person or equipment), what it qualifies for, "
         "state and staff page of a qualification named by its exact identifier, without the "
-        "person or instrument, activity, dates, scope or evidence"
+        "activity, scope or evidence, and the person or instrument qualified and the days it is "
+        "valid only with the personnel records class"
     ),
 }
 
@@ -137,10 +139,18 @@ GROUPS = {
 # signed settings (``AssistantAccess.classes``). Whoever runs an assistant holds what is sent to
 # it, so a look-up returns a field of one of these classes only while the class is on. A class is
 # listed once a look-up returns fields of it.
+PERSONNEL_RECORDS = "personnel_records"
 RESULTS = "results"
 SPECIFICATIONS_METHODS = "specifications_methods"
 SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
+    PERSONNEL_RECORDS: (
+        "Personnel records: with the Training records look-up, the name of the trainee, the "
+        "outcome (such as Competent or Not yet competent) and the day the training was "
+        "completed, and with the Qualifications look-up, the username of the person or the "
+        "asset ID of the instrument qualified and the first and last day the qualification is "
+        "valid"
+    ),
     RESULTS: (
         "Results: with the Tests look-up, the reportable result of the test, whether it conforms "
         "and its statement of conformity, with the Stability studies look-up, the reviewed "
@@ -1557,10 +1567,11 @@ FIND_TRAINING_RECORD = {
         "or Acknowledged once the trainee has signed it) and the address of its staff page, "
         "where the person signs in before acting to see the trainee, the activity, the "
         "procedure or course, the outcome, the trainer, the day it was completed, the evidence "
-        "and the qualifications relying on it. No person, activity, procedure, outcome, date or "
-        "evidence is returned. A training record qualifies nobody, and Acknowledged does not "
-        "say that the trainee was found competent. Qualifications are found with "
-        "find_qualification. Read only: nothing is changed or signed."
+        "and the qualifications relying on it. No activity, procedure, trainer or evidence is "
+        "returned, so the answer does not say what the training was in. A training record "
+        "qualifies nobody, and Acknowledged does not say that the trainee was found competent. "
+        "Qualifications are found with find_qualification. Read only: nothing is changed or "
+        "signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1582,6 +1593,10 @@ FIND_TRAINING_RECORD = {
             "kind": {"type": "string"},
             "state": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the personnel records class is on (TRAINING_FIELDS).
+            "trainee": {"type": "string"},
+            "outcome": {"type": "string"},
+            "completed_on": {"type": "string", "format": "date"},
         },
         "required": ["identifier", "kind", "state", "url"],
         "additionalProperties": False,
@@ -1604,10 +1619,10 @@ FIND_QUALIFICATION = {
         'approval", "Expired" or "Revoked") and the address of its staff page, where the person '
         "signs in before acting to see the person or instrument qualified, the activity or method,"
         " the days it is valid, the scope, the evidence, the training it relies on and the "
-        "decisions signed in reliance on it. No person, instrument, activity, method, date, scope "
-        "or evidence is returned, so the answer does not say who or what is qualified or for which"
-        " method. Training records are found with find_training_record. Read only: nothing is "
-        "changed or signed."
+        "decisions signed in reliance on it. No activity, method, scope or evidence is returned, "
+        "so the answer does not say for which method or activity the qualification is: never say "
+        "from it that someone may do a piece of work. Training records are found with "
+        "find_training_record. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1630,6 +1645,10 @@ FIND_QUALIFICATION = {
             "qualified_for": {"type": "string"},
             "state": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the personnel records class is on (QUALIFICATION_FIELDS).
+            "subject": {"type": "string"},
+            "valid_from": {"type": "string", "format": "date"},
+            "valid_until": {"type": "string", "format": "date"},
         },
         "required": ["identifier", "type", "qualified_for", "state", "url"],
         "additionalProperties": False,
@@ -1991,6 +2010,48 @@ CERTIFICATE_FIELDS = ClassFields(
     off=(
         "The recipient is not returned: it belongs to the suppliers and recipients class, which "
         "the laboratory has not switched on."
+    ),
+)
+
+
+TRAINING_FIELDS = ClassFields(
+    PERSONNEL_RECORDS,
+    on=(
+        "The laboratory switched the personnel records class on, so the trainee, the outcome and "
+        "the day the training or assessment was completed are also returned, as Trainee, Outcome "
+        "and Completed on of its staff page show them. The trainee is the person's name, or their "
+        "username when no name is recorded. The outcome is Competent or Not yet competent for an "
+        "Assessment of competence, and Completed for every other kind, which says that the "
+        "training took place and not that the trainee was found competent. The day is a calendar "
+        "date (YYYY-MM-DD). It is one record of one day: a later one may say otherwise, and until "
+        "the state is Acknowledged the trainee has not signed it. This is information about a "
+        "named person: give it only as far as the question needs. Who recorded it, the note and "
+        "when it was acknowledged are not returned."
+    ),
+    off=(
+        "The trainee, outcome and day of completion are not returned: they belong to the "
+        "personnel records class, which the laboratory has not switched on."
+    ),
+)
+
+
+QUALIFICATION_FIELDS = ClassFields(
+    PERSONNEL_RECORDS,
+    on=(
+        "The laboratory switched the personnel records class on, so the subject and the first and "
+        "last day of validity are also returned, as Subject, Valid from and Valid until "
+        "(inclusive) of its staff page show them. The subject is the username of the person "
+        "qualified (find_training_record gives a trainee's name instead), or the asset ID of the "
+        "instrument when the type is Equipment. The days are calendar dates (YYYY-MM-DD) and the "
+        "last one is included. Read them with the state: only Approved and Expiring soon are in "
+        "force today. The days of a qualification awaiting approval are those proposed, and a "
+        "revoked one is not valid although its last day may be to come. This is information about "
+        "a named person: give it only as far as the question needs. Who recorded, approved or "
+        "revoked it and when are not returned."
+    ),
+    off=(
+        "The person or instrument qualified and the days it is valid are not returned: they "
+        "belong to the personnel records class, which the laboratory has not switched on."
     ),
 )
 
@@ -3425,18 +3486,35 @@ def find_training_record(call, arguments):
     number = identifier.removeprefix(TRAINING_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(TRAINING_NOT_FOUND)  # not an identifier a training record can have
-    training = TrainingRecord.objects.filter(pk=int(number)).only("pk", "kind", "state").first()
+    personnel = PERSONNEL_RECORDS in call.classes
+    records = TrainingRecord.objects.only("pk", "kind", "state")
+    if personnel:  # the trainee and outcome are read only while the class is on
+        records = records.select_related("trainee").only(
+            "pk",
+            "kind",
+            "state",
+            "outcome",
+            "completed_on",
+            "trainee__username",
+            "trainee__first_name",
+            "trainee__last_name",
+        )
+    training = records.filter(pk=int(number)).first()
     if training is None:
         raise mcp.NotFound(TRAINING_NOT_FOUND)
     label, _tone = staff_pages.training_status(training)  # the State column and pill
-    # The kind is returned and the outcome is not: only an assessment of competence has an
-    # outcome other than Completed (constraint training_outcome_of_kind), and it stays withheld.
-    return {
+    facts = {
         "identifier": training.identifier,
         "kind": training.get_kind_display(),
         "state": label,
         "url": call.site + reverse("laboratory:training_detail", args=[training.pk]),
     }
+    if personnel:
+        # As Trainee, Outcome and Completed on of the staff page show them (TRAINING_FIELDS).
+        facts["trainee"] = staff_pages.person(training.trainee)
+        facts["outcome"] = training.get_outcome_display()
+        facts["completed_on"] = training.completed_on.isoformat()
+    return facts
 
 
 def find_qualification(call, arguments):
@@ -3461,12 +3539,15 @@ def find_qualification(call, arguments):
     number = identifier.removeprefix(QUALIFICATION_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(QUALIFICATION_NOT_FOUND)  # not an identifier a qualification can have
-    qualification = (
-        Qualification.objects.filter(pk=int(number))
-        # Which subject is set, never the person or instrument itself.
-        .only("pk", "user", "work", "state", "valid_from", "valid_until")
-        .first()
-    )
+    personnel = PERSONNEL_RECORDS in call.classes
+    # Which subject is set; the person or instrument itself only while the class is on.
+    fields = ["pk", "user", "work", "state", "valid_from", "valid_until"]
+    records = Qualification.objects.only(*fields)
+    if personnel:
+        records = records.select_related("user", "equipment").only(
+            *fields, "user__username", "equipment__asset_id"
+        )
+    qualification = records.filter(pk=int(number)).first()
     if qualification is None:
         raise mcp.NotFound(QUALIFICATION_NOT_FOUND)
     # As the State column of the staff list shows it today. The day is read from the clock the
@@ -3474,7 +3555,7 @@ def find_qualification(call, arguments):
     label, _tone, key = staff_pages.qualification_status(
         qualification, staff_pages.timezone.localdate()
     )
-    return {
+    facts = {
         "identifier": f"{QUALIFICATION_PREFIX}{qualification.pk}",
         "type": "Person" if qualification.user_id else "Equipment",  # the Type column
         "qualified_for": staff_pages.qualified_for(qualification),
@@ -3482,6 +3563,13 @@ def find_qualification(call, arguments):
         "state": QUALIFICATION_STARTS_LATER if key == "scheduled" else label,
         "url": call.site + reverse("laboratory:qualification_detail", args=[qualification.pk]),
     }
+    if personnel:
+        # As Subject, Valid from and Valid until (inclusive) of the staff page show them
+        # (QUALIFICATION_FIELDS).
+        facts["subject"] = str(qualification.subject)
+        facts["valid_from"] = qualification.valid_from.isoformat()
+        facts["valid_until"] = qualification.valid_until.isoformat()
+    return facts
 
 
 TOOLS = {
@@ -3520,8 +3608,8 @@ TOOLS = {
             FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_RESULT_FIELDS, CHART_FIELDS)
         ),
         Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
-        Tool(FIND_TRAINING_RECORD, "training_records", find_training_record),
-        Tool(FIND_QUALIFICATION, "qualifications", find_qualification),
+        Tool(FIND_TRAINING_RECORD, "training_records", find_training_record, (TRAINING_FIELDS,)),
+        Tool(FIND_QUALIFICATION, "qualifications", find_qualification, (QUALIFICATION_FIELDS,)),
     )
 }
 

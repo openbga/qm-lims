@@ -3,10 +3,10 @@
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the first
 class with fields, suppliers and recipients: switching a class on adds its fields and switching
 it off removes them, on the next call of the same connection. The specifications and methods class
-is checked with its look-ups in test_specification_method_lookups, and the results class with its
+is checked with its look-ups in test_specification_method_lookups, the results class with its
 look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups and
-test_trend_lookups. Synthetic accounts and suppliers, and Django's test client in place of an
-assistant.
+test_trend_lookups, and the personnel records class with its look-ups in test_training_lookups.
+Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
 import copy
@@ -63,7 +63,7 @@ def listed(client, token):
 def test_classes_are_off_at_the_start_and_only_listed_classes_can_be_signed(users, enabled):
     assert current_access().classes == []
     for unknown in (
-        ["personnel_records"],
+        ["text"],
         ["record_facts"],
         ["files"],
         ["audit_trail"],
@@ -197,6 +197,8 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_monitoring_sample": lookups.FIND_MONITORING_SAMPLE,
         "find_monitoring_point": lookups.FIND_MONITORING_POINT,
         "find_trend_chart": lookups.FIND_TREND_CHART,
+        "find_training_record": lookups.FIND_TRAINING_RECORD,
+        "find_qualification": lookups.FIND_QUALIFICATION,
     }
     snapshots = {name: repr(definition) for name, definition in with_fields.items()}
     sign(users["admin"], lookups=list(lookups.GROUPS), classes=list(lookups.CLASSES))
@@ -309,6 +311,27 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
     assert not shown()
 
 
+@pytest.mark.parametrize("group", ["training_records", "qualifications"])
+def test_the_approval_page_lists_the_personnel_records_class_with_its_look_ups(
+    client, users, enabled, group
+):
+    from assistants.tests.test_connections import authorize_params, with_second_factor
+
+    with_second_factor(client, users["quality"])
+    params = authorize_params("v" * 64)
+
+    def shown():
+        page = client.get(reverse("assistants:authorize"), params).content.decode()
+        return lookups.CLASSES[lookups.PERSONNEL_RECORDS] in page
+
+    sign(users["admin"], lookups=["lots", "tests"], classes=[lookups.PERSONNEL_RECORDS])
+    assert not shown()
+    sign(users["admin"], lookups=[group])
+    assert shown()
+    sign(users["admin"], classes=[CLASS, lookups.RESULTS])
+    assert not shown()
+
+
 def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["suppliers"], [CLASS]) == [CLASS]
     assert lookups.classes_in_use(["certificates"], [CLASS]) == [CLASS]
@@ -335,6 +358,12 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     returning = ("tests", "stability", "monitoring_samples", "trend_charts")
     others = [g for g in lookups.GROUPS if g not in returning]
     assert lookups.classes_in_use(others, [results]) == []
+
+    personnel = lookups.PERSONNEL_RECORDS
+    assert lookups.classes_in_use(["training_records"], [CLASS, personnel]) == [personnel]
+    assert lookups.classes_in_use(["qualifications"], [results, personnel]) == [personnel]
+    others = [g for g in lookups.GROUPS if g not in ("training_records", "qualifications")]
+    assert lookups.classes_in_use(others, [personnel]) == []
 
 
 def test_each_class_with_fields_is_returned_by_a_look_up():

@@ -3,12 +3,12 @@
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Training records and Qualifications groups, with synthetic accounts, training records and
 qualifications of people and an instrument made through the laboratory services, and Django's
-test client in place of an assistant.
+test client in place of an assistant. The personnel records class of fields is checked at the end.
 """
 
 import json
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.db import connection as db
@@ -25,6 +25,7 @@ from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from core.audit import snapshot
+from core.display import display_day
 from core.models import AuditEvent, ElectronicSignature
 from laboratory import services
 from laboratory.models import Qualification, TrainingRecord
@@ -40,6 +41,7 @@ from laboratory.tests.helpers import (
 pytestmark = pytest.mark.django_db(transaction=True)
 
 GROUPS = ["qualifications", "training_records"]  # sorted, as the signed settings keep them
+CLASS = lookups.PERSONNEL_RECORDS
 SCOPE = "Synthetic scope: assay of tablets only."
 NUMBERED = ("identifier", "url")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2} [A-Z][a-z]{2} \d{4}|\d{1,2}:\d{2}")
@@ -718,3 +720,220 @@ def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enab
         assert not any(fragment in str(value) for value in row.values() for fragment in asked), row
     assert recorded("find_training_record").count() == 2
     assert recorded("find_qualification").count() == 2
+
+
+# The personnel records class of fields
+
+
+OUTCOMES = {"pending": "Completed", "competent": "Competent", "not_yet": "Not yet competent"}
+SUBJECTS = {"awaiting": "reviewer2", "instrument": "EQ-SYN-Q"} | dict.fromkeys(
+    ("approved", "later"), "analyst"
+)
+WITHHELD = (
+    "HPLC-ASSAY",  # the activity or method, text people wrote
+    "KF-WATER",
+    "IQ/OQ/PQ",
+    "SOP-SYN-001",  # the procedure or course
+    "Synthetic Trainer",
+    "Synthetic scope",
+    "Synthetic training",  # the reasons
+    "Synthetic qualification",
+    "Synthetic revocation",
+    "TRN-FORM-SYN",  # the evidence
+    "TRAIN-SYN",
+    "QUAL-SYN",
+    "balance",  # the instrument's description
+)
+
+
+def training_class_facts(training, key):
+    return {
+        "trainee": training.trainee.get_full_name() or training.trainee.username,
+        "outcome": OUTCOMES[key],
+        "completed_on": (timezone.localdate() - timedelta(days=3)).isoformat(),
+    }
+
+
+def qualification_class_facts(qualification, key):
+    return {
+        "subject": SUBJECTS.get(key, "analyst2"),
+        "valid_from": qualification.valid_from.isoformat(),
+        "valid_until": qualification.valid_until.isoformat(),
+    }
+
+
+def answer(find, client, token, identifier):
+    result = find(client, token, {"identifier": identifier}).json()["result"]
+    assert result["isError"] is False
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+def page_facts(html):
+    """The facts of a staff record page, by label, as text."""
+    pairs = re.findall(r"<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", html, re.S)
+    clean = [[" ".join(re.sub(r"<[^>]+>", " ", part).split()) for part in pair] for pair in pairs]
+    return dict(clean)
+
+
+def test_the_class_adds_its_fields_on_the_next_call_and_off_removes_them(
+    client, users, enabled, records
+):
+    sign(users["admin"], lookups=GROUPS)
+    token = connect(client, users["quality"])["access_token"]
+    training, qualification = records["competent"], records["approved"]
+    cases = (
+        (
+            "find_training_record",
+            find_training,
+            training.identifier,
+            training_facts(training, "competent"),
+            training_class_facts(training, "competent"),
+        ),
+        (
+            "find_qualification",
+            find_qualification,
+            qualification_id(qualification),
+            qualification_facts(qualification, "approved"),
+            qualification_class_facts(qualification, "approved"),
+        ),
+    )
+
+    def listed_tools():
+        tools = call(client, token, "tools/list").json()["result"]["tools"]
+        return {t["name"]: t for t in tools}
+
+    off = listed_tools()
+    for name, find, identifier, base, added in cases:
+        assert answer(find, client, token, identifier) == base
+        schema = off[name]["outputSchema"]
+        # One schema fits both answers: the class's fields are declared but never required.
+        assert set(schema["properties"]) == set(base) | set(added)
+        assert set(schema["required"]) == set(base)
+        assert "which the laboratory has not switched on" in off[name]["description"]
+    # Another class adds nothing here.
+    sign(users["admin"], classes=[c for c in lookups.CLASSES if c != CLASS])
+    for _name, find, identifier, base, _added in cases:
+        assert answer(find, client, token, identifier) == base
+    sign(users["admin"], classes=[CLASS])
+    on = listed_tools()
+    for name, find, identifier, base, added in cases:
+        assert answer(find, client, token, identifier) == base | added
+        assert on[name]["outputSchema"] == off[name]["outputSchema"]
+        assert "switched the personnel records class on" in on[name]["description"]
+    sign(users["admin"], classes=[])
+    assert listed_tools() == off
+    for _name, find, identifier, base, _added in cases:
+        assert answer(find, client, token, identifier) == base
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_with_the_class_each_role_reads_what_its_staff_pages_show(client, users, records, role):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=GROUPS,
+        classes=[CLASS],
+    )
+    person = users[role]
+    token = connect(client, person)["access_token"]
+    client.force_login(person)
+
+    def shown_day(value):
+        return display_day(date.fromisoformat(value))
+
+    for key in TRAINING:
+        training = records[key]
+        facts = answer(find_training, client, token, training.identifier)
+        assert facts == training_facts(training, key) | training_class_facts(training, key)
+        page = page_facts(client.get(facts["url"]).content.decode())
+        assert page["Trainee"] == facts["trainee"]
+        assert page["Outcome"] == facts["outcome"]
+        assert page["Completed on"] == shown_day(facts["completed_on"])
+        assert not [w for w in WITHHELD if w in json.dumps(facts)]
+    for key in QUALIFICATIONS:
+        qualification = records[key]
+        facts = answer(find_qualification, client, token, qualification_id(qualification))
+        assert facts == qualification_facts(qualification, key) | qualification_class_facts(
+            qualification, key
+        )
+        page = page_facts(client.get(facts["url"]).content.decode())
+        assert page["Subject"] == facts["subject"]
+        assert page["Valid from"] == shown_day(facts["valid_from"])
+        assert page["Valid until (inclusive)"] == shown_day(facts["valid_until"])
+        assert not [w for w in WITHHELD if w in json.dumps(facts)]
+
+
+def test_the_trainee_is_named_as_the_staff_page_names_them(client, users, enabled, records):
+    """The training page shows a person's name, the qualification page their username."""
+    trainee = records["competent"].trainee
+    trainee.first_name, trainee.last_name = "Synthetic", "Person"
+    trainee.save(update_fields=["first_name", "last_name"])
+    sign(users["admin"], lookups=GROUPS, classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    facts = answer(find_training, client, token, records["competent"].identifier)
+    assert facts["trainee"] == "Synthetic Person"
+    assert page_facts(client.get(facts["url"]).content.decode())["Trainee"] == "Synthetic Person"
+    facts = answer(find_qualification, client, token, qualification_id(records["revoked"]))
+    assert facts["subject"] == "analyst2" and facts["state"] == "Revoked"
+    assert page_facts(client.get(facts["url"]).content.decode())["Subject"] == "analyst2"
+
+
+def test_with_the_class_a_record_the_person_may_not_open_gives_no_field(
+    client, users, enabled, records, monkeypatch
+):
+    sign(users["admin"], lookups=GROUPS, classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    monkeypatch.setattr("laboratory.ui.READERS", ("analyst",))
+    for find, identifier, not_found in (
+        (find_training, records["competent"].identifier, lookups.TRAINING_NOT_FOUND),
+        (
+            find_qualification,
+            qualification_id(records["approved"]),
+            lookups.QUALIFICATION_NOT_FOUND,
+        ),
+    ):
+        result = find(client, token, {"identifier": identifier}).json()["result"]
+        assert result["isError"] is True and "structuredContent" not in result
+        assert result["content"] == [{"type": "text", "text": not_found}]
+
+
+def test_with_the_class_the_look_ups_only_read_and_never_read_what_they_withhold(
+    client, users, enabled, records
+):
+    sign(users["admin"], lookups=GROUPS, classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [*TrainingRecord.objects.order_by("pk"), *Qualification.objects.order_by("pk")]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        answer(find_training, client, token, records["competent"].identifier)
+        answer(find_qualification, client, token, qualification_id(records["approved"]))
+        answer(find_qualification, client, token, qualification_id(records["instrument"]))
+    statements = [q["sql"] for q in queries.captured_queries]
+    written = [s for s in statements if not s.lstrip().upper().startswith("SELECT")]
+    assert written and all(
+        '"assistants_assistantcall"' in s or '"assistants_assistantconnection"' in s
+        for s in written
+    ), written
+    read = [
+        s
+        for s in statements
+        if 'FROM "laboratory_trainingrecord"' in s or 'FROM "laboratory_qualification"' in s
+    ]
+    assert len(read) == 3, "one query for each record, the person or instrument with it"
+    for column in ("activity", "document_ref", "trainer", "evidence_ref", "note", "scope_note"):
+        assert not any(f'."{column}"' in s for s in read), column
+    assert not any('"password"' in s or '"email"' in s for s in read)
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+    # The record of calls names the look-up, never whom the answer named.
+    for row in AssistantCall.objects.exclude(operation="tools/list").values(
+        "operation", "outcome", "refusal", "client_name"
+    ):
+        assert "analyst2" not in str(row) and "EQ-SYN-Q" not in str(row)
