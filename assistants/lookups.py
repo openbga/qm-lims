@@ -148,7 +148,7 @@ CLASSES = {
         "of the limits of the point and the classification, basis, trend rules and alert levels "
         "and action limits of that version, and with the Trend charts look-up, the version in "
         "force of the chart and the basis, unit, center line, standard deviation, limits and "
-        "rules of that version"
+        "rules of that version and where its limits come from"
     ),
     SUPPLIERS_RECIPIENTS: (
         "Suppliers and recipients: with the Suppliers look-up, the name and location of the "
@@ -1604,8 +1604,10 @@ CHART_FIELDS = ClassFields(
         "approved by quality and in force now is also returned, as Limits in force (Rules in "
         "force, on a chart of stability results) on the staff chart page shows it, with its "
         "rules in words as Rules on that page shows them; a result that breaks one of them "
-        "raises an out-of-trend alert. As the version's staff page shows them come its basis "
-        "(Basis of the limits or Basis of the rules: why these limits and rules), where its "
+        "raises an out-of-trend alert, unless it failed its specification or its check's "
+        "criterion, which is handled apart from trends. As the version's staff page shows them "
+        "come its basis (Basis of the limits or Basis of the rules: why these limits and rules, "
+        "in words quality wrote, which can name a material, a period or a result), where its "
         "limits come from (Computed from a baseline of results, or Entered), the center line, "
         "the standard deviation and the lower and upper limits, each an exact decimal number in "
         "a string, or null when the version sets none, and the unit of the chart they are in "
@@ -1614,8 +1616,8 @@ CHART_FIELDS = ClassFields(
         "has rules and no limits, so where its limits come from, the center line, standard "
         "deviation and limits are null; its rules state their own settings. All of these are "
         "null when no approved version is in force now. Only those of the version in force are "
-        "returned, never those of a draft or another version, and no result, baseline period or "
-        "result, or alert comes with them."
+        "returned, never those of a draft or another version, and apart from what the basis "
+        "says, no result, baseline period or result, or alert comes with them."
     ),
     off=(
         "The version in force, where its limits come from, its basis, unit, center line, "
