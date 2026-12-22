@@ -4,8 +4,9 @@ The acceptance checks of the roadmap card (website/roadmap.html#assistant-access
 class with fields, suppliers and recipients: switching a class on adds its fields and switching
 it off removes them, on the next call of the same connection. The specifications and methods class
 is checked with its look-ups in test_specification_method_lookups, and the results class with its
-look-ups in test_test_lookups, test_stability_lookups and test_monitoring_lookups. Synthetic
-accounts and suppliers, and Django's test client in place of an assistant.
+look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups and
+test_trend_lookups. Synthetic accounts and suppliers, and Django's test client in place of an
+assistant.
 """
 
 import copy
@@ -289,7 +290,7 @@ def test_the_approval_page_lists_the_specifications_and_methods_class_with_its_l
     assert shown() == (False, False)
 
 
-@pytest.mark.parametrize("group", ["tests", "stability", "monitoring_samples"])
+@pytest.mark.parametrize("group", ["tests", "stability", "monitoring_samples", "trend_charts"])
 def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, users, enabled, group):
     from assistants.tests.test_connections import authorize_params, with_second_factor
 
@@ -330,7 +331,9 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["tests", "methods"], [titles, results]) == [results, titles]
     assert lookups.classes_in_use(["monitoring_samples"], [titles, results]) == [results]
     assert lookups.classes_in_use(["stability"], [titles, results]) == [results]
-    others = [g for g in lookups.GROUPS if g not in ("tests", "stability", "monitoring_samples")]
+    assert lookups.classes_in_use(["trend_charts"], [titles, results]) == [results, titles]
+    returning = ("tests", "stability", "monitoring_samples", "trend_charts")
+    others = [g for g in lookups.GROUPS if g not in returning]
     assert lookups.classes_in_use(others, [results]) == []
 
 

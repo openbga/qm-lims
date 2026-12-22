@@ -112,9 +112,9 @@ GROUPS = {
     "trend_charts": (
         "Trend charts: the identifier, kind, test code, whether an approved version is in "
         "force, whether a draft is pending and staff page of a trend chart named by its exact "
-        "identifier, without its results or out-of-trend alerts, and its version in force with "
-        "the basis, limits and rules of that version only with the specifications and methods "
-        "class"
+        "identifier, its latest results and which of them raised an out-of-trend alert only with "
+        "the results class, and its version in force with the basis, limits and rules of that "
+        "version only with the specifications and methods class"
     ),
     "trend_evaluations": (
         "Out-of-trend evaluations: the identifier, status (open or concluded), chart identifier "
@@ -146,8 +146,11 @@ CLASSES = {
         "and its statement of conformity, with the Stability studies look-up, the reviewed "
         "results of the study at each storage condition and time point, whether they conform and "
         "their statement of conformity, or why a time point has none (such as missed, or tested "
-        "on a lot sample, named by its reference), and with the Monitoring samples look-up, the "
-        "readings of the sample and how each stands against its limits"
+        "on a lot sample, named by its reference), with the Monitoring samples look-up, the "
+        "readings of the sample and how each stands against its limits, and with the Trend charts "
+        "look-up, the latest results of the chart, each with the test and lot, study and time "
+        "point or culture medium lot it comes from, which of them failed or raised an "
+        "out-of-trend alert and the evaluation that covers it"
     ),
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
@@ -300,6 +303,13 @@ TREND_CHART_PREFIX = "TC-"  # trending.Chart.identifier
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 TREND_CHART_IDENTIFIER_LENGTH = len(TREND_CHART_PREFIX) + 18
 TREND_CHART_NOT_FOUND = "Not found: no trend chart you may open has this exact identifier."
+TREND_CHART_USAGE = (
+    "find_trend_chart takes identifier, the exact trend chart identifier (1 to "
+    f"{TREND_CHART_IDENTIFIER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+TREND_CHART_ONE_PAGE = (
+    "find_trend_chart has 1 page for this trend chart: ask for page 1 or leave page out"
+)
 # No approved version is the choice of the Status filter of the staff trend chart list; Approved
 # version in force is its opposite (the chart page names it Limits in force or Rules in force).
 VERSION_IN_FORCE = "Approved version in force"
@@ -1398,10 +1408,11 @@ FIND_TREND_CHART = {
         '"No approved version"; no out-of-trend alert is raised until one is), whether a '
         "draft version is pending and the address of its staff page, where the person signs "
         "in before acting to see what it follows, its results, the limits and rules in force, "
-        "its out-of-trend alerts not yet evaluated and its evaluations. No material, medium, "
-        "result, alert, date or person is returned, and Approved version in force does not say "
-        "that the chart has no alert waiting. The version in force with its basis, limits and "
-        "rules is returned only with the specifications and methods class. Out-of-trend "
+        "its out-of-trend alerts not yet evaluated and its evaluations. No material, medium "
+        "name, date or person is returned, and Approved version in force does not say that the "
+        "chart has no alert waiting. Its latest results and their flags are returned only with "
+        "the results class, and the version in force with its basis, limits and rules only with "
+        "the specifications and methods class. Out-of-trend "
         "evaluations are found with find_trend_evaluation. Read only: nothing is changed or "
         "signed."
     ),
@@ -1413,7 +1424,16 @@ FIND_TREND_CHART = {
                 "minLength": 1,
                 "maxLength": TREND_CHART_IDENTIFIER_LENGTH,
                 "description": "The exact trend chart identifier, such as TC-12.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the results of the chart, from 1, returned only with the "
+                    "results class."
+                ),
+            },
         },
         "required": ["identifier"],
         "additionalProperties": False,
@@ -1437,6 +1457,44 @@ FIND_TREND_CHART = {
             "lower_limit": {"type": ["string", "null"]},
             "upper_limit": {"type": ["string", "null"]},
             "rules": {"type": ["array", "null"], "items": {"type": "string"}},
+            # The results class (CHART_RESULT_FIELDS): returned only while it is on.
+            "older_results": {"type": "boolean"},
+            "not_plotted": {"type": "boolean"},
+            "open_alert": {"type": "boolean"},
+            "results": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "test": {"type": ["string", "null"]},
+                        "lot_number": {"type": ["string", "null"]},
+                        "study": {"type": ["string", "null"]},
+                        "time_point": {"type": ["string", "null"]},
+                        "medium_lot": {"type": ["string", "null"]},
+                        "result": {"type": "string"},
+                        "result_note": {"type": ["string", "null"]},
+                        "judged": {"type": "boolean"},
+                        "flag": {"type": ["string", "null"]},
+                        "evaluation": {"type": ["string", "null"]},
+                    },
+                    "required": [
+                        "test",
+                        "lot_number",
+                        "study",
+                        "time_point",
+                        "medium_lot",
+                        "result",
+                        "result_note",
+                        "judged",
+                        "flag",
+                        "evaluation",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["identifier", "kind", "test_code", "version", "draft_pending", "url"],
         "additionalProperties": False,
@@ -1831,6 +1889,51 @@ POINT_FIELDS = ClassFields(
 )
 
 
+CHART_RESULT_FIELDS = ClassFields(
+    RESULTS,
+    on=(
+        "The laboratory switched the results class on, so the results of the chart are also "
+        "returned, as the Results table of its staff page lists them: the latest 100, newest "
+        "first by when their review was signed (on a chart of media performance, by the day the "
+        "media were read). older_results is true when the chart plots more than those: say that "
+        "older ones are not listed here. not_plotted is true when the page lists results under "
+        "Not plotted, such as one reported as less than a value, one in another unit or a check "
+        "set aside: they are missing from the list, so never say then that it holds every "
+        "result. open_alert is true when any result of the chart, also one not listed, has an "
+        "out-of-trend alert that no evaluation covers. Each row names where the result comes "
+        "from: on a chart of release results the test (see find_test) and the lot; on a chart of "
+        "stability results also the study and the time point, the lot being the one under study; "
+        "on a chart of media performance only medium_lot, the identifier of the culture medium "
+        "lot (see find_reagent_lot). What does not apply is null. The result is the reviewed "
+        "result as reported, or the value the growth-promotion check gave, with the unit of the "
+        "chart (none for a productivity ratio). The result note says when that figure is the "
+        "acceptance value of the units tested (content uniformity and mass variation), never to "
+        "be reported as a content or a mean, and is null for every other result. The flag is "
+        "what the Flag column of that page shows: Out of specification (failed its "
+        "specification; it raises no trend alert, its investigation follows it), Failed its "
+        "criterion (the growth-promotion check failed), Alert (it broke a rule of the version it "
+        "was judged by and the evaluation named, see find_trend_evaluation, covers it) or Alert, "
+        "not evaluated. An alert is not a failure: the result conforms to its specification or "
+        "criterion. judged is false when no approved version was in force when the result was "
+        "reviewed or its check recorded, or when it is a time-zero result of another storage "
+        "condition: no rule was applied to it, so its missing flag does not say that it is in "
+        "trend. When judged is true and the flag is null, the result broke no rule that could be "
+        "applied: a rule that needs more earlier results or studies than there were found "
+        "nothing. A null flag does not say either that a decision rule gave the result a full "
+        "pass; find_test tells a conditional pass. Do not judge a trend from the figures "
+        "yourself: the flags are the application's judgement, which changes when an earlier "
+        "result is invalidated, and an evaluation is a person's. The rows come in pages of at "
+        f"most {PAGE_SIZE}; next_page is the page to ask for next, or null after the last. The "
+        "rules broken, the acceptance criteria, the reasons a result is not plotted, what an "
+        "evaluation found, dates and people are not returned."
+    ),
+    off=(
+        "The results of the chart, their flags and whether an alert is open are not returned: "
+        "they belong to the results class, which the laboratory has not switched on."
+    ),
+)
+
+
 CHART_FIELDS = ClassFields(
     SPECIFICATIONS_METHODS,
     on=(
@@ -1851,7 +1954,7 @@ CHART_FIELDS = ClassFields(
         "deviation and limits are null; its rules state their own settings. All of these are "
         "null when no approved version is in force now. Only those of the version in force are "
         "returned, never those of a draft or another version, and apart from what the basis "
-        "says, no result, baseline period or result, or alert comes with them."
+        "says, this class adds no result, baseline period or result, or alert."
     ),
     off=(
         "The version in force, where its limits come from, its basis, unit, center line, "
@@ -2175,14 +2278,20 @@ def test_result(test):
     """The result of a test as Reportable, the status and Statement of conformity on its staff
     page show them (TEST_FIELDS, and each reported result of STUDY_FIELDS)."""
     result = test.reportable_with_unit or None
-    spec = test.spec
-    acceptance_value = spec.is_staged and spec.stages.by_acceptance_value
     return {
         "reportable_result": result,
-        "result_note": ACCEPTANCE_VALUE_NOTE if result and acceptance_value else None,
+        "result_note": acceptance_value_note(test) if result else None,
         "conformity": test_conformity(test),
         "statement_of_conformity": test.statement_label or None,
     }
+
+
+def acceptance_value_note(test):
+    """What the staff test page adds to a result that is the acceptance value of the units
+    tested, or None for every other test."""
+    spec = test.spec
+    by_acceptance_value = spec.is_staged and spec.stages.by_acceptance_value
+    return ACCEPTANCE_VALUE_NOTE if by_acceptance_value else None
 
 
 def test_conformity(test):
@@ -3108,14 +3217,16 @@ def point_parameter(line):
 
 
 def find_trend_chart(call, arguments):
-    identifier = exact(
-        arguments,
-        "find_trend_chart",
-        "identifier",
-        TREND_CHART_IDENTIFIER_LENGTH,
-        "trend chart identifier",
-        TREND_CHART_NOT_FOUND,
-    )
+    identifier = arguments.get("identifier")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"identifier", "page"}
+        or not isinstance(identifier, str)
+        or not 1 <= len(identifier) <= TREND_CHART_IDENTIFIER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(TREND_CHART_USAGE)
     from django.db.models import Exists, OuterRef
 
     from catalog.units import plain
@@ -3133,15 +3244,14 @@ def find_trend_chart(call, arguments):
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(TREND_CHART_NOT_FOUND)  # not an identifier a chart can have
 
-    chart = (
-        Chart.objects.filter(pk=int(number))
-        .only("pk", "kind", "test_code", "unit")
-        .annotate(
-            # The Version drafted choice of the list's Status filter.
-            drafts=Exists(Limits.objects.filter(chart=OuterRef("pk"), state=Limits.State.DRAFT))
-        )
-        .first()
-    )
+    results = RESULTS in call.classes
+    charts = Chart.objects.filter(pk=int(number))
+    if not results:
+        charts = charts.only("pk", "kind", "test_code", "unit")
+    chart = charts.annotate(
+        # The Version drafted choice of the list's Status filter.
+        drafts=Exists(Limits.objects.filter(chart=OuterRef("pk"), state=Limits.State.DRAFT))
+    ).first()
     if chart is None:
         raise mcp.NotFound(TREND_CHART_NOT_FOUND)
     # An approved version stays in force until approving the next one supersedes it. The results
@@ -3160,6 +3270,10 @@ def find_trend_chart(call, arguments):
         "draft_pending": chart.drafts,
         "url": call.site + reverse("trending:chart_detail", args=[chart.pk]),
     }
+    if results:
+        facts |= chart_results(chart, page)
+    elif page > 1:
+        raise mcp.BadArguments(TREND_CHART_ONE_PAGE)
     if SPECIFICATIONS_METHODS not in call.classes:
         return facts
     if in_force is None:
@@ -3188,6 +3302,66 @@ def find_trend_chart(call, arguments):
         "lower_limit": plain(in_force.lower),
         "upper_limit": plain(in_force.upper),
         "rules": staff_pages.rules_in_words(in_force),
+    }
+
+
+def chart_results(chart, page):
+    """The rows of the Results table of the staff chart page (trending.views.chart_detail), one
+    page of them, with whether the chart has older results, results listed as not plotted and
+    an open alert."""
+    from trending.series import series_of
+    from trending.views import latest_points
+
+    series = series_of(chart)
+    points = latest_points(series)
+    last = max(1, -(-len(points) // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_trend_chart has {last} page{'s' if last > 1 else ''} of results for this trend "
+            f"chart: ask for a page from 1 to {last}"
+        )
+    return {
+        "older_results": len(series.points) > len(points),
+        "not_plotted": bool(series.unplotted),
+        "open_alert": bool(series.open_alerts),
+        "results": [
+            chart_result(chart, point)
+            for point in points[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
+def chart_result(chart, point):
+    """One result of a trend chart as a row of the Results table of the staff chart page shows
+    it, without the version, dates and rules broken."""
+    from trending.views import flag_text
+
+    if chart.is_media:
+        source = {"medium_lot": point.lot.identifier}
+    elif chart.is_stability:
+        source = {
+            "test": point.test.label,
+            "lot_number": point.study.lot.number,
+            "study": point.study.identifier,
+            "time_point": point.pull.timepoint.label,
+        }
+    else:
+        source = {"test": point.test.label, "lot_number": point.test.lot.number}
+    covered = point.covered if point.raised else None
+    return {
+        "test": None,
+        "lot_number": None,
+        "study": None,
+        "time_point": None,
+        "medium_lot": None,
+        **source,
+        "result": f"{point.text} {chart.unit}".strip(),
+        "result_note": acceptance_value_note(point.test) if point.test else None,
+        "judged": point.limits is not None,
+        "flag": flag_text(point) or None,
+        "evaluation": covered.evaluation.identifier if covered else None,
     }
 
 
@@ -3340,7 +3514,9 @@ TOOLS = {
             find_excursion_investigation,
         ),
         Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point, (POINT_FIELDS,)),
-        Tool(FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_FIELDS,)),
+        Tool(
+            FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_RESULT_FIELDS, CHART_FIELDS)
+        ),
         Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
         Tool(FIND_TRAINING_RECORD, "training_records", find_training_record),
         Tool(FIND_QUALIFICATION, "qualifications", find_qualification),

@@ -482,21 +482,32 @@ def media_chart_new(request):
     )
 
 
-def _point_flag(point):
+def latest_points(series):
+    """The results a chart's page lists, newest first, which the assistant look-up of trend
+    charts returns too."""
+    return list(reversed(series.points[-SHOWN:]))
+
+
+def flag_text(point):
+    """What the Flag column says of a result, or "", which the assistant look-up of trend charts
+    returns too."""
     if not point.conforms:
-        if point.test is None:
-            return status("Failed its criterion", "danger")
-        return status("Out of specification", "danger")
+        return "Failed its criterion" if point.test is None else "Out of specification"
     if point.raised:
-        if point.covered:
-            return cell(
-                point.covered.evaluation.identifier,
-                evaluation_url(point.covered.evaluation),
-                pill=("Alert", "warning"),
-                identifier=True,
-            )
-        return status("Alert, not evaluated", "danger")
+        return "Alert" if point.covered else "Alert, not evaluated"
     return ""
+
+
+def _point_flag(point):
+    text = flag_text(point)
+    if point.raised and point.covered:
+        return cell(
+            point.covered.evaluation.identifier,
+            evaluation_url(point.covered.evaluation),
+            pill=(text, "warning"),
+            identifier=True,
+        )
+    return status(text, "danger") if text else ""
 
 
 def _broken_text(point):
@@ -768,7 +779,7 @@ def chart_detail(request, pk):
         section(
             "Results",
             columns,
-            _rows(chart, list(reversed(shown)))[1],
+            _rows(chart, latest_points(series))[1],
             "No result of a growth-promotion check for release in force yet."
             if chart.is_media
             else "No reviewed result of this test yet.",

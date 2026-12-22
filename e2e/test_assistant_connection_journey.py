@@ -385,6 +385,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     approved(trend["people"], entered(trend["people"], chart))
     chart_title = chart.title  # read here: the browser steps run in an async context
     beyond = reviewed_lot(trend, "103.0")
+    beyond_lot = beyond.lot.number
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
     )
@@ -985,10 +986,33 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lower_limit": "98.5",
             "upper_limit": "101.5",
             "rules": ["A result outside the limits"],
+            # The results class is on: the result beyond the limits and its evaluation.
+            "older_results": False,
+            "not_plotted": False,
+            "open_alert": False,
+            "results": [
+                {
+                    "test": beyond.label,
+                    "lot_number": beyond_lot,
+                    "study": None,
+                    "time_point": None,
+                    "medium_lot": None,
+                    "result": "103.00 %",
+                    "result_note": None,
+                    "judged": True,
+                    "flag": "Alert",
+                    "evaluation": evaluation.identifier,
+                }
+            ],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(chart_facts["url"])
         expect(page.get_by_role("heading", name=chart_title)).to_be_visible()
         expect(page.locator(".vr-record-foot")).to_contain_text(chart.identifier)
+        listed = page.get_by_role("row").filter(has_text=beyond.label)
+        expect(listed).to_contain_text("103.00 %")
+        expect(listed).to_contain_text(evaluation.identifier)
         page.screenshot(path=str(artifacts / "assistant-trend-chart-page.png"), full_page=True)
         evaluation_facts = mcp(
             base,

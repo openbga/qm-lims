@@ -1,6 +1,7 @@
 """Assistant access, second increment: the trend chart and out-of-trend evaluation look-up
-groups, and the specifications and methods class of fields, which adds the version of a chart's
-limits or rules in force with its basis, limits and rules.
+groups, the specifications and methods class of fields, which adds the version of a chart's
+limits or rules in force with its basis, limits and rules, and the results class, which adds the
+latest results of a chart with their flags.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the Trend
 charts and Out-of-trend evaluations groups, with synthetic accounts, a chart of release results,
@@ -445,6 +446,12 @@ EVALUATION_USAGE = "exact out-of-trend evaluation identifier (1 to 22 characters
         ("find_trend_chart", {"identifier": "TC-" + "1" * 19}),
         ("find_trend_chart", {"code": "TC-1"}),
         ("find_trend_chart", {"identifier": "TC-1", "kind": "release"}),
+        ("find_trend_chart", {"page": 1}),
+        ("find_trend_chart", {"identifier": "TC-1", "page": 0}),
+        ("find_trend_chart", {"identifier": "TC-1", "page": "1"}),
+        ("find_trend_chart", {"identifier": "TC-1", "page": 1.0}),
+        ("find_trend_chart", {"identifier": "TC-1", "page": True}),
+        ("find_trend_chart", {"identifier": "TC-1", "page": None}),
         ("find_trend_evaluation", {}),
         ("find_trend_evaluation", {"identifier": None}),
         ("find_trend_evaluation", {"identifier": "OOT-" + "1" * 19}),
@@ -730,6 +737,14 @@ def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enab
 # The specifications and methods class: the limits and rules of the version in force
 
 CLASS = lookups.SPECIFICATIONS_METHODS
+RESULTS_HELD = (
+    "older_results",
+    "not_plotted",
+    "open_alert",
+    "results",
+    "page",
+    "next_page",
+)
 HELD = (
     "version_in_force",
     "limits_from",
@@ -754,8 +769,10 @@ ENTERED = {
 }
 
 
-def answer(client, token, chart):
-    result = find_chart(client, token, {"identifier": chart.identifier}).json()["result"]
+def answer(client, token, chart, **arguments):
+    result = find_chart(client, token, {"identifier": chart.identifier, **arguments}).json()[
+        "result"
+    ]
     assert result["isError"] is False, result
     assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
     return result["structuredContent"]
@@ -814,7 +831,7 @@ def test_the_class_adds_the_version_in_force_and_switching_it_off_removes_it(
     off = definition(client, token)
     # One schema fits both answers: the fields are declared but never required.
     properties = off["outputSchema"]["properties"]
-    assert set(properties) == {*base, *HELD}
+    assert set(properties) == {*base, *HELD, *RESULTS_HELD}
     assert set(off["outputSchema"]["required"]) == set(base)
     for field in HELD:
         kind = {"version_in_force": "integer", "rules": "array"}.get(field, "string")
@@ -1074,3 +1091,454 @@ def test_with_the_class_the_chart_look_up_still_only_reads(client, users, enable
     evaluation = records["open"]
     found = find_evaluation(client, token, {"identifier": evaluation.identifier}).json()
     assert found["result"]["structuredContent"] == evaluation_facts(evaluation, "Open")
+
+
+# The results class: the latest results of the chart and their flags
+
+
+def result_row(**fields):
+    """One row of ``results``: a judged result without a flag, unless ``fields`` say otherwise."""
+    return {
+        "test": None,
+        "lot_number": None,
+        "study": None,
+        "time_point": None,
+        "medium_lot": None,
+        "result_note": None,
+        "judged": True,
+        "flag": None,
+        "evaluation": None,
+        **fields,
+    }
+
+
+def release_row(test, result, **fields):
+    return result_row(test=test.label, lot_number=test.lot.number, result=result, **fields)
+
+
+def assert_results_as_the_page_shows(client, chart, facts):
+    """``facts`` hold every row of the Results table of the staff chart page, in its order, and
+    say whether the page has older results, results not plotted and open alerts."""
+    page = client.get(reverse("trending:chart_detail", args=[chart.pk]))
+    assert page.status_code == 200
+    sections = {s["title"]: s for s in page.context["sections"]}
+    columns = [label for label, *_ in sections["Results"]["columns"]]
+    shown = []
+    for cells in sections["Results"]["rows"]:
+        row = dict(zip(columns, cells, strict=True))
+        flag = row["Flag"]
+        evaluation = flag["text"] if flag["pill"] else None
+        source = {}
+        if "Study" in row:
+            source["study"] = row["Study"]["text"]
+            source["lot_number"] = row["Study"]["sub"].removeprefix("Lot ")
+            source["time_point"] = row["Time point"]["text"]
+        elif "Test" in row:
+            source["lot_number"] = row["Lot"]["text"]
+        else:
+            source["medium_lot"] = row["Lot"]["text"]
+        if "Test" in row:
+            source["test"] = row["Test"]["text"]
+        version = row.get("Limits") or row["Rules"]
+        shown.append(
+            result_row(
+                **source,
+                result=row["Result"]["text"],
+                judged=bool(version["text"]),
+                flag=(flag["pill"][0] if evaluation else flag["text"]) or None,
+                evaluation=evaluation,
+            )
+        )
+    assert facts["results"] == shown
+    assert facts["open_alert"] is bool(sections["Open alerts"]["rows"])
+    assert facts["not_plotted"] is ("Not plotted" in sections)
+    plotted = {label: value for label, value in page.context["facts"]}["Results plotted"]
+    plotted = plotted["text"] if isinstance(plotted, dict) else plotted
+    assert facts["older_results"] is (int(plotted.split()[0]) > len(shown))
+
+
+@pytest.fixture
+def results_on(client, users, enabled):
+    """A quality person's connection with the Trend charts group and the results class on."""
+    sign(users["admin"], lookups=["trend_charts"], classes=[lookups.RESULTS])
+    return connect(client, users["quality"])["access_token"]
+
+
+def test_the_results_class_adds_the_results_and_switching_it_off_removes_them(
+    client, users, enabled, records
+):
+    chart, (first, second) = records["chart"], records["tests"]
+    # One more beyond the limits, one that fails its specification and one that breaks no rule.
+    waiting = reviewed_lot(records["trend"], "104.0")
+    failed = reviewed_lot(records["trend"], "120.0")
+    fine = reviewed_lot(records["trend"], "100.0")
+    sign(users["admin"], lookups=["trend_charts"])
+    token = connect(client, users["quality"])["access_token"]
+    base = answer(client, token, chart)
+    assert base == chart_facts(chart, "Approved version in force", True)
+    off = definition(client, token)
+    assert not set(RESULTS_HELD) & set(off["outputSchema"]["required"])
+    assert "flags and whether an alert is open are not returned" in off["description"]
+
+    sign(users["admin"], classes=[lookups.RESULTS])
+    facts = answer(client, token, chart)
+    assert facts == base | {
+        "older_results": False,
+        "not_plotted": False,
+        "open_alert": True,
+        "results": [
+            release_row(fine, "100.00 %"),
+            release_row(failed, "120.00 %", flag="Out of specification"),
+            release_row(waiting, "104.00 %", flag="Alert, not evaluated"),
+            release_row(second, "96.00 %", flag="Alert", evaluation=records["open"].identifier),
+            release_row(
+                first, "103.00 %", flag="Alert", evaluation=records["concluded"].identifier
+            ),
+        ],
+        "page": 1,
+        "next_page": None,
+    }
+    on = definition(client, token)
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the results class on" in on["description"]
+    row = on["outputSchema"]["properties"]["results"]["items"]
+    assert set(row["required"]) == set(row["properties"]) == set(facts["results"][0])
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+    # With both classes on each adds its own fields.
+    sign(users["admin"], classes=[lookups.RESULTS, CLASS])
+    assert answer(client, token, chart) == facts | ENTERED
+
+    sign(users["admin"], classes=[])
+    assert answer(client, token, chart) == base
+    assert definition(client, token) == off
+
+
+def test_with_the_results_class_nothing_else_of_the_results_comes(
+    client, users, results_on, records
+):
+    facts = answer(client, results_on, records["chart"])
+    text = json.dumps({name: facts[name] for name in facts if name not in NUMBERED})
+    for withheld in (
+        "syn-trend-api",
+        "Synthetic",  # names, findings and what people wrote
+        "synthetic_tr_",
+        "98.5",  # the limits and the rules broken belong to the specifications class
+        "101.5",
+        "limits",
+        "110",  # the acceptance criterion
+        "v1",
+        "RAW-",
+        REFERENCE,
+        "onfirmed",
+    ):
+        assert withheld not in text, withheld
+    assert not DAY.search(text), "no date or time at all"
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_reads_the_results_its_chart_page_shows(client, users, records, role):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=GROUPS,
+        classes=[lookups.RESULTS],
+    )
+    token = connect(client, users[role])["access_token"]
+    client.force_login(users[role])
+    facts = answer(client, token, records["chart"])
+    assert len(facts["results"]) == 2
+    assert_results_as_the_page_shows(client, records["chart"], facts)
+
+
+def test_a_result_reviewed_before_a_version_was_approved_is_not_judged(
+    client, users, results_on, trend, chart
+):
+    empty = answer(client, results_on, chart)
+    assert {name: empty[name] for name in RESULTS_HELD} == {
+        "older_results": False,
+        "not_plotted": False,
+        "open_alert": False,
+        "results": [],
+        "page": 1,
+        "next_page": None,
+    }
+    early = reviewed_lot(trend, "104.0")
+    approved(trend["people"], entered(trend["people"], chart))
+    facts = answer(client, results_on, chart)
+    # Beyond the limits approved since, but judged by none: no flag, and the answer says why.
+    assert facts["results"] == [release_row(early, "104.00 %", judged=False)]
+    assert facts["open_alert"] is False
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
+def test_the_results_come_in_pages_up_to_what_the_page_lists(
+    client, users, results_on, trend, chart, monkeypatch
+):
+    approved(trend["people"], entered(trend["people"], chart))
+    # The oldest is an open alert that the page lists only under Open alerts.
+    tests = [reviewed_lot(trend, value) for value in ("104.0", "100.0", "100.1", "100.2")]
+    monkeypatch.setattr("trending.views.SHOWN", 3)
+    monkeypatch.setattr(lookups, "PAGE_SIZE", 2)
+    first = answer(client, results_on, chart)
+    second = answer(client, results_on, chart, page=2)
+    assert [r["test"] for r in first["results"]] == [tests[3].label, tests[2].label]
+    assert [r["test"] for r in second["results"]] == [tests[1].label]
+    assert (first["page"], first["next_page"]) == (1, 2)
+    assert (second["page"], second["next_page"]) == (2, None)
+    for facts in (first, second):
+        assert (facts["older_results"], facts["open_alert"]) == (True, True)
+        assert "Alert, not evaluated" not in [r["flag"] for r in facts["results"]]
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(
+        client, chart, first | {"results": first["results"] + second["results"]}
+    )
+    refused = find_chart(client, results_on, {"identifier": chart.identifier, "page": 3})
+    result = refused.json()["result"]
+    assert result["isError"] is True and "structuredContent" not in result
+    assert "ask for a page from 1 to 2" in result["content"][0]["text"]
+
+
+@pytest.mark.parametrize("classes", [[], [CLASS]])
+def test_without_the_results_class_a_chart_has_one_page(
+    client, users, enabled, trend, chart, classes
+):
+    sign(users["admin"], lookups=["trend_charts"], classes=classes)
+    token = connect(client, users["quality"])["access_token"]
+    assert answer(client, token, chart, page=1) == answer(client, token, chart)
+    refused = find_chart(client, token, {"identifier": chart.identifier, "page": 2})
+    assert refused.json()["result"]["content"] == [
+        {"type": "text", "text": lookups.TREND_CHART_ONE_PAGE}
+    ]
+
+
+def test_the_description_says_how_many_results_the_page_lists():
+    from trending.views import SHOWN
+
+    assert f"the latest {SHOWN}, newest first" in lookups.CHART_RESULT_FIELDS.on
+
+
+def test_stability_results_name_their_study_and_time_point(
+    client, users, results_on, lab_people, settings
+):
+    from trending.tests import studies
+
+    settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
+    # Three time points in the past, and an assay that then falls by more than the rule's 2 %.
+    (study, *_others), _config = studies.history(lab_people, series=studies.FALLING[:1])
+    chart = studies.ruled(lab_people, study, rules=["change"])
+    facts = answer(client, results_on, chart)
+    assert facts["kind"] == "Stability results"
+    assert len(facts["results"]) == len(studies.INTERVALS)
+    assert facts["older_results"] is False
+    assert {r["study"] for r in facts["results"]} == {study.identifier}
+    assert {r["lot_number"] for r in facts["results"]} == {study.lot.number}
+    points = study.protocol.conditions.get(label="Long-term").timepoints
+    labels = list(points.order_by("-interval_days").values_list("label", flat=True))
+    assert [r["time_point"] for r in facts["results"]] == labels
+    assert not any(r["judged"] for r in facts["results"]), "reviewed before the rules"
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
+def test_a_time_zero_borrowed_from_another_condition_is_not_judged(
+    client, users, results_on, lab_people, settings
+):
+    """A condition without a time-zero pull counts that of another; it is judged on the chart of
+    its own condition only, so here it comes as not judged beside a result that raised an
+    alert."""
+    from stability import services as stability
+    from stability.tests import helpers
+    from trending.tests import studies
+
+    settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
+    config = helpers.shelf_life(lab_people)
+    protocol = helpers.draft_protocol(
+        lab_people,
+        code="SYN-ACC",
+        intervals=(0,),
+        specification=config["specification"],
+        test_codes=("assay",),
+    )
+    accelerated = stability.add_condition(
+        actor=lab_people["analyst"],
+        protocol=protocol,
+        label="Accelerated",
+        setpoint="Synthetic accelerated setpoint",
+        temperature_c=Decimal("40.0"),
+        humidity_pct=Decimal("75.0"),
+        reason="Synthetic condition",
+    )
+    stability.add_timepoint(
+        actor=lab_people["analyst"],
+        protocol=protocol,
+        condition=accelerated,
+        label="91 days accelerated",
+        interval_days=91,
+        window_days=5,
+        test_codes=["assay"],
+        reason="Synthetic timepoint",
+    )
+    protocol.refresh_from_db()
+    protocol = stability.approve_protocol(
+        actor=lab_people["quality"],
+        pin=helpers.PIN,
+        protocol=protocol,
+        expected_revision=protocol.revision,
+        reason="Independent approval",
+    )
+    study = helpers.started_study(
+        lab_people,
+        protocol=protocol,
+        lot=helpers.lot_of(lab_people, config["material"]),
+        identifier="STB-ACC-1",
+        days_ago=94,
+    )
+    chart = studies.chart_of(lab_people, study, condition="Accelerated")
+    studies.approved(lab_people, studies.drafted(lab_people, chart, rules=["change"]))
+    tests = [
+        studies.result(lab_people, study, interval, value)
+        for interval, value in ((0, "100.0"), (91, "97.0"))
+    ]
+    facts = answer(client, results_on, chart)
+    came_from = {"study": "STB-ACC-1", "lot_number": study.lot.number}
+    zero = study.pulls.get(timepoint__interval_days=0).timepoint.label
+    unit = fresh(chart).unit
+    assert facts["results"] == [
+        result_row(
+            **came_from,
+            test=tests[1].label,
+            time_point="91 days accelerated",
+            result=f"{tests[1].reportable_display} {unit}",
+            flag="Alert, not evaluated",
+        ),
+        result_row(
+            **came_from,
+            test=tests[0].label,
+            time_point=zero,
+            result=f"{tests[0].reportable_display} {unit}",
+            judged=False,
+        ),
+    ]
+    assert facts["open_alert"] is True
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
+def test_media_results_name_their_medium_lot_and_a_check_set_aside_is_not_listed(
+    client, users, results_on, lab_people
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from laboratory import services as laboratory
+    from laboratory.models import ReagentLot
+    from laboratory.tests.helpers import make_medium
+    from trending.tests import test_media_charts as media
+
+    reference = make_medium(
+        lab_people,
+        "REF-TSA",
+        release=True,
+        name="Synthetic reference agar",
+        received_on=timezone.localdate() - timedelta(days=90),
+    )
+    before = media.history(lab_people, reference, [90, 92])
+    chart = media.create(lab_people, before[-1][1])
+    media.approve(lab_people, media.draft_entered(lab_people, chart))
+
+    def checked(number, colonies, days_ago):
+        return media.checked(
+            lab_people, reference, number, [media.productivity(colonies)], days_ago=days_ago
+        )
+
+    # Within the limits of 0.7 to 1.1, below them, and below the check's own minimum of 0.5.
+    lots = [checked(n, c, d)[0] for n, c, d in ((11, 88, 9), (12, 60, 8), (13, 40, 7))]
+    aside, check = checked(14, 91, 6)
+    laboratory.set_aside_growth_check(
+        actor=lab_people["quality"],
+        pin=media.PIN,
+        check=check,
+        expected_revision=check.revision,
+        lot_revision=ReagentLot.objects.get(pk=aside.pk).revision,
+        reason="Inoculum outside the procedure's range",
+    )
+    response = find_chart(client, results_on, {"identifier": chart.identifier})
+    facts = response.json()["result"]["structuredContent"]
+    assert [facts[name] for name in ("older_results", "not_plotted", "open_alert")] == [
+        False,
+        True,
+        True,
+    ]
+    assert facts["results"] == [
+        result_row(medium_lot=lots[2].identifier, result="0.4", flag="Failed its criterion"),
+        result_row(medium_lot=lots[1].identifier, result="0.6", flag="Alert, not evaluated"),
+        result_row(medium_lot=lots[0].identifier, result="0.88"),
+        result_row(medium_lot=before[1][0].identifier, result="0.92", judged=False),
+        result_row(medium_lot=before[0][0].identifier, result="0.9", judged=False),
+    ]
+    # Neither the lot nor the reason a person wrote comes with the answer.
+    body = response.content.decode()
+    assert aside.identifier not in body and "Inoculum" not in body
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
+def test_an_acceptance_value_comes_with_its_note():
+    from django.utils import timezone
+
+    from analytical.models import AnalyticalTest
+    from assistants.tests.test_test_lookups import requirement_of
+    from quality.models import Lot
+    from trending.series import Point
+
+    chart = Chart(kind=Chart.Kind.RELEASE, unit="% of label claim")
+    lot = Lot(number="SYN-TREND-AV")
+    for code, note in (("content_uniformity", lookups.ACCEPTANCE_VALUE_NOTE), ("tamc", None)):
+        test = AnalyticalTest(
+            pk=7, lot=lot, requirement=requirement_of(code), reportable_value=Decimal("5.1")
+        )
+        row = lookups.chart_result(chart, Point(test, Decimal("5.1"), timezone.now()))
+        assert row["result_note"] == note, code
+
+
+def test_with_the_results_class_a_chart_the_person_may_not_open_answers_as_not_found(
+    client, results_on, records, monkeypatch
+):
+    unknown = find_chart(client, results_on, {"identifier": "TC-999999"}).json()["result"]
+    monkeypatch.setattr("trending.services.READ_ROLES", ("analyst",))
+    for page in (1, 9):
+        hidden = find_chart(
+            client, results_on, {"identifier": records["chart"].identifier, "page": page}
+        )
+        assert hidden.json()["result"] == unknown
+        assert "SYN-TREND" not in hidden.content.decode()
+
+
+def test_with_the_results_class_the_chart_look_up_still_only_reads(client, results_on, records):
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    alerts = [snapshot(a) for a in EvaluationAlert.objects.order_by("pk")]
+    with CaptureQueriesContext(db) as queries:
+        assert answer(client, results_on, records["chart"])["results"]
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    assert writes and all(
+        any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    assert [snapshot(a) for a in EvaluationAlert.objects.order_by("pk")] == alerts
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+    # The record of calls holds neither a result nor what was asked for.
+    for row in AssistantCall.objects.values():
+        assert not any("SYN-TREND" in str(v) or "103" in str(v) for v in row.values()), row
