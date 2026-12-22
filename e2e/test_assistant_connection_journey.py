@@ -842,8 +842,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "point_code": "SYN-EM-01",
             "state": "Awaiting review",
             "url": base + reverse("monitoring:sample_detail", args=[em_sample.pk]),
+            # The results class is on.
+            "readings": [
+                {
+                    "code": "viable-air",
+                    "name": "Viable particles",
+                    "applies_to": "Taken at any time",
+                    "reading": "15 CFU/m³",
+                    "judgement": "Beyond the action limit",
+                }
+            ],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(monitoring_facts["url"])
+        reading_row = page.get_by_role("row").filter(has_text="Viable particles")
+        expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["reading"])
+        expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["judgement"])
         expect(
             page.get_by_role("heading", name=re.compile(em_sample.identifier)).first
         ).to_be_visible()

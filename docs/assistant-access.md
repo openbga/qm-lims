@@ -41,8 +41,9 @@ Nonconformances group goes the other way: an exact nonconformance number returns
 system and the identifier, status and staff link of each investigation and impact assessment
 whose page shows it, in pages of at most 50, without the link into the quality system or who
 recorded it. The Monitoring samples group returns the identifier, point code, state and staff
-link of an environmental or utility monitoring sample named by its exact identifier, without its
-readings, excursions, dates or people, and the Excursion investigations group the identifier,
+link of an environmental or utility monitoring sample named by its exact identifier, with its
+readings and how each stands against its limits only with the results class of fields, without its
+limits, trend alerts, dates or people, and the Excursion investigations group the identifier,
 status (open or concluded) and staff link of an excursion investigation named by its exact
 identifier, without its findings, outcome, excursions or references. The Monitoring points group
 returns the code, kind, status (in use or retired), whether approved limits are in force, whether

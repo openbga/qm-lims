@@ -93,8 +93,8 @@ GROUPS = {
     ),
     "monitoring_samples": (
         "Monitoring samples: the identifier, point code, state and staff page of an "
-        "environmental or utility monitoring sample named by its exact identifier, without its "
-        "readings or excursions"
+        "environmental or utility monitoring sample named by its exact identifier, and its "
+        "readings and how each stands against its limits only with the results class"
     ),
     "excursion_investigations": (
         "Excursion investigations: the identifier, status (open or concluded) and staff page of "
@@ -142,7 +142,8 @@ SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
     RESULTS: (
         "Results: with the Tests look-up, the reportable result of the test, whether it conforms "
-        "and its statement of conformity"
+        "and its statement of conformity, and with the Monitoring samples look-up, the readings "
+        "of the sample and how each stands against its limits"
     ),
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
@@ -249,6 +250,14 @@ MONITORING_SAMPLE_PREFIX = "MS-"  # monitoring.Sample.identifier
 MONITORING_SAMPLE_IDENTIFIER_LENGTH = len(MONITORING_SAMPLE_PREFIX) + 18
 MONITORING_SAMPLE_NOT_FOUND = (
     "Not found: no monitoring sample you may open has this exact identifier."
+)
+MONITORING_SAMPLE_USAGE = (
+    "find_monitoring_sample takes identifier, the exact monitoring sample identifier (1 to "
+    f"{MONITORING_SAMPLE_IDENTIFIER_LENGTH} characters), and optionally page, a whole number "
+    "from 1"
+)
+MONITORING_SAMPLE_ONE_PAGE = (
+    "find_monitoring_sample has 1 page for this monitoring sample: ask for page 1 or leave page out"
 )
 EXCURSION_INVESTIGATION_PREFIX = "EI-"  # monitoring.Investigation.identifier
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
@@ -1108,10 +1117,10 @@ FIND_MONITORING_SAMPLE = {
         "Reviewed, signed by a reviewer who did none of its work) and the address of its staff "
         "page, where the person signs in before acting to see when and by whom it was taken, "
         "its readings, the limits it is judged by, its excursions and trend alerts and its "
-        "isolates. Whether a reading is beyond an alert level or action limit is not returned, "
-        "and Reviewed does not say that the sample met its limits. Lot samples are found with "
-        "find_sample. No reading, date, person or note is returned. Read only: nothing is "
-        "changed or signed."
+        "isolates. Reviewed does not say that the sample met its limits. Its readings and how "
+        "each stands against its limits are returned only with the results class. Lot samples "
+        "are found with find_sample. No limit, date, person or note is returned. Read only: "
+        "nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1121,7 +1130,16 @@ FIND_MONITORING_SAMPLE = {
                 "minLength": 1,
                 "maxLength": MONITORING_SAMPLE_IDENTIFIER_LENGTH,
                 "description": "The exact monitoring sample identifier, such as MS-12.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the readings of the sample, from 1, returned only with the "
+                    "results class."
+                ),
+            },
         },
         "required": ["identifier"],
         "additionalProperties": False,
@@ -1133,6 +1151,25 @@ FIND_MONITORING_SAMPLE = {
             "point_code": {"type": "string"},
             "state": {"type": "string"},
             "url": {"type": "string"},
+            # The results class (MONITORING_SAMPLE_FIELDS): returned only while it is on.
+            "readings": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "code": {"type": "string"},
+                        "name": {"type": "string"},
+                        "applies_to": {"type": "string"},
+                        "reading": {"type": ["string", "null"]},
+                        "judgement": {"type": ["string", "null"]},
+                    },
+                    "required": ["code", "name", "applies_to", "reading", "judgement"],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["identifier", "point_code", "state", "url"],
         "additionalProperties": False,
@@ -1545,6 +1582,36 @@ TEST_FIELDS = ClassFields(
     off=(
         "The reportable result, whether it conforms and its statement of conformity are not "
         "returned: they belong to the results class, which the laboratory has not switched on."
+    ),
+)
+
+
+MONITORING_SAMPLE_FIELDS = ClassFields(
+    RESULTS,
+    on=(
+        "The laboratory switched the results class on, so the readings of the sample are also "
+        "returned, as the Readings table of its staff page shows them, in its order: one row for "
+        "each parameter that applies to the sample, with the parameter code and name, the "
+        "samples the parameter applies to (Taken at any time, At rest or In operation), the "
+        "reading with its unit (such as 3 CFU/m³, or <1 CFU/m³ where it was reported as less "
+        "than a value) and the judgement recorded with it against the limits version in force "
+        "when the sample was taken: Within the limits, Beyond the alert level or Beyond the "
+        "action limit. A row whose reading and judgement are null is a parameter not read, which "
+        "the staff page names under Not read: it is not a result of zero and does not meet a "
+        "limit. The list is empty while the sample awaits readings, and also when it was "
+        "recorded that no reading could be made: the state is then Awaiting review or Reviewed, "
+        "and the staff page gives the reason. Until the sample is Reviewed a reading can still "
+        "be added or corrected. Only the current reading of a corrected parameter is returned; "
+        "the staff page also shows the original and the reason. Within the limits speaks of that "
+        "one reading: the staff page shows whether it raised a trend alert. A judgement is not "
+        "the outcome of an investigation or a decision on an area or a lot. The rows come in "
+        f"pages of at most {PAGE_SIZE}; next_page is the page to ask for next, or null after the "
+        "last. The alert levels and action limits, trend alerts, investigations and isolates "
+        "are not returned."
+    ),
+    off=(
+        "The readings and how each stands against its limits are not returned: they belong to "
+        "the results class, which the laboratory has not switched on."
     ),
 )
 
@@ -2622,14 +2689,16 @@ def find_nonconformance(call, arguments):
 
 
 def find_monitoring_sample(call, arguments):
-    identifier = exact(
-        arguments,
-        "find_monitoring_sample",
-        "identifier",
-        MONITORING_SAMPLE_IDENTIFIER_LENGTH,
-        "monitoring sample identifier",
-        MONITORING_SAMPLE_NOT_FOUND,
-    )
+    identifier = arguments.get("identifier")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"identifier", "page"}
+        or not isinstance(identifier, str)
+        or not 1 <= len(identifier) <= MONITORING_SAMPLE_IDENTIFIER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(MONITORING_SAMPLE_USAGE)
     from laboratory.ui import CANONICAL_ID
     from monitoring import views as staff_pages
     from monitoring.models import Sample
@@ -2643,19 +2712,71 @@ def find_monitoring_sample(call, arguments):
     number = identifier.removeprefix(MONITORING_SAMPLE_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND)  # not an identifier a sample can have
+    results = RESULTS in call.classes
     sample = (
         Sample.objects.filter(pk=int(number))
         .select_related("point")
-        .only("pk", "state", "point__code")
+        .only(
+            "pk",
+            "state",
+            "point__code",
+            *(("limits", "occupancy", "no_reading") if results else ()),
+        )
         .first()
     )
     if sample is None:
         raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND)
-    return {
+    facts = {
         "identifier": sample.identifier,
         "point_code": sample.point.code,
         "state": sample.get_state_display(),  # as the State column of the sample list
         "url": call.site + reverse("monitoring:sample_detail", args=[sample.pk]),
+    }
+    if not results:
+        if page > 1:
+            raise mcp.BadArguments(MONITORING_SAMPLE_ONE_PAGE)
+        return facts
+    if sample.state == Sample.State.AWAITING_READINGS or sample.no_reading:
+        # No reading yet, or none could be made: the staff page names no parameter then.
+        if page > 1:
+            raise mcp.BadArguments(MONITORING_SAMPLE_ONE_PAGE)
+        return facts | {"readings": [], "page": 1, "next_page": None}
+    from monitoring import services as monitoring
+
+    # The parameters the sample is judged by, in the order of the page's Readings table
+    # (monitoring.views.reading_rows) and with those its note names under Not read.
+    lines = monitoring.applicable_lines(sample.limits, sample.occupancy)
+    last = max(1, -(-lines.count() // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_monitoring_sample has {last} page{'s' if last > 1 else ''} of readings for "
+            f"this monitoring sample: ask for a page from 1 to {last}"
+        )
+    shown = list(lines[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])
+    current = {
+        reading.line_id: reading
+        for reading in monitoring.current_readings(sample).filter(line__in=shown)
+    }
+    return facts | {
+        "readings": [monitoring_reading(line, current.get(line.pk)) for line in shown],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
+def monitoring_reading(line, reading):
+    """One parameter of a monitoring sample with its current reading and judgement, as the
+    Readings table of the staff sample page shows them (monitoring.views.reading_rows), or null
+    for both where the parameter is not read."""
+    from monitoring.views import reading_text
+
+    return {
+        "code": line.code,
+        "name": line.name,
+        "applies_to": line.get_occupancy_display(),
+        "reading": reading_text(reading) if reading else None,
+        # Stored with the reading when it was recorded, never worked out again here.
+        "judgement": reading.get_level_display() if reading else None,
     }
 
 
@@ -3017,7 +3138,12 @@ TOOLS = {
         Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
         Tool(FIND_IMPACT_ASSESSMENT, "impact_assessments", find_impact_assessment),
         Tool(FIND_NONCONFORMANCE, "nonconformances", find_nonconformance),
-        Tool(FIND_MONITORING_SAMPLE, "monitoring_samples", find_monitoring_sample),
+        Tool(
+            FIND_MONITORING_SAMPLE,
+            "monitoring_samples",
+            find_monitoring_sample,
+            (MONITORING_SAMPLE_FIELDS,),
+        ),
         Tool(
             FIND_EXCURSION_INVESTIGATION,
             "excursion_investigations",
