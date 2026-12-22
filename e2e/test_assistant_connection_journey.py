@@ -122,7 +122,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "training_records",
             "qualifications",
         ],
-        classes=["specifications_methods", "suppliers_recipients"],
+        classes=["results", "specifications_methods", "suppliers_recipients"],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -432,6 +432,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["training_records"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["qualifications"], exact=False)).to_be_visible()
+        expect(page.get_by_text(CLASSES["results"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["specifications_methods"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["suppliers_recipients"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
@@ -554,6 +555,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "state": "Open",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("analytical:test_detail", args=[test.pk]),
+            # The results class is on: an open test has no result yet.
+            "reportable_result": None,
+            "result_note": None,
+            "conformity": None,
+            "statement_of_conformity": None,
         }
         page.goto(tested["url"])
         expect(page.get_by_role("heading", name=re.compile(tested["identifier"]))).to_be_visible()
@@ -561,6 +567,29 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(header.get_by_text("Open", exact=True)).to_be_visible()
         expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-test-page.png"), full_page=True)
+        failing = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_test", "arguments": {"identifier": failed.label}},
+        ).json()["result"]["structuredContent"]
+        assert failing == {
+            "identifier": failed.label,
+            "test_code": "identity",
+            "kind": "Original",
+            "state": "Awaiting review",
+            "lot_number": "LOT-TEST-001",
+            "url": base + reverse("analytical:test_detail", args=[failed.pk]),
+            "reportable_result": "1.50 ratio",
+            "result_note": None,
+            "conformity": "Out of specification",
+            "statement_of_conformity": None,
+        }
+        page.goto(failing["url"])
+        reportable = page.locator("dt", has_text="Reportable").locator("+ dd")
+        expect(reportable).to_contain_text(failing["conformity"])
+        expect(reportable).to_contain_text(failing["reportable_result"])
+        page.screenshot(path=str(artifacts / "assistant-test-result-page.png"), full_page=True)
         investigated = mcp(
             base,
             tokens["access_token"],
