@@ -28,8 +28,9 @@ Certificates group returns the number, status, lot number and staff link of a ce
 analysis named by its exact number, without its scope or contents, and its recipient only with
 the suppliers and recipients class of fields. The Stability studies group returns the
 identifier, state, protocol, lot number and staff link of a stability study named by its exact
-identifier, without its pulls or results. The Equipment group returns the asset ID,
-fitness for use and staff link of an instrument named by its exact asset ID, and the Reagents and
+identifier, with the reviewed results of its time points and whether they conform only with the
+results class of fields, without its acceptance criteria, dates, trends, reports or people. The
+Equipment group returns the asset ID, fitness for use and staff link of an instrument named by its exact asset ID, and the Reagents and
 standards group the identifier, kind, state and staff link of a reagent, reference standard or
 prepared solution lot named by its exact identifier, without dates, calibrations, suppliers or
 certificates. The Suppliers group returns the code, best qualification state and staff link of a

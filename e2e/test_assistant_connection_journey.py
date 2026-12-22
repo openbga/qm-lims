@@ -46,6 +46,7 @@ from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability.models import Protocol, StorageLocation, Study
+from stability.tests import helpers as stability
 from suppliers.models import Supplier, SupplierQualification
 from trending import services as trending
 from trending.tests.conftest import make_trend, reviewed_lot
@@ -298,6 +299,21 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         rule_basis="synthetic-assistant-journey v1 r1",
         created_by=admin,
     )
+    # A second study with a reviewed result at its first time point and none yet at its second.
+    stability_people = {}
+    for name, roles in laboratory.ROLES.items():
+        person = django_user_model.objects.create_user(
+            username=f"synthetic_stb_{name}", password=PASSWORD
+        )
+        person.groups.add(*[Group.objects.get_or_create(name=r)[0] for r in roles])
+        if name not in ("auditor", "admin"):
+            set_pin(actor=person, pin=laboratory.PIN, password=PASSWORD)
+        stability_people[name] = person
+    tested_study, _config = stability.specified_study(stability_people, intervals=(30, 300))
+    (stability_test,) = stability.assign(
+        stability_people, stability.pulled(stability_people, tested_study, 30)
+    )
+    stability.reviewed(stability_people, stability_test, "100.2")
     # A balance never calibrated and a reagent lot awaiting release.
     balance = Equipment.objects.create(
         asset_id="BAL-TEST-001",
@@ -716,6 +732,10 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "protocol": "STAB-TEST v1",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("stability:study_detail", args=[study.pk]),
+            # The results class is on, and no pull of this study has tests of its own.
+            "results": [],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(studied["url"])
         expect(
@@ -728,6 +748,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="STB-TEST-001")
         expect(row.get_by_text("Active")).to_be_visible()
         expect(row.get_by_text("STAB-TEST v1")).to_be_visible()
+        results = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_stability_study", "arguments": {"identifier": tested_study.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert [
+            (r["time_point"], r["status"], [v["reportable_result"] for v in r["reported"]])
+            for r in results["results"]
+        ] == [("30 days", "Conforms", ["100.2 %"]), ("300 days", "Not pulled yet", [])]
+        page.goto(results["url"])
+        shown = page.get_by_role("region", name="Results · Long-term")
+        expect(shown.get_by_role("row").filter(has_text="30 days")).to_contain_text("100.2 %")
+        expect(shown.get_by_role("row").filter(has_text="300 days")).to_contain_text(
+            "Not pulled yet"
+        )
+        page.screenshot(path=str(artifacts / "assistant-study-results-page.png"), full_page=True)
         instrument = mcp(
             base,
             tokens["access_token"],

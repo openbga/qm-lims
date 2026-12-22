@@ -7,14 +7,22 @@ services, and Django's test client in place of an assistant.
 
 import json
 import re
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from html import unescape
+from types import SimpleNamespace
 
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import strip_tags
 
 from accounts.services import ROLES, assign_roles
+from analytical import services as analytical
+from analytical.models import AnalyticalTest
 from assistants import lookups
 from assistants.models import AssistantCall
 from assistants.services import current_access
@@ -22,12 +30,31 @@ from assistants.tests.test_connections import CLIENT, call, connect, sign
 from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog import services as catalog
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.tests.conftest import people as people  # noqa: F401
+from quality.models import Sample
 from stability import services
 from stability.models import Pull, Study
-from stability.tests.helpers import PIN, approved_protocol, make_lot, started_study
+from stability.tests.helpers import (
+    PIN,
+    accept,
+    add_line,
+    approve_revision,
+    approved_protocol,
+    assign,
+    draft_protocol,
+    lot_of,
+    make_lot,
+    observe,
+    pulled,
+    reviewed,
+    shelf_life,
+    specified_study,
+    started_study,
+    submit,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 PROTOCOL = "SYN-STAB v1"
@@ -376,3 +403,566 @@ def test_the_record_of_calls_never_holds_the_identifier_asked_for(client, users,
             fragment in str(value) for value in row.values() for fragment in ("STB-", "SYN-")
         ), row
     assert recorded().count() == 2
+
+
+# The results class of fields
+
+
+LIMITS = ("95", "105")  # the acceptance criterion of the synthetic lines
+KEPT_OFF = "Synthetic wording kept off the look-up"
+
+
+def with_results(admin):
+    return sign(admin, lookups=["stability"], classes=[lookups.RESULTS])
+
+
+def answer(client, token, study, **arguments):
+    result = find(client, token, {"identifier": study.identifier, **arguments}).json()["result"]
+    assert result["isError"] is False, result
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+def reported(result, conformity=lookups.CONFORMS, note=None):
+    return {
+        "reportable_result": result,
+        "result_note": note,
+        "conformity": conformity,
+        "statement_of_conformity": None,
+    }
+
+
+def line(time_point, code, status, *results, condition="Long-term", name=True):
+    return {
+        "condition": condition,
+        "time_point": time_point,
+        "test_code": code,
+        "test_name": code.title() if name else None,
+        "status": status,
+        "reported": list(results),
+    }
+
+
+def page_results(client, study):
+    """The Results tables of the staff study page as the signed-in person sees them:
+    (condition, time point, column heading, cell) for each cell with text, in their order."""
+    html = client.get(staff_link(study)).content.decode()
+
+    def cells(row):
+        return [
+            " ".join(unescape(strip_tags(c.replace("<", " <"))).split())
+            for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)
+        ]
+
+    found = []
+    for title, rest in re.findall(r">\s*Results · ([^<]+?)\s*</h2>(.*?)</table>", html, re.S):
+        headings, *rows = [cells(r) for r in re.findall(r"<tr[^>]*>(.*?)</tr>", rest, re.S)]
+        for time_point, *values in rows:
+            found += [
+                (unescape(title), time_point, heading, value)
+                for heading, value in zip(headings[1:], values, strict=True)
+                if value not in ("", "—")  # a test the protocol does not set there
+            ]
+    return found
+
+
+def check_against_page(client, study, facts):
+    """Each row of the answer is one cell of the page, in the page's order."""
+    shown = page_results(client, study)
+    assert len(shown) == len(facts["results"])
+    for (condition, time_point, heading, value), given in zip(shown, facts["results"], strict=True):
+        assert (condition, time_point) == (given["condition"], given["time_point"])
+        assert given["test_code"] in heading
+        if given["test_name"]:
+            assert given["test_name"] in heading
+        if not given["reported"]:
+            assert value == given["status"]
+            continue
+        text = "; ".join(
+            r["reportable_result"]
+            + (" · out of specification" if r["conformity"] == lookups.OUT_OF_SPECIFICATION else "")
+            for r in given["reported"]
+        )
+        # Where the criterion changed between time points the page adds the one judged against.
+        shown_text = re.sub(r" \(against .*\)", "", value)
+        assert shown_text == text + (" · open" if given["status"] == "Open" else "")
+
+
+def conclude(people, investigation, outcome):
+    if not investigation.entries.exists():
+        analytical.add_entry(
+            actor=people["analyst2"],
+            investigation=investigation,
+            kind="assessment",
+            text=KEPT_OFF,
+        )
+    investigation.refresh_from_db()
+    confirmed = outcome == "confirmed"
+    return analytical.conclude(
+        actor=people["quality2"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        outcome=outcome,
+        assignable_cause="" if confirmed else KEPT_OFF,
+        reason=KEPT_OFF,
+        **({"no_nonconformance_reason": KEPT_OFF} if confirmed else {}),
+    )
+
+
+@pytest.fixture
+def tested(people):
+    """An active study with a pull in each situation the Results tables tell apart: two storage
+    conditions, the second with one of the two tests."""
+    config = shelf_life(people, codes=("assay", "water"))
+    protocol = draft_protocol(
+        people,
+        code="SYN-STAB-RES",
+        intervals=(10, 20, 30, 40, 50, 60, 300),
+        specification=config["specification"],
+        test_codes=("assay", "water"),
+    )
+    accelerated = services.add_condition(
+        actor=people["analyst"],
+        protocol=protocol,
+        label="Accelerated",
+        setpoint="Synthetic warmer setpoint",
+        temperature_c=Decimal("40.0"),
+        humidity_pct=Decimal("75.0"),
+        reason="Synthetic condition",
+    )
+    services.add_timepoint(
+        actor=people["analyst"],
+        protocol=protocol,
+        condition=accelerated,
+        label="15 days",
+        interval_days=15,
+        window_days=5,
+        test_codes=["water"],
+        reason="Synthetic timepoint",
+    )
+    # Another test than at 15 days: each leaves a blank cell in the column of the other.
+    services.add_timepoint(
+        actor=people["analyst"],
+        protocol=protocol,
+        condition=accelerated,
+        label="25 days",
+        interval_days=25,
+        window_days=5,
+        test_codes=["assay"],
+        reason="Synthetic timepoint",
+    )
+    protocol.refresh_from_db()
+    services.approve_protocol(
+        actor=people["quality"],
+        pin=PIN,
+        protocol=protocol,
+        expected_revision=protocol.revision,
+        reason="Independent approval",
+    )
+    protocol.refresh_from_db()
+    lot = lot_of(people, config["material"])
+    study = started_study(people, protocol=protocol, lot=lot, identifier="STB-SYN-RES")
+
+    def tests(interval):
+        return sorted(
+            assign(people, pulled(people, study, interval)), key=lambda test: test.test_code
+        )
+
+    # 10 days: both results conform and the pull is accepted.
+    assay, water = tests(10)
+    reviewed(people, assay, "100.2")
+    reviewed(people, water, "99.0")
+    accept(people, study.pulls.get(timepoint__interval_days=10))
+    # 20 days: a failure under investigation, and a result that awaits review.
+    assay, water = tests(20)
+    reviewed(people, assay, "91.0")
+    observe(people, water, "98.7")
+    submit(people, water)
+    # 30 days: pulled, no test assigned. 40 days: missed.
+    pulled(people, study, 30)
+    services.mark_pull_missed(
+        actor=people["analyst"],
+        pull=study.pulls.get(timepoint__interval_days=40),
+        reason=KEPT_OFF,
+    )
+    # 50 days: tested elsewhere. 60 days: a sample of the lot. 300 days: not due yet.
+    services.attach_pull_evidence(
+        actor=people["analyst"],
+        pull=pulled(people, study, 50),
+        external_sample_ref="EXT-SYN-1",
+        evidence_ref="EXT-SYN-REPORT-1",
+        reason="External record",
+    )
+    pull = pulled(people, study, 60)
+    Sample.objects.create(
+        lot=lot,
+        reference="SYN-RES-S-1",
+        collected_at=timezone.make_aware(datetime.combine(pull.pulled_on, time(9))),
+        created_by=people["analyst"],
+    )
+    services.attach_pull_evidence(
+        actor=people["analyst"],
+        pull=pull,
+        sample_reference="SYN-RES-S-1",
+        reason="Tested with the lot",
+    )
+    # 15 days, accelerated: a conforming result, the pull not yet accepted.
+    (water,) = tests(15)
+    reviewed(people, water, "101.3")
+    return study
+
+
+def rows_of(study):
+    with_lot = "Sample SYN-RES-S-1, tested with the lot"
+    unnamed = {"name": False}
+    return [
+        line("10 days", "assay", "Conforms", reported("100.2 %")),
+        line("10 days", "water", "Conforms", reported("99.0 %")),
+        line("20 days", "assay", "Open", reported("91.0 %", lookups.OUT_OF_SPECIFICATION)),
+        line("20 days", "water", "In testing"),
+        *(
+            line(time_point, code, status, **unnamed)
+            for time_point, status in (
+                ("30 days", "No test assigned"),
+                ("40 days", "Missed"),
+                ("50 days", "External evidence"),
+                ("60 days", with_lot),
+                ("300 days", "Not pulled yet"),
+            )
+            for code in ("assay", "water")
+        ),
+        line("15 days", "water", "Conforms", reported("101.3 %"), condition="Accelerated"),
+        line("25 days", "assay", "Not pulled yet", condition="Accelerated", name=False),
+    ]
+
+
+def test_the_results_class_adds_the_results_and_off_removes_them(client, users, enabled, tested):
+    sign(users["admin"], lookups=["stability"])
+    token = connect(client, users["quality"])["access_token"]
+    base = answer(client, token, tested)
+    assert "results" not in base
+    off = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert "has not switched on" in off["description"]
+
+    with_results(users["admin"])
+    on = call(client, token, "tools/list").json()["result"]["tools"][1]
+    assert "switched the results class on" in on["description"]
+    facts = answer(client, token, tested)
+    assert facts == base | {"results": rows_of(tested), "page": 1, "next_page": None}
+    declared = on["outputSchema"]["properties"]
+    assert set(facts) == set(declared)
+    fields = declared["results"]["items"]
+    assert all(set(r) == set(fields["required"]) for r in facts["results"])
+    each = fields["properties"]["reported"]["items"]
+    assert all(set(v) == set(each["required"]) for r in facts["results"] for v in r["reported"])
+
+    # Another class adds nothing here.
+    sign(users["admin"], classes=[c for c in lookups.CLASSES if c != lookups.RESULTS])
+    assert answer(client, token, tested) == base
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_reads_the_results_its_study_page_shows(client, users, tested, role):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["stability"],
+        classes=[lookups.RESULTS],
+    )
+    token = connect(client, users[role])["access_token"]
+    facts = answer(client, token, tested)
+    client.force_login(users[role])
+    check_against_page(client, tested, facts)
+
+
+def test_the_results_come_without_criteria_dates_people_or_reasons(
+    client, users, people, enabled, tested
+):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, tested)
+    text = json.dumps(facts | {"url": ""}, ensure_ascii=False)
+    spec = AnalyticalTest.objects.filter(pull__study=tested).first().spec
+    assert all(limit in spec.acceptance for limit in LIMITS)
+    for withheld in (
+        spec.acceptance,
+        *LIMITS,
+        "98.7",  # the result that awaits review
+        KEPT_OFF,
+        "setpoint",
+        "INV-",
+        "EXT-SYN",
+        "NB-STB",
+        "syn-shelf",
+        str(tested.start_date),
+        *(str(pull.due_date) for pull in tested.pulls.all()),
+        *(p.get_full_name() or p.username for p in users.values()),
+        # Who pulled, tested and reviewed; as whole values, the usernames being plain words.
+        *(json.dumps(p.username) for p in people.values()),
+    ):
+        assert withheld not in text, withheld
+
+
+def test_a_confirmed_failure_is_fails_and_an_invalidated_one_gives_way_to_its_retest(
+    client, users, enabled, people
+):
+    study, _config = specified_study(people, intervals=(30, 100))
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    oos = lookups.OUT_OF_SPECIFICATION
+
+    def check(*expected_rows):
+        client.logout()
+        facts = answer(client, token, study)
+        assert facts["results"] == list(expected_rows)
+        client.force_login(users["quality"])
+        check_against_page(client, study, facts)
+
+    first = pulled(people, study, 30)
+    (test,) = assign(people, first)
+    _, confirmed = reviewed(people, test, "91.0")
+    second = pulled(people, study, 100)
+    (test,) = assign(people, second)
+    _, invalidated = reviewed(people, test, "92.0")
+    check(
+        line("30 days", "assay", "Open", reported("91.0 %", oos)),
+        line("100 days", "assay", "Open", reported("92.0 %", oos)),
+    )
+
+    conclude(people, confirmed, "confirmed")
+    analytical.add_entry(
+        actor=people["analyst2"], investigation=invalidated, kind="assessment", text=KEPT_OFF
+    )
+    invalidated.refresh_from_db()
+    analytical.authorize_retest(
+        actor=people["quality"],
+        pin=PIN,
+        investigation=invalidated,
+        expected_revision=invalidated.revision,
+        kind="retest",
+        reason="Retest of the pulled material",
+    )
+    retest = AnalyticalTest.objects.get(parent=test)
+    reviewed(people, retest, "99.4")
+    # Until the investigation is concluded both reviewed results are listed, undecided.
+    check(
+        line("30 days", "assay", "Fails", reported("91.0 %", oos)),
+        line("100 days", "assay", "Open", reported("92.0 %", oos), reported("99.4 %")),
+    )
+    conclude(people, invalidated, "invalidated")
+    check(
+        line("30 days", "assay", "Fails", reported("91.0 %", oos)),
+        line("100 days", "assay", "Conforms", reported("99.4 %")),
+    )
+    # The outcome of a pull does not hide behind the state of a closed study.
+    accept(people, first)
+    accept(people, second)
+    study.refresh_from_db()
+    services.close_study(
+        actor=people["quality"],
+        pin=PIN,
+        study=study,
+        expected_revision=study.revision,
+        outcome=Study.State.COMPLETED,
+        reason=KEPT_OFF,
+    )
+    client.logout()
+    facts = answer(client, token, study)
+    assert (facts["state"], facts["results"][0]["status"]) == ("Completed", "Fails")
+
+
+@pytest.mark.parametrize(
+    ("row", "status"),
+    [
+        (
+            {"outcome": "fails", "lineage": ["not_completed"]},
+            "Fails · test not completed",
+        ),
+        ({"outcome": "", "lineage": ["open"], "not_judged": "why"}, "Not judged · assay failed"),
+        ({"outcome": "", "lineage": ["submitted"]}, "In testing"),
+    ],
+)
+def test_a_test_without_a_reported_result_says_why(row, status):
+    lineage = [
+        SimpleNamespace(state=state, spec=SimpleNamespace(name="Assay")) for state in row["lineage"]
+    ]
+    pull = SimpleNamespace(
+        state=Pull.State.PULLED,
+        timepoint=SimpleNamespace(label="30 days", condition=SimpleNamespace(label="Long-term")),
+    )
+    given = lookups.study_result(pull, "assay", {**row, "tests": [], "lineage": lineage})
+    assert given == line("30 days", "assay", status)
+
+
+def test_a_study_without_tests_of_its_own_has_an_empty_list(client, users, enabled, studies):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    for identifier, study in studies.items():
+        assert answer(client, token, study) == expected(identifier, study) | {
+            "results": [],
+            "page": 1,
+            "next_page": None,
+        }
+        assert page_results(client, study) == []
+
+
+def test_the_results_come_in_pages(client, users, enabled, people, studies, monkeypatch):
+    study, _config = specified_study(people, intervals=tuple(range(1, 6)))
+    pull = pulled(people, study, 5)
+    (test,) = assign(people, pull)
+    reviewed(people, test, "100.2")
+    monkeypatch.setattr(lookups, "PAGE_SIZE", 4)
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    first = answer(client, token, study)
+    assert (len(first["results"]), first["page"], first["next_page"]) == (4, 1, 2)
+    second = answer(client, token, study, page=2)
+    assert (second["page"], second["next_page"]) == (2, None)
+    assert second["results"] == [line("5 days", "assay", "Conforms", reported("100.2 %"))]
+    client.force_login(users["quality"])
+    check_against_page(client, study, first | {"results": first["results"] + second["results"]})
+
+    def refusal(target, page):
+        result = find(client, token, {"identifier": target.identifier, "page": page}).json()
+        assert result["result"]["isError"] is True
+        assert "structuredContent" not in result["result"]
+        return result["result"]["content"][0]["text"]
+
+    assert "has 2 pages of results" in refusal(study, 3)
+    assert refusal(studies[ACTIVE], 2) == lookups.STUDY_ONE_PAGE
+    for page in (0, -1, 1.0, True, "1", None):
+        assert refusal(study, page) == lookups.STUDY_USAGE
+    sign(users["admin"], classes=[])
+    assert refusal(study, 2) == lookups.STUDY_ONE_PAGE
+    assert "results" not in answer(client, token, study, page=1)
+
+
+def test_a_person_who_may_not_open_the_study_page_gets_no_result(
+    client, users, enabled, tested, monkeypatch
+):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find(client, token, {"identifier": "STB-SYN-NONE"}).json()["result"]
+
+    def refused(actor):
+        raise PermissionDenied
+
+    monkeypatch.setattr("stability.views.access", refused)
+    assert find(client, token, {"identifier": tested.identifier}).json()["result"] == unknown
+
+
+def test_looking_up_results_only_reads(client, users, enabled, tested):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [tested, *tested.pulls.all(), *AnalyticalTest.objects.order_by("pk")]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        answer(client, token, tested)
+    for query in queries.captured_queries:
+        sql = query["sql"].lstrip()
+        assert sql.upper().startswith("SELECT") or any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        ), sql
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+    # The record of calls holds no result.
+    for call_row in AssistantCall.objects.values():
+        assert not any("100.2" in str(value) for value in call_row.values())
+
+
+def test_a_missed_pull_keeps_its_reviewed_results_as_the_page_shows_them(
+    client, users, enabled, people
+):
+    study, _config = specified_study(people, codes=("assay", "water"), intervals=(30,))
+    pull = pulled(people, study, 30)
+    assay, _water = sorted(assign(people, pull), key=lambda test: test.test_code)
+    reviewed(people, assay, "100.2")
+    services.mark_pull_missed(actor=people["analyst2"], pull=pull, reason=KEPT_OFF)
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    assert facts["results"] == [
+        line("30 days", "assay", "Conforms", reported("100.2 %")),
+        line("30 days", "water", "Missed"),
+    ]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+    assert "may even have been recorded as missed" in lookups.STUDY_FIELDS.on
+
+
+def test_a_confirmed_failure_lists_the_conforming_retest_with_it(client, users, enabled, people):
+    study, _config = specified_study(people, intervals=(30,))
+    (test,) = assign(people, pulled(people, study, 30))
+    _, investigation = reviewed(people, test, "91.0")
+    analytical.add_entry(
+        actor=people["analyst2"], investigation=investigation, kind="assessment", text=KEPT_OFF
+    )
+    investigation.refresh_from_db()
+    analytical.authorize_retest(
+        actor=people["quality"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        kind="retest",
+        reason="Retest of the pulled material",
+    )
+    reviewed(people, AnalyticalTest.objects.get(parent=test), "99.4")
+    conclude(people, investigation, "confirmed")
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    failed = reported("91.0 %", lookups.OUT_OF_SPECIFICATION)
+    assert facts["results"] == [line("30 days", "assay", "Fails", failed, reported("99.4 %"))]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+
+
+def test_a_conditional_pass_and_a_changed_criterion(client, users, enabled, people):
+    """Each result keeps the statement of its own criterion, which the answer never names."""
+    rule = {
+        "decision_rule": "non_binary",
+        "uncertainty": Decimal("0.8"),
+        "coverage_factor": Decimal("2"),
+        "uncertainty_basis": "Synthetic uncertainty budget",
+    }
+    config = shelf_life(people, lines={"assay": rule})
+    study, _config = specified_study(people, config=config, intervals=(30, 100))
+    (test,) = assign(people, pulled(people, study, 30))
+    reviewed(people, test, "95.2")
+    later = catalog.new_specification_revision(
+        actor=people["quality"],
+        specification=config["specification"],
+        basis="Synthetic tighter limit",
+        effective_from=timezone.now(),
+        effective_until=timezone.now() + timedelta(days=200),
+        reason="Synthetic revision",
+    )
+    catalog.remove_test_line(
+        actor=people["quality"], line=later.tests.get(code="assay"), reason="Replaced"
+    )
+    add_line(people, later, "assay", method=config["method"], lower_limit=Decimal("97"))
+    approve_revision(people, later)
+    (test,) = assign(people, pulled(people, study, 100))
+    reviewed(people, test, "99.4")
+
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    conditional = reported("95.2 %", lookups.CONDITIONAL_PASS)
+    conditional["statement_of_conformity"] = lookups.CONDITIONAL_PASS
+    assert facts["results"] == [
+        line("30 days", "assay", "Conforms", conditional),
+        line("100 days", "assay", "Conforms", reported("99.4 %")),
+    ]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+    assert all("(against " in value for *_place, value in page_results(client, study))
+    assert "against" not in json.dumps(facts) and "97" not in json.dumps(facts["results"])
