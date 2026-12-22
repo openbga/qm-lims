@@ -1428,6 +1428,17 @@ def test_a_time_zero_borrowed_from_another_condition_is_not_judged(
     client.force_login(users["quality"])
     assert_results_as_the_page_shows(client, chart, facts)
 
+    evaluation = trending.open_evaluation(
+        actor=lab_people["quality"], chart=chart, tests=[tests[1].pk], reason="Look into it"
+    )
+    facts = answer(client, results_on, chart)
+    assert [(r["flag"], r["evaluation"]) for r in facts["results"]] == [
+        ("Alert", evaluation.identifier),
+        (None, None),
+    ]
+    assert facts["open_alert"] is False
+    assert_results_as_the_page_shows(client, chart, facts)
+
 
 def test_media_results_name_their_medium_lot_and_a_check_set_aside_is_not_listed(
     client, users, results_on, lab_people
@@ -1489,6 +1500,75 @@ def test_media_results_name_their_medium_lot_and_a_check_set_aside_is_not_listed
     assert_results_as_the_page_shows(client, chart, facts)
 
 
+def test_a_recovery_comes_as_a_percentage_and_an_evaluated_media_alert_names_its_evaluation(
+    client, users, results_on, lab_people
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from laboratory.tests.helpers import make_medium
+    from trending.tests import test_media_charts as media
+
+    reference = make_medium(
+        lab_people,
+        "REF-TSA",
+        release=True,
+        name="Synthetic reference agar",
+        received_on=timezone.localdate() - timedelta(days=90),
+    )
+
+    def counted(number, colonies, days_ago):
+        results = [media.productivity(90), media.counted(colonies)]
+        return media.checked(lab_people, reference, number, results, days_ago=days_ago)
+
+    early, check = counted(1, 50, 9)
+    chart = media.create(lab_people, check, quantity="recovery", position=2)
+    limits = media.draft_entered(
+        lab_people, chart, lower="70", upper="130", center="100", sigma="10"
+    )
+    media.approve(lab_people, limits)
+    late, check = counted(2, 30, 8)  # 60 % of 50 CFU: within a factor of 2, below the limits
+    evaluation = trending.open_evaluation(
+        actor=lab_people["quality"], chart=chart, tests=[f"{check.pk}-2"], reason="Look into it"
+    )
+    facts = answer(client, results_on, chart)
+    assert facts["results"] == [
+        result_row(
+            medium_lot=late.identifier,
+            result="60 %",
+            flag="Alert",
+            evaluation=evaluation.identifier,
+        ),
+        result_row(medium_lot=early.identifier, result="100 %", judged=False),
+    ]
+    assert facts["open_alert"] is False
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
+def test_a_reviewed_result_without_a_value_in_the_unit_is_told_but_not_listed(
+    client, users, results_on, trend, chart, monkeypatch
+):
+    """The chart reads a result in another unit, or without a value, as not plotted
+    (trending.series._unplotted_reason): the answer says that there is one, not which."""
+    from trending import series
+
+    kept, other = reviewed_lot(trend, "100.0"), reviewed_lot(trend, "100.1")
+    reason = series._unplotted_reason
+    monkeypatch.setattr(
+        series,
+        "_unplotted_reason",
+        lambda c, test: "Reported as <0.05" if test.pk == other.pk else reason(c, test),
+    )
+    facts = answer(client, results_on, chart)
+    assert facts["results"] == [release_row(kept, "100.00 %", judged=False)]
+    assert (facts["not_plotted"], facts["older_results"]) == (True, False)
+    assert other.lot.number not in json.dumps(facts) and "0.05" not in json.dumps(facts)
+    client.force_login(users["quality"])
+    assert_results_as_the_page_shows(client, chart, facts)
+
+
 def test_an_acceptance_value_comes_with_its_note():
     from django.utils import timezone
 
@@ -1541,4 +1621,5 @@ def test_with_the_results_class_the_chart_look_up_still_only_reads(client, resul
     assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
     # The record of calls holds neither a result nor what was asked for.
     for row in AssistantCall.objects.values():
-        assert not any("SYN-TREND" in str(v) or "103" in str(v) for v in row.values()), row
+        for held in ("SYN-TREND", "103.00", records["chart"].identifier):
+            assert not any(held in str(value) for value in row.values()), row
