@@ -39,7 +39,8 @@ GROUPS = {
     ),
     "tests": (
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
-        "analytical test named by its exact identifier, without its result"
+        "analytical test named by its exact identifier, and its reportable result, conformity "
+        "and statement of conformity only with the results class"
     ),
     "investigations": (
         "Investigations: the identifier, status (the open phase or closed), lot number and "
@@ -135,9 +136,14 @@ GROUPS = {
 # signed settings (``AssistantAccess.classes``). Whoever runs an assistant holds what is sent to
 # it, so a look-up returns a field of one of these classes only while the class is on. A class is
 # listed once a look-up returns fields of it.
+RESULTS = "results"
 SPECIFICATIONS_METHODS = "specifications_methods"
 SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
+    RESULTS: (
+        "Results: with the Tests look-up, the reportable result of the test, whether it conforms "
+        "and its statement of conformity"
+    ),
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
         "the specification or test method, and with the Specifications look-up, the scope of the "
@@ -183,6 +189,10 @@ TEST_NOT_FOUND = "Not found: no test you may open has this exact identifier."
 # The status of an open test whose requirement a supplier's result stands for, as the staff test
 # page shows it (analytical/_test_status.html): the test takes no work while that stands.
 TEST_SUPPLIER_RESULT = "Not tested · supplier result"
+# What the status of the staff test page (analytical/_test_status.html) says of a result.
+OUT_OF_SPECIFICATION = "Out of specification"
+CONDITIONAL_PASS = "Conditional pass"
+CONFORMS = "Conforms"
 INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
@@ -507,8 +517,7 @@ FIND_TEST = {
         "acting. For a test of a stability pull or a reassessment (including additional "
         "testing of a released lot) the lot is the one studied or reassessed, and the test is "
         "not part of that lot's record; for a test of a cleaning sample, taken from production "
-        "equipment, the lot number is null. No result is returned. Read only: nothing is "
-        "changed or signed."
+        "equipment, the lot number is null. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -532,6 +541,10 @@ FIND_TEST = {
             "state": {"type": "string"},
             "lot_number": {"type": ["string", "null"]},
             "url": {"type": "string"},
+            # Only while the results class is on (TEST_FIELDS).
+            "reportable_result": {"type": ["string", "null"]},
+            "conformity": {"type": ["string", "null"]},
+            "statement_of_conformity": {"type": ["string", "null"]},
         },
         "required": ["identifier", "test_code", "kind", "state", "lot_number", "url"],
         "additionalProperties": False,
@@ -1500,6 +1513,33 @@ class Tool:
         }
 
 
+TEST_FIELDS = ClassFields(
+    RESULTS,
+    on=(
+        "The laboratory switched the results class on, so the reportable result of the test is "
+        "also returned, as Reportable on its staff page shows it: the text frozen when the test "
+        "was submitted, with its unit where it has one (such as 99.8 %, <10 CFU/g or Absent), or "
+        "null while the test has none, such as before it is submitted or once it was returned "
+        "for correction. With it comes the conformity the status of that page states: Out of "
+        "specification from submission on, Conforms once the result is reviewed, Conditional "
+        "pass where a non-binary decision rule gives one, or null when the page states none. "
+        "That is so while a result that is not out of specification awaits review, and for an "
+        "Invalidated or Superseded test, whose result is kept but no longer stands: read the "
+        "result with the state. The statement of conformity is Pass, Conditional pass, "
+        "Conditional fail or Fail under a non-binary decision rule, as Statement of conformity "
+        "on that page shows it, and null for every other test. A result awaiting review can "
+        "still change. The result is that of this one test: it is not the laboratory's decision "
+        "on the lot, and the staff page shows what else bears on it, such as an investigation, "
+        "a retest or a reagent lot rejected since. The acceptance criteria, mean, replicates, "
+        "readings, raw data and the people and times are not returned."
+    ),
+    off=(
+        "The reportable result, whether it conforms and its statement of conformity are not "
+        "returned: they belong to the results class, which the laboratory has not switched on."
+    ),
+)
+
+
 SPECIFICATION_FIELDS = ClassFields(
     SPECIFICATIONS_METHODS,
     on=(
@@ -1895,6 +1935,10 @@ def find_test(call, arguments):
     number = identifier.removeprefix(TEST_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(TEST_NOT_FOUND)  # not an identifier a test can have
+    results = RESULTS in call.classes
+    result_columns = (
+        ("requirement", "reportable_text", "reportable_value", "conforms") if results else ()
+    )
     test = (
         AnalyticalTest.objects.filter(pk=int(number))
         .select_related("lot", "pull__study__lot", "reassessment__lot")
@@ -1907,6 +1951,7 @@ def find_test(call, arguments):
             "lot__number",
             "pull__study__lot__number",
             "reassessment__lot__number",
+            *result_columns,
         )
         .first()
     )
@@ -1919,7 +1964,7 @@ def find_test(call, arguments):
         if test.test_code in contracts.supplier_standing(test.lot):
             state = TEST_SUPPLIER_RESULT
     lot = test.source_lot  # the lot under test, studied or reassessed; None for cleaning
-    return {
+    facts = {
         "identifier": test.label,
         "test_code": test.test_code,
         "kind": test.get_kind_display(),
@@ -1927,6 +1972,30 @@ def find_test(call, arguments):
         "lot_number": lot.number if lot else None,
         "url": call.site + reverse("analytical:test_detail", args=[test.pk]),
     }
+    if not results:
+        return facts
+    # As Reportable, the status and Statement of conformity on the staff test page show them
+    # (TEST_FIELDS).
+    return facts | {
+        "reportable_result": test.reportable_with_unit or None,
+        "conformity": test_conformity(test),
+        "statement_of_conformity": test.statement_label or None,
+    }
+
+
+def test_conformity(test):
+    """What the status of the staff test page says of a result (analytical/_test_status.html),
+    or None where it says nothing: no result, one that no longer stands, or one awaiting review
+    that is neither out of specification nor a conditional pass."""
+    from core import decision_rules
+
+    if test.state not in (test.State.SUBMITTED, test.State.REVIEWED):
+        return None
+    if test.conforms is False:
+        return OUT_OF_SPECIFICATION
+    if test.statement == decision_rules.CONDITIONAL_PASS:
+        return CONDITIONAL_PASS
+    return CONFORMS if test.state == test.State.REVIEWED else None
 
 
 def investigation_status(inv):
@@ -2924,7 +2993,7 @@ TOOLS = {
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(FIND_PREPARATION, "preparations", find_preparation),
-        Tool(FIND_TEST, "tests", find_test),
+        Tool(FIND_TEST, "tests", find_test, (TEST_FIELDS,)),
         Tool(FIND_INVESTIGATION, "investigations", find_investigation),
         Tool(FIND_SPECIFICATION, "specifications", find_specification, (SPECIFICATION_FIELDS,)),
         Tool(FIND_METHOD, "methods", find_method, (METHOD_FIELDS,)),

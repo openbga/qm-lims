@@ -6,6 +6,7 @@ through the production services, and Django's test client in place of an assista
 """
 
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -19,6 +20,7 @@ from django.utils.html import strip_tags
 from accounts.services import ROLES, assign_roles
 from analytical import fixtures
 from analytical import services as analytical
+from analytical.contracts import canonical_hash
 from analytical.models import AnalyticalTest
 from assistants import lookups
 from assistants.models import AssistantCall
@@ -53,6 +55,16 @@ TESTS = {
     "repeat": ("Repeat under replaced requirements", "Open", LOT_NUMBER),
     "stability": ("Original", "Open", STUDIED_LOT),
     "cleaning": ("Original", "Open", None),
+}
+
+
+CLASS = lookups.RESULTS
+CLASS_FIELDS = {"reportable_result", "conformity", "statement_of_conformity"}
+# What the results class adds for each test of the fixture: the reportable result and conformity.
+RESULTS = {
+    "awaiting review": ("1.00 ratio", None),
+    "reviewed": ("1.00 ratio", "Conforms"),
+    "out of specification": ("1.50 ratio", "Out of specification"),
 }
 
 
@@ -414,10 +426,258 @@ def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
     assert identifier not in response.content.decode()
 
 
+# The results class of fields
+
+
+def class_facts(result, conformity, statement=None):
+    return {
+        "reportable_result": result,
+        "conformity": conformity,
+        "statement_of_conformity": statement,
+    }
+
+
+def answer(client, token, test):
+    result = find_test(client, token, {"identifier": test.label}).json()["result"]
+    assert result["isError"] is False
+    return result["structuredContent"]
+
+
+def class_answer(client, token, test):
+    facts = answer(client, token, test)
+    return {name: facts[name] for name in facts if name in CLASS_FIELDS}
+
+
+def text_of(html):
+    return " ".join(strip_tags(html.replace("<", " <")).split())
+
+
+def page_shows(client, test, facts):
+    """Check the class fields of an answer against the staff test page, rendered for the
+    signed-in person: its Reportable and Statement of conformity facts and its status."""
+    page = client.get(staff_link(test))
+    assert page.status_code == 200
+    shown = {
+        text_of(label): text_of(value)
+        for label, value in re.findall(
+            r"<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", page.content.decode(), re.S
+        )
+    }
+    reportable = facts["reportable_result"] or "Calculated on submission"
+    if facts["conformity"] == lookups.OUT_OF_SPECIFICATION:
+        reportable = f"Out of specification {reportable}"
+    assert shown["Reportable"] == reportable
+    statement = facts["statement_of_conformity"]
+    if statement is None:
+        assert "Statement of conformity" not in shown
+    else:
+        assert shown["Statement of conformity"].startswith(statement)
+    status = text_of(
+        render_to_string("analytical/_test_status.html", {"test": page.context["test"]})
+    ).lower()
+    for conformity in (lookups.OUT_OF_SPECIFICATION, lookups.CONDITIONAL_PASS, lookups.CONFORMS):
+        assert (conformity.lower() in status) == (facts["conformity"] == conformity), status
+
+
+def test_switching_the_results_class_on_adds_its_fields_and_off_removes_them(
+    client, users, test_lookups, tests
+):
+    token = connect(client, users["quality"])["access_token"]
+    test = tests["out of specification"]
+
+    def listed():
+        return call(client, token, "tools/list").json()["result"]["tools"][1]
+
+    base = answer(client, token, test)
+    off = listed()
+    assert not CLASS_FIELDS & set(base)
+    # One schema fits both answers: the class's fields are declared but never required.
+    assert set(off["outputSchema"]["properties"]) == set(base) | CLASS_FIELDS
+    assert set(off["outputSchema"]["required"]) == set(base)
+    assert "which the laboratory has not switched on" in off["description"]
+
+    # Another class adds nothing to this look-up.
+    others = [name for name in lookups.CLASSES if name != CLASS]
+    sign(users["admin"], classes=others)
+    assert answer(client, token, test) == base
+    assert listed() == off
+
+    # The same connection: the next call reads the class.
+    sign(users["admin"], classes=[CLASS])
+    assert answer(client, token, test) == base | class_facts("1.50 ratio", "Out of specification")
+    on = listed()
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the results class on" in on["description"]
+    assert "not returned: they belong to the results class" not in on["description"]
+
+    sign(users["admin"], classes=[])
+    assert answer(client, token, test) == base
+    assert listed() == off
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_with_the_class_on_each_role_reads_the_result_its_test_page_shows(
+    client, users, tests, role
+):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["tests"],
+        classes=[CLASS],
+    )
+    person = users[role]
+    token = connect(client, person)["access_token"]
+    client.force_login(person)
+    for key, test in tests.items():
+        facts = answer(client, token, test)
+        kind, state, lot_number = TESTS[key]
+        assert facts == {
+            "identifier": test.label,
+            "test_code": test.test_code,
+            "kind": kind,
+            "state": state,
+            "lot_number": lot_number,
+            "url": staff_link(test),
+        } | class_facts(*RESULTS.get(key, (None, None))), key
+        page_shows(client, test, facts)
+
+
+def test_a_result_returned_for_correction_is_no_longer_returned(
+    client, users, people, test_lookups, tests
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    test = tests["awaiting review"]
+    assert class_answer(client, token, test) == class_facts("1.00 ratio", None)
+    analytical.return_test(
+        actor=people["reviewer"],
+        test=test,
+        expected_revision=test.revision,
+        reason="Synthetic transcription check",
+    )
+    facts = answer(client, token, test)
+    assert facts["state"] == "Open"
+    assert {name: facts[name] for name in CLASS_FIELDS} == class_facts(None, None)
+    client.force_login(users["quality"])
+    page_shows(client, test, facts)
+
+
+@pytest.mark.parametrize(
+    ("state", "shown"), [("invalidated", "Invalidated"), ("superseded", "Superseded")]
+)
+@pytest.mark.parametrize("key", ["reviewed", "out of specification"])
+def test_a_result_that_no_longer_stands_comes_without_conformity(
+    client, users, test_lookups, tests, key, state, shown
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    test = tests[key]
+    # The transition itself is not under test: only how a kept result is described after it.
+    AnalyticalTest.objects.filter(pk=test.pk).update(state=state)
+    facts = answer(client, token, test)
+    assert facts["state"] == shown
+    assert {name: facts[name] for name in CLASS_FIELDS} == class_facts(RESULTS[key][0], None)
+    client.force_login(users["quality"])
+    page_shows(client, test, facts)
+
+
+@pytest.mark.parametrize(
+    ("values", "reportable", "statement", "submitted", "reviewed"),
+    [
+        (("100.0", "100.2"), "100.1", "Pass", None, "Conforms"),
+        (("95.4", "95.6"), "95.5", "Conditional pass", "Conditional pass", "Conditional pass"),
+        (
+            ("94.4", "94.6"),
+            "94.5",
+            "Conditional fail",
+            "Out of specification",
+            "Out of specification",
+        ),
+        (("90.0", "90.2"), "90.1", "Fail", "Out of specification", "Out of specification"),
+    ],
+)
+def test_a_non_binary_decision_rule_adds_its_statement(
+    client,
+    users,
+    people,
+    test_lookups,
+    synthetic_testing,
+    values,
+    reportable,
+    statement,
+    submitted,
+    reviewed,
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    sample = make_sample(people, make_lot(people, "SYN-LOT-0094"), "SYN-SMP-NB")
+    payload = fixtures.requirement_payload("assay_non_binary")
+    test = AnalyticalTest.objects.create(
+        lot=sample.lot,
+        sample=sample,
+        test_code="assay_non_binary",
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        created_by=people["analyst"],
+    )
+    for value in values:
+        analytical.record_observation(
+            actor=people["analyst"], test=test, value=Decimal(value), raw_reference="NB-MCP p2"
+        )
+    test = fresh(test)
+    analytical.submit_test(
+        actor=people["analyst"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    client.force_login(users["quality"])
+    unit = payload["unit"]
+    for state, conformity in (("submitted", submitted), ("reviewed", reviewed)):
+        # Reviewing is not under test: only what is said of the result in each state.
+        AnalyticalTest.objects.filter(pk=test.pk).update(state=state)
+        facts = answer(client, token, test)
+        assert {name: facts[name] for name in CLASS_FIELDS} == class_facts(
+            f"{reportable} {unit}", conformity, statement
+        )
+        page_shows(client, test, facts)
+
+
+def test_with_the_class_on_the_evidence_and_criteria_stay_withheld(
+    client, users, test_lookups, tests
+):
+    sign(users["admin"], classes=list(lookups.CLASSES))
+    token = connect(client, users["quality"])["access_token"]
+    for test in tests.values():
+        body = find_test(client, token, {"identifier": test.label}).json()["result"]
+        text = body["content"][0]["text"]
+        assert json.loads(text) == body["structuredContent"]
+        # Not the criteria (0.90 to 1.10), the raw data reference, the mean, people or times.
+        for withheld in ("0.90", "1.10", "NB-MCP", "SYN-SPEC", "mean", "analyst", "_at"):
+            assert withheld not in text, withheld
+
+
+def test_with_the_class_on_a_hidden_test_still_answers_as_not_found(
+    client, users, test_lookups, tests, monkeypatch
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find_test(client, token, {"identifier": "T-999999"}).json()["result"]
+
+    def refused(user):
+        raise PermissionDenied
+
+    monkeypatch.setattr("analytical.views.access", refused)
+    hidden = find_test(client, token, {"identifier": tests["reviewed"].label}).json()["result"]
+    assert hidden == unknown and "structuredContent" not in hidden
+
+
 # Nothing the look-up reaches signs or changes a record, and the record of calls holds no content
 
 
-def test_the_test_look_up_only_reads(client, users, test_lookups, tests):
+@pytest.mark.parametrize("classes", [[], [CLASS]])
+def test_the_test_look_up_only_reads(client, users, test_lookups, tests, classes):
+    if classes:
+        sign(users["admin"], classes=classes)
     token = connect(client, users["quality"])["access_token"]
     before = [snapshot(t) for t in tests.values()]
     lot = Lot.objects.get(number=LOT_NUMBER)

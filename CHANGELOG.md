@@ -1375,6 +1375,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With `specifications_methods` on, `find_monitoring_point` adds `version_in_force` (integer), `classification`, `basis` (strings), `trend_rules` (array of strings), `parameters` (array of at most 50 objects with `code`, `name`, `applies_to`, `unit`, `result_type`, `limits_are` and `action_limit` strings and `alert_level`, a string or null), `page` and `next_page` to its structured result. All but `page` and `next_page` are null when no approved version is in force at the time of the call. Levels and limits are exact decimal strings. The tool takes an optional `page` argument, a whole number from 1. Its output schema in `tools/list` always declares the new fields as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read the result of a test with the results class of fields · Account access · 2026-12-21
+
+  An administrator can switch on a new class of fields, **Results**, with a reason and a signature. It is off at the start. With it on, the **Tests** look-up also returns the reportable result of the test with its unit, as **Reportable** on the test page shows it, and the conformity the page's status states: out of specification from submission on, conforms once reviewed, or conditional pass where a non-binary decision rule gives one. Under such a rule it also returns the **Statement of conformity**. No conformity comes back while any other result awaits review, or for an invalidated or superseded test, whose result is kept but no longer stands. The acceptance criteria, mean, replicates, readings, raw data, people and times are never returned with it. Switching the class off removes these fields from the next answer of every open connection.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - The signed settings accept the class `results`. With it on, `find_test` adds `reportable_result`, `conformity` (`Out of specification`, `Conforms` or `Conditional pass`) and `statement_of_conformity` (`Pass`, `Conditional pass`, `Conditional fail` or `Fail`) to its structured result, each a string or null. Its output schema in `tools/list` always declares them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read the suitability evidence of a method's version in force with its class of fields · Account access · 2026-12-21
 
   With the **Specifications and methods** class of fields switched on, the **Methods** look-up also returns the suitability evidence of the approved version in force now, as the version's **Suitability** fact shows it on the method page: the kind of evidence (such as **Method validation**) and the report it names. When the version relies on an evidence record kept in the application, the look-up also returns the record's identifier, its state (**Approved**, or **Withdrawn** once quality withdraws it) and a link to its page. The record's title, characteristics and conclusion stay on its page. All of this is empty when no approved version applies now. Evidence from a draft or another version is never returned. Switching the class off removes these fields from the next answer of every open connection.

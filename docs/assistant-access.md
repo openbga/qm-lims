@@ -13,7 +13,8 @@ approval status, whether a draft is pending and staff link of a sampling plan na
 code. The Preparations group returns the identifier, status, sample reference, aliquot
 identifier, lot number and staff link of a sample preparation named by its exact identifier.
 The Tests group returns the identifier, test code, kind, state, lot number and staff link of an
-analytical test named by its exact identifier, without its result. The Investigations group
+analytical test named by its exact identifier, and its reportable result, conformity and
+statement of conformity only with the results class of fields. The Investigations group
 returns the identifier, status (the open phase or closed), lot number and staff link of an
 out-of-specification investigation named by its exact identifier, with the identifier and code
 of the test it investigates. The Specifications group returns the code, material code, stage,
