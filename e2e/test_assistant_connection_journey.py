@@ -557,6 +557,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "url": base + reverse("analytical:test_detail", args=[test.pk]),
             # The results class is on: an open test has no result yet.
             "reportable_result": None,
+            "result_note": None,
             "conformity": None,
             "statement_of_conformity": None,
         }
@@ -580,6 +581,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("analytical:test_detail", args=[failed.pk]),
             "reportable_result": "1.50 ratio",
+            "result_note": None,
             "conformity": "Out of specification",
             "statement_of_conformity": None,
         }

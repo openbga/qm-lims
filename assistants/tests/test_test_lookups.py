@@ -8,6 +8,7 @@ through the production services, and Django's test client in place of an assista
 import json
 import re
 from decimal import Decimal
+from html import unescape
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -15,12 +16,13 @@ from django.db import connection as db
 from django.template.loader import render_to_string
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import strip_tags
 
 from accounts.services import ROLES, assign_roles
 from analytical import fixtures
 from analytical import services as analytical
-from analytical.contracts import canonical_hash
+from analytical.contracts import SCHEMA_V9, canonical_hash
 from analytical.models import AnalyticalTest
 from assistants import lookups
 from assistants.models import AssistantCall
@@ -31,6 +33,7 @@ from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from cleaning.tests import conftest as cleaning
 from config.integrations import AcceptedSupplierResults
+from core import sample_units
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.tests.conftest import people as people  # noqa: F401
@@ -59,7 +62,7 @@ TESTS = {
 
 
 CLASS = lookups.RESULTS
-CLASS_FIELDS = {"reportable_result", "conformity", "statement_of_conformity"}
+CLASS_FIELDS = {"reportable_result", "result_note", "conformity", "statement_of_conformity"}
 # What the results class adds for each test of the fixture: the reportable result and conformity.
 RESULTS = {
     "awaiting review": ("1.00 ratio", None),
@@ -429,9 +432,10 @@ def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
 # The results class of fields
 
 
-def class_facts(result, conformity, statement=None):
+def class_facts(result, conformity, statement=None, note=None):
     return {
         "reportable_result": result,
+        "result_note": note,
         "conformity": conformity,
         "statement_of_conformity": statement,
     }
@@ -449,7 +453,7 @@ def class_answer(client, token, test):
 
 
 def text_of(html):
-    return " ".join(strip_tags(html.replace("<", " <")).split())
+    return " ".join(unescape(strip_tags(html.replace("<", " <"))).split())
 
 
 def page_shows(client, test, facts):
@@ -465,7 +469,10 @@ def page_shows(client, test, facts):
     }
     reportable = facts["reportable_result"] or "Calculated on submission"
     if facts["conformity"] == lookups.OUT_OF_SPECIFICATION:
+        # The page leaves the note out for a failing result, where the look-up keeps it.
         reportable = f"Out of specification {reportable}"
+    elif facts["result_note"]:
+        reportable = f"{reportable} {facts['result_note']}"
     assert shown["Reportable"] == reportable
     statement = facts["statement_of_conformity"]
     if statement is None:
@@ -640,6 +647,165 @@ def test_a_non_binary_decision_rule_adds_its_statement(
             f"{reportable} {unit}", conformity, statement
         )
         page_shows(client, test, facts)
+
+
+def requirement_of(code):
+    """The synthetic requirement of a code; "sample_units" is a count judged by a plan of five
+    sample units (n=5, c=2, m=10, M=20)."""
+    if code != "sample_units":
+        return fixtures.requirement_payload(code)
+    payload = fixtures.requirement_payload("tamc")
+    return payload | {
+        "schema": SCHEMA_V9,
+        "result_schema": payload["schema"],
+        "unit_plan": {
+            "schema": sample_units.SCHEMA,
+            "n": 5,
+            "c": 2,
+            "m": "10",
+            "M": "20",
+            "outcomes": 3,
+        },
+        "replicates": 1,
+        "reporting_decimals": None,
+        "upper_limit": "20",
+    }
+
+
+def recorded_as(value):
+    if value.startswith("<"):
+        return {"value": Decimal(value[1:]), "qualifier": "<"}
+    if value[0].isdigit():
+        return {"value": Decimal(value)}
+    return {"outcome": value, "observed_text": "Synthetic observation"}
+
+
+ACCEPTANCE_VALUE = lookups.ACCEPTANCE_VALUE_NOTE
+OOS = lookups.OUT_OF_SPECIFICATION
+
+
+@pytest.mark.parametrize(
+    ("code", "values", "result", "conforms", "note"),
+    [
+        ("tamc", ("120", "130"), "125 CFU/g", True, None),
+        ("tamc", ("<10", "<10"), "<10 CFU/g", True, None),
+        ("tamc", ("<10", "20"), "<10; 20 CFU/g", True, None),
+        ("pathogen", ("absent", "absent"), "Absent", True, None),
+        ("pathogen", ("absent", "present"), "Present", False, None),
+        ("sample_units", ("0", "10", "10", "11", "20"), "Acceptable", True, None),
+        ("sample_units", ("0", "10", "10", "10", "21"), "Unsatisfactory", False, None),
+        # The acceptance value, not the mean content of 100.0: the note says so.
+        (
+            "content_uniformity",
+            ("98.0",) * 5 + ("102.0",) * 5,
+            "5.1 % of label claim",
+            True,
+            ACCEPTANCE_VALUE,
+        ),
+        # Out of specification at the second stage, still an acceptance value.
+        (
+            "content_uniformity",
+            ("74.0",) + ("100.0",) * 9 + ("80.0", "120.0") * 10,
+            "34.5 % of label claim",
+            False,
+            ACCEPTANCE_VALUE,
+        ),
+        ("disintegration", ("conforms",) * 6, "Conforms", True, None),
+        ("inspection_major", ("0",), "0 count", True, None),
+    ],
+)
+def test_each_type_of_result_comes_as_the_test_page_shows_it(
+    client,
+    users,
+    people,
+    test_lookups,
+    synthetic_testing,
+    code,
+    values,
+    result,
+    conforms,
+    note,
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    sample = make_sample(people, make_lot(people, "SYN-LOT-0095"), "SYN-SMP-TYPE")
+    payload = requirement_of(code)
+    test = AnalyticalTest.objects.create(
+        lot=sample.lot,
+        sample=sample,
+        test_code=payload["test_code"],
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        created_by=people["analyst"],
+    )
+    for value in values:
+        analytical.record_observation(
+            actor=people["analyst"],
+            test=test,
+            raw_reference="NB-MCP p3",
+            expected_revision=fresh(test).revision,
+            **recorded_as(value),
+        )
+    client.force_login(users["quality"])
+    assert class_answer(client, token, test) == class_facts(None, None)
+    test = fresh(test)
+    analytical.submit_test(
+        actor=people["analyst"], test=test, expected_revision=test.revision, reason="Complete"
+    )
+    for state, conformity in (("submitted", None), ("reviewed", "Conforms")):
+        AnalyticalTest.objects.filter(pk=test.pk).update(state=state)
+        facts = answer(client, token, test)
+        assert {name: facts[name] for name in CLASS_FIELDS} == class_facts(
+            result, conformity if conforms else OOS, note=note
+        )
+        page_shows(client, test, facts)
+
+
+def test_a_result_older_than_the_frozen_text_is_formatted_as_the_page_does(
+    client, users, people, test_lookups, synthetic_testing
+):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    sample = make_sample(people, make_lot(people, "SYN-LOT-0096"), "SYN-SMP-OLD")
+    payload = fixtures.requirement_payload("identity")
+    test = AnalyticalTest.objects.create(
+        lot=sample.lot,
+        sample=sample,
+        test_code="identity",
+        requirement=payload,
+        requirement_hash=canonical_hash(payload),
+        state=AnalyticalTest.State.SUBMITTED,
+        mean_value=Decimal("1"),
+        reportable_value=Decimal("1"),
+        reportable_text="",
+        conforms=True,
+        evaluated_at=timezone.now(),
+        submitted_by=people["analyst"],
+        created_by=people["analyst"],
+    )
+    assert class_answer(client, token, test) == class_facts("1.00 ratio", None)
+    client.force_login(users["quality"])
+    page_shows(client, test, class_answer(client, token, test))
+
+
+def test_a_test_recorded_as_not_completed_has_no_result(client, users, people, test_lookups, tests):
+    sign(users["admin"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    test = tests["stability"]
+    analytical.record_not_completed(
+        actor=people["quality"],
+        pin=PIN,
+        test=test,
+        expected_revision=test.revision,
+        cause="sample",
+        reason="Synthetic sample lost",
+        repeat="same",
+    )
+    facts = answer(client, token, test)
+    assert facts["state"] == "Not completed"
+    assert {name: facts[name] for name in CLASS_FIELDS} == class_facts(None, None)
+    client.force_login(users["quality"])
+    page_shows(client, test, facts)
 
 
 def test_with_the_class_on_the_evidence_and_criteria_stay_withheld(

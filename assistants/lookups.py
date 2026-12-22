@@ -193,6 +193,9 @@ TEST_SUPPLIER_RESULT = "Not tested · supplier result"
 OUT_OF_SPECIFICATION = "Out of specification"
 CONDITIONAL_PASS = "Conditional pass"
 CONFORMS = "Conforms"
+# What the staff test page adds under Reportable for content uniformity and mass variation, whose
+# reportable result is no content (analytical/test_detail.html).
+ACCEPTANCE_VALUE_NOTE = "The acceptance value of the units tested."
 INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
@@ -543,6 +546,7 @@ FIND_TEST = {
             "url": {"type": "string"},
             # Only while the results class is on (TEST_FIELDS).
             "reportable_result": {"type": ["string", "null"]},
+            "result_note": {"type": ["string", "null"]},
             "conformity": {"type": ["string", "null"]},
             "statement_of_conformity": {"type": ["string", "null"]},
         },
@@ -1517,20 +1521,25 @@ TEST_FIELDS = ClassFields(
     RESULTS,
     on=(
         "The laboratory switched the results class on, so the reportable result of the test is "
-        "also returned, as Reportable on its staff page shows it: the text frozen when the test "
+        "also returned, as Reportable on its staff page shows it: the result frozen when the test "
         "was submitted, with its unit where it has one (such as 99.8 %, <10 CFU/g or Absent), or "
         "null while the test has none, such as before it is submitted or once it was returned "
-        "for correction. With it comes the conformity the status of that page states: Out of "
+        "for correction. The result note says when that figure is the acceptance value of the "
+        "units tested (content uniformity and mass variation): it is then not a content or a "
+        "mean, whatever its unit, and never to be reported as one. The note is null for every "
+        "other result. With the result comes the conformity the status of that page states: Out of "
         "specification from submission on, Conforms once the result is reviewed, Conditional "
         "pass where a non-binary decision rule gives one, or null when the page states none. "
         "That is so while a result that is not out of specification awaits review, and for an "
         "Invalidated or Superseded test, whose result is kept but no longer stands: read the "
         "result with the state. The statement of conformity is Pass, Conditional pass, "
         "Conditional fail or Fail under a non-binary decision rule, as Statement of conformity "
-        "on that page shows it, and null for every other test. A result awaiting review can "
-        "still change. The result is that of this one test: it is not the laboratory's decision "
-        "on the lot, and the staff page shows what else bears on it, such as an investigation, "
-        "a retest or a reagent lot rejected since. The acceptance criteria, mean, replicates, "
+        "on that page shows it, and null for every other test. A result awaiting review "
+        "that is not out of specification can still be returned for correction; one that is out "
+        "of specification cannot, and stands unless it is invalidated. The result is that of "
+        "this one test: it is not the laboratory's decision on the lot, and the staff page shows "
+        "what else bears on it, such as an investigation, a retest, a reagent lot rejected since "
+        "or a contract laboratory that reported it. The acceptance criteria, mean, replicates, "
         "readings, raw data and the people and times are not returned."
     ),
     off=(
@@ -1976,8 +1985,12 @@ def find_test(call, arguments):
         return facts
     # As Reportable, the status and Statement of conformity on the staff test page show them
     # (TEST_FIELDS).
+    result = test.reportable_with_unit or None
+    spec = test.spec
+    acceptance_value = spec.is_staged and spec.stages.by_acceptance_value
     return facts | {
-        "reportable_result": test.reportable_with_unit or None,
+        "reportable_result": result,
+        "result_note": ACCEPTANCE_VALUE_NOTE if result and acceptance_value else None,
         "conformity": test_conformity(test),
         "statement_of_conformity": test.statement_label or None,
     }
