@@ -4,8 +4,8 @@ The acceptance checks of the roadmap card (website/roadmap.html#assistant-access
 class with fields, suppliers and recipients: switching a class on adds its fields and switching
 it off removes them, on the next call of the same connection. The specifications and methods class
 is checked with its look-ups in test_specification_method_lookups, and the results class with its
-look-ups in test_test_lookups and test_monitoring_lookups. Synthetic accounts and suppliers,
-and Django's test client in place of an assistant.
+look-ups in test_test_lookups, test_stability_lookups and test_monitoring_lookups. Synthetic
+accounts and suppliers, and Django's test client in place of an assistant.
 """
 
 import copy
@@ -192,6 +192,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_method": lookups.FIND_METHOD,
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
+        "find_stability_study": lookups.FIND_STABILITY_STUDY,
         "find_monitoring_sample": lookups.FIND_MONITORING_SAMPLE,
         "find_monitoring_point": lookups.FIND_MONITORING_POINT,
         "find_trend_chart": lookups.FIND_TREND_CHART,
@@ -288,7 +289,7 @@ def test_the_approval_page_lists_the_specifications_and_methods_class_with_its_l
     assert shown() == (False, False)
 
 
-@pytest.mark.parametrize("group", ["tests", "monitoring_samples"])
+@pytest.mark.parametrize("group", ["tests", "stability", "monitoring_samples"])
 def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, users, enabled, group):
     from assistants.tests.test_connections import authorize_params, with_second_factor
 
@@ -328,7 +329,8 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["tests"], [CLASS, titles, results]) == [results]
     assert lookups.classes_in_use(["tests", "methods"], [titles, results]) == [results, titles]
     assert lookups.classes_in_use(["monitoring_samples"], [titles, results]) == [results]
-    others = [g for g in lookups.GROUPS if g not in ("tests", "monitoring_samples")]
+    assert lookups.classes_in_use(["stability"], [titles, results]) == [results]
+    others = [g for g in lookups.GROUPS if g not in ("tests", "stability", "monitoring_samples")]
     assert lookups.classes_in_use(others, [results]) == []
 
 

@@ -1078,6 +1078,42 @@ def _result_cell(test):
     return status(f"{text} · out of specification", "danger")
 
 
+def results_order(pulls):
+    """(condition, its pulls, their test codes) for each storage condition of a study, in the
+    order of the Results sections of its page. Also read by the assistant look-up."""
+    by_condition = {}
+    for pull in pulls:
+        by_condition.setdefault(pull.timepoint.condition, []).append(pull)
+    order = []
+    for condition, members in by_condition.items():
+        members.sort(key=lambda p: (p.timepoint.interval_days, p.pk))
+        codes = []
+        for pull in members:
+            codes += [code for code in pull.timepoint.test_codes if code not in codes]
+        order.append((condition, members, codes))
+    return order
+
+
+def no_result(pull, row):
+    """(text, tone) of a results cell that has no reported result to show, or None when it has
+    one. ``row`` is the test code's row of ``study_results``, None for a pull without tests of
+    its own. Also read by the assistant look-up."""
+    if row is None or not row["lineage"]:
+        return _untested(pull)
+    if row["tests"]:
+        return None
+    if row["outcome"] == FAILS and any(test.state == "not_completed" for test in row["lineage"]):
+        # Readings outside the criterion on a test that could not be completed, confirmed by its
+        # investigation: there is no reported result to show.
+        return "Fails · test not completed", "danger"
+    if row.get("not_judged"):
+        # Mass variation whose assay failed: no assay result A can count for it.
+        return "Not judged · assay failed", "neutral"
+    if pull.state == Pull.State.MISSED:
+        return "Missed", "neutral"
+    return "In testing", "progress"
+
+
 def _comparison(pulls):
     """One section for each storage condition: the time points as rows, the tests as columns
     and each reviewed result with the acceptance criterion it was judged against.
@@ -1089,15 +1125,8 @@ def _comparison(pulls):
     tested = study_results(pulls)
     if not tested:
         return []
-    by_condition = {}
-    for pull in pulls:
-        by_condition.setdefault(pull.timepoint.condition, []).append(pull)
     sections = []
-    for condition, members in by_condition.items():
-        members.sort(key=lambda p: (p.timepoint.interval_days, p.pk))
-        codes = []
-        for pull in members:
-            codes += [code for code in pull.timepoint.test_codes if code not in codes]
+    for condition, members, codes in results_order(pulls):
         found = {}  # (pull pk, code) -> the row of that test's lineage on the pull
         names, criteria = dict.fromkeys(codes), {code: [] for code in codes}
         for pull in members:
@@ -1115,24 +1144,8 @@ def _comparison(pulls):
                 row = found.get((pull.pk, code))
                 if code not in pull.timepoint.test_codes:
                     cells.append("")
-                elif row is None or not row["lineage"]:
-                    cells.append(status(*_untested(pull)))
-                elif (
-                    not row["tests"]
-                    and row["outcome"] == FAILS
-                    and any(test.state == "not_completed" for test in row["lineage"])
-                ):
-                    # Readings outside the criterion on a test that could not be completed,
-                    # confirmed by its investigation: there is no reported result to show.
-                    cells.append(status("Fails · test not completed", "danger"))
-                elif not row["tests"] and row.get("not_judged"):
-                    # Mass variation whose assay failed: no assay result A can count for it.
-                    cells.append(status("Not judged · assay failed", "neutral"))
-                elif not row["tests"]:
-                    missed = pull.state == Pull.State.MISSED
-                    cells.append(
-                        status(*(("Missed", "neutral") if missed else ("In testing", "progress")))
-                    )
+                elif without_result := no_result(pull, row):
+                    cells.append(status(*without_result))
                 else:
                     text = "; ".join(_result_cell(test)["text"] for test in row["tests"])
                     if len(criteria[code]) > 1:

@@ -66,7 +66,8 @@ GROUPS = {
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
-        "stability study named by its exact identifier, without its pulls or results"
+        "stability study named by its exact identifier, and the reviewed results of its time "
+        "points and whether they conform only with the results class"
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
@@ -142,8 +143,10 @@ SUPPLIERS_RECIPIENTS = "suppliers_recipients"
 CLASSES = {
     RESULTS: (
         "Results: with the Tests look-up, the reportable result of the test, whether it conforms "
-        "and its statement of conformity, and with the Monitoring samples look-up, the readings "
-        "of the sample and how each stands against its limits"
+        "and its statement of conformity, with the Stability studies look-up, the reviewed "
+        "results of the study at each storage condition and time point and whether they conform, "
+        "and with the Monitoring samples look-up, the readings of the sample and how each stands "
+        "against its limits"
     ),
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
@@ -224,6 +227,18 @@ CERTIFICATE_NUMBER_LENGTH = 100  # reporting.Report.number
 CERTIFICATE_NOT_FOUND = "Not found: no certificate you may open has this exact number."
 STUDY_IDENTIFIER_LENGTH = 60  # stability.Study.identifier
 STUDY_NOT_FOUND = "Not found: no stability study you may open has this exact identifier."
+STUDY_USAGE = (
+    "find_stability_study takes identifier, the exact study identifier (1 to "
+    f"{STUDY_IDENTIFIER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+STUDY_ONE_PAGE = (
+    "find_stability_study has 1 page for this stability study: ask for page 1 or leave page out"
+)
+# What the results of one test at one time point decide (analytical.outcomes.code_outcome); the
+# staff study page says it with the tone of the cell, and "open" while it is not decided.
+RESULTS_CONFORM = "Conforms"
+RESULTS_FAIL = "Fails"
+RESULTS_OPEN = "Open"
 ASSET_ID_LENGTH = 60  # laboratory.Equipment.asset_id
 EQUIPMENT_NOT_FOUND = "Not found: no equipment you may open has this exact asset ID."
 REAGENT_IDENTIFIER_LENGTH = 60  # laboratory.ReagentLot.identifier
@@ -838,8 +853,10 @@ FIND_STABILITY_STUDY = {
         "code and version of the protocol it follows (such as STAB-1 v2), the number of the lot "
         "under study and the address of its staff page, where the person signs in before "
         "acting to see the pulls and when they are due, the results, their trends and the "
-        "reports. A stability result does not change the lot's QC state. No pull, date, result "
-        "or report is returned. Read only: nothing is changed or signed."
+        "reports. Completed does not say that the results met their criteria. The reviewed "
+        "results are returned only with the results class. A stability result does not change "
+        "the lot's QC state. No date, person or report is returned. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -849,7 +866,16 @@ FIND_STABILITY_STUDY = {
                 "minLength": 1,
                 "maxLength": STUDY_IDENTIFIER_LENGTH,
                 "description": "The exact study identifier, as the study list shows it.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the results of the study, from 1, returned only with the "
+                    "results class."
+                ),
+            },
         },
         "required": ["identifier"],
         "additionalProperties": False,
@@ -862,6 +888,51 @@ FIND_STABILITY_STUDY = {
             "protocol": {"type": "string"},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
+            # The results class (STUDY_FIELDS): returned only while it is on.
+            "results": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "condition": {"type": "string"},
+                        "time_point": {"type": "string"},
+                        "test_code": {"type": "string"},
+                        "test_name": {"type": ["string", "null"]},
+                        "status": {"type": "string"},
+                        "reported": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "reportable_result": {"type": ["string", "null"]},
+                                    "result_note": {"type": ["string", "null"]},
+                                    "conformity": {"type": ["string", "null"]},
+                                    "statement_of_conformity": {"type": ["string", "null"]},
+                                },
+                                "required": [
+                                    "reportable_result",
+                                    "result_note",
+                                    "conformity",
+                                    "statement_of_conformity",
+                                ],
+                                "additionalProperties": False,
+                            },
+                        },
+                    },
+                    "required": [
+                        "condition",
+                        "time_point",
+                        "test_code",
+                        "test_name",
+                        "status",
+                        "reported",
+                    ],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["identifier", "state", "protocol", "lot_number", "url"],
         "additionalProperties": False,
@@ -1586,6 +1657,43 @@ TEST_FIELDS = ClassFields(
 )
 
 
+STUDY_FIELDS = ClassFields(
+    RESULTS,
+    on=(
+        "The laboratory switched the results class on, so the reviewed results of the pulls "
+        "tested in the system are also returned, as the Results tables of the staff study page "
+        "show them, in their order: one row for each storage condition, time point and test the "
+        "protocol sets there, with the condition, the time point, the test code and the test "
+        "name (null while the time point has no test of its own here). reported lists the "
+        "reviewed results that count for that row, usually one, each with the same four fields "
+        "as find_test: the reportable result with its unit, the result note (which says when "
+        "that figure is the acceptance value of the units tested, never to be reported as a "
+        "content or a mean), the conformity and the statement of conformity. With results, the "
+        "status is Conforms, Fails once an investigation confirmed an out-of-specification "
+        "result (every reviewed result is then listed, also one that conforms), or Open while "
+        "that is not decided, such as during an investigation. Without a result, reported is "
+        "empty and the status says why, in the words of that page: Not pulled yet, Missed, In "
+        "testing, No test assigned, External evidence, Sample (its reference), tested with the "
+        "lot, Fails · test not completed, or Not judged · assay failed. An empty row is not a "
+        "result that conforms: say that it has none. The list is empty when no pull of the "
+        "study has tests of its own here; its results are then held elsewhere or not there yet, "
+        "and the staff page of each pull names its evidence. Conforms speaks of that test at "
+        "that time point. It does not say that a reviewer accepted the pull, that the trend is "
+        "in order, or what the shelf life is, and it is not a decision on the lot; the staff "
+        "pages show those, and what else bears on a result, such as a reagent lot rejected "
+        "since. The rows come in pages of at "
+        f"most {PAGE_SIZE}; next_page is the page to ask for next, or null after the last. The "
+        "acceptance criteria, which can differ between time points, a result awaiting review, "
+        "replaced or invalidated, investigations, trend alerts, shelf-life evaluations, dates "
+        "and people are not returned."
+    ),
+    off=(
+        "The results of the study and whether they conform are not returned: they belong to the "
+        "results class, which the laboratory has not switched on."
+    ),
+)
+
+
 MONITORING_SAMPLE_FIELDS = ClassFields(
     RESULTS,
     on=(
@@ -2053,12 +2161,16 @@ def find_test(call, arguments):
     }
     if not results:
         return facts
-    # As Reportable, the status and Statement of conformity on the staff test page show them
-    # (TEST_FIELDS).
+    return facts | test_result(test)
+
+
+def test_result(test):
+    """The result of a test as Reportable, the status and Statement of conformity on its staff
+    page show them (TEST_FIELDS, and each reported result of STUDY_FIELDS)."""
     result = test.reportable_with_unit or None
     spec = test.spec
     acceptance_value = spec.is_staged and spec.stages.by_acceptance_value
-    return facts | {
+    return {
         "reportable_result": result,
         "result_note": ACCEPTANCE_VALUE_NOTE if result and acceptance_value else None,
         "conformity": test_conformity(test),
@@ -2381,14 +2493,18 @@ def find_certificate(call, arguments):
 
 
 def find_stability_study(call, arguments):
-    identifier = exact(
-        arguments,
-        "find_stability_study",
-        "identifier",
-        STUDY_IDENTIFIER_LENGTH,
-        "study identifier",
-        STUDY_NOT_FOUND,
-    )
+    identifier = arguments.get("identifier")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"identifier", "page"}
+        or not isinstance(identifier, str)
+        or not 1 <= len(identifier) <= STUDY_IDENTIFIER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(STUDY_USAGE)
+    if "\x00" in identifier or any(0xD800 <= ord(c) <= 0xDFFF for c in identifier):
+        raise mcp.NotFound(STUDY_NOT_FOUND)  # PostgreSQL refuses these in text
     from stability import views as staff_pages
     from stability.models import Study
 
@@ -2406,12 +2522,76 @@ def find_stability_study(call, arguments):
     )
     if study is None:
         raise mcp.NotFound(STUDY_NOT_FOUND)
-    return {
+    facts = {
         "identifier": study.identifier,
         "state": study.get_state_display(),  # as the State column of the staff list shows it
         "protocol": study.protocol.identifier,
         "lot_number": study.lot.number,
         "url": call.site + reverse("stability:study_detail", args=[study.pk]),
+    }
+    if RESULTS not in call.classes:
+        if page > 1:
+            raise mcp.BadArguments(STUDY_ONE_PAGE)
+        return facts
+    from stability.evidence import study_results
+
+    pulls = list(study.pulls.select_related("timepoint__condition", "sample"))
+    tested = study_results(pulls)
+    if not tested:
+        # No pull has tests of its own: the staff page has no Results table then.
+        if page > 1:
+            raise mcp.BadArguments(STUDY_ONE_PAGE)
+        return facts | {"results": [], "page": 1, "next_page": None}
+    found = {
+        (pull_pk, row["test_code"]): row
+        for pull_pk, (_blockers, rows, _outcome) in tested.items()
+        for row in rows
+    }
+    # The cells of the page's Results tables (stability.views.study_detail), row by row; a test
+    # the protocol does not set at a time point is a blank cell there and no row here.
+    cells = [
+        (pull, code)
+        for _condition, members, codes in staff_pages.results_order(pulls)
+        for pull in members
+        for code in codes
+        if code in pull.timepoint.test_codes
+    ]
+    last = -(-len(cells) // PAGE_SIZE)
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_stability_study has {last} page{'s' if last > 1 else ''} of results for this "
+            f"stability study: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "results": [
+            study_result(pull, code, found.get((pull.pk, code)))
+            for pull, code in cells[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
+
+
+def study_result(pull, code, row):
+    """One test at one time point of a stability study with its reported results, as a cell of
+    the Results tables of the staff study page shows them, without the acceptance criterion.
+    ``row`` is that test's row of stability.evidence.study_results, or None."""
+    from stability.evidence import CONFORMS as MET
+    from stability.evidence import FAILS as NOT_MET
+    from stability.views import no_result
+
+    without_result = no_result(pull, row)
+    if without_result:
+        status = without_result[0]
+    else:
+        status = {MET: RESULTS_CONFORM, NOT_MET: RESULTS_FAIL}.get(row["outcome"], RESULTS_OPEN)
+    return {
+        "condition": pull.timepoint.condition.label,
+        "time_point": pull.timepoint.label,
+        "test_code": code,
+        "test_name": row["lineage"][0].spec.name if row and row["lineage"] else None,
+        "status": status,
+        "reported": [] if without_result else [test_result(test) for test in row["tests"]],
     }
 
 
@@ -3135,7 +3315,7 @@ TOOLS = {
         Tool(FIND_SPECIFICATION, "specifications", find_specification, (SPECIFICATION_FIELDS,)),
         Tool(FIND_METHOD, "methods", find_method, (METHOD_FIELDS,)),
         Tool(FIND_CERTIFICATE, "certificates", find_certificate, (CERTIFICATE_FIELDS,)),
-        Tool(FIND_STABILITY_STUDY, "stability", find_stability_study),
+        Tool(FIND_STABILITY_STUDY, "stability", find_stability_study, (STUDY_FIELDS,)),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
