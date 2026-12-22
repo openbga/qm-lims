@@ -7,7 +7,7 @@ services, and Django's test client in place of an assistant.
 
 import json
 import re
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from html import unescape
 from types import SimpleNamespace
@@ -30,6 +30,7 @@ from assistants.tests.test_connections import CLIENT, call, connect, sign
 from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
+from catalog import services as catalog
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from laboratory.tests.conftest import people as people  # noqa: F401
@@ -39,6 +40,8 @@ from stability.models import Pull, Study
 from stability.tests.helpers import (
     PIN,
     accept,
+    add_line,
+    approve_revision,
     approved_protocol,
     assign,
     draft_protocol,
@@ -458,7 +461,7 @@ def page_results(client, study):
             found += [
                 (unescape(title), time_point, heading, value)
                 for heading, value in zip(headings[1:], values, strict=True)
-                if value
+                if value not in ("", "—")  # a test the protocol does not set there
             ]
     return found
 
@@ -480,7 +483,9 @@ def check_against_page(client, study, facts):
             + (" · out of specification" if r["conformity"] == lookups.OUT_OF_SPECIFICATION else "")
             for r in given["reported"]
         )
-        assert value == text + (" · open" if given["status"] == "Open" else "")
+        # Where the criterion changed between time points the page adds the one judged against.
+        shown_text = re.sub(r" \(against .*\)", "", value)
+        assert shown_text == text + (" · open" if given["status"] == "Open" else "")
 
 
 def conclude(people, investigation, outcome):
@@ -534,6 +539,17 @@ def tested(people):
         interval_days=15,
         window_days=5,
         test_codes=["water"],
+        reason="Synthetic timepoint",
+    )
+    # Another test than at 15 days: each leaves a blank cell in the column of the other.
+    services.add_timepoint(
+        actor=people["analyst"],
+        protocol=protocol,
+        condition=accelerated,
+        label="25 days",
+        interval_days=25,
+        window_days=5,
+        test_codes=["assay"],
         reason="Synthetic timepoint",
     )
     protocol.refresh_from_db()
@@ -617,6 +633,7 @@ def rows_of(study):
             for code in ("assay", "water")
         ),
         line("15 days", "water", "Conforms", reported("101.3 %"), condition="Accelerated"),
+        line("25 days", "assay", "Not pulled yet", condition="Accelerated", name=False),
     ]
 
 
@@ -661,7 +678,9 @@ def test_each_role_reads_the_results_its_study_page_shows(client, users, tested,
     check_against_page(client, tested, facts)
 
 
-def test_the_results_come_without_criteria_dates_people_or_reasons(client, users, enabled, tested):
+def test_the_results_come_without_criteria_dates_people_or_reasons(
+    client, users, people, enabled, tested
+):
     with_results(users["admin"])
     token = connect(client, users["quality"])["access_token"]
     facts = answer(client, token, tested)
@@ -681,6 +700,8 @@ def test_the_results_come_without_criteria_dates_people_or_reasons(client, users
         str(tested.start_date),
         *(str(pull.due_date) for pull in tested.pulls.all()),
         *(p.get_full_name() or p.username for p in users.values()),
+        # Who pulled, tested and reviewed; as whole values, the usernames being plain words.
+        *(json.dumps(p.username) for p in people.values()),
     ):
         assert withheld not in text, withheld
 
@@ -855,3 +876,93 @@ def test_looking_up_results_only_reads(client, users, enabled, tested):
     # The record of calls holds no result.
     for call_row in AssistantCall.objects.values():
         assert not any("100.2" in str(value) for value in call_row.values())
+
+
+def test_a_missed_pull_keeps_its_reviewed_results_as_the_page_shows_them(
+    client, users, enabled, people
+):
+    study, _config = specified_study(people, codes=("assay", "water"), intervals=(30,))
+    pull = pulled(people, study, 30)
+    assay, _water = sorted(assign(people, pull), key=lambda test: test.test_code)
+    reviewed(people, assay, "100.2")
+    services.mark_pull_missed(actor=people["analyst2"], pull=pull, reason=KEPT_OFF)
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    assert facts["results"] == [
+        line("30 days", "assay", "Conforms", reported("100.2 %")),
+        line("30 days", "water", "Missed"),
+    ]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+    assert "may even have been recorded as missed" in lookups.STUDY_FIELDS.on
+
+
+def test_a_confirmed_failure_lists_the_conforming_retest_with_it(client, users, enabled, people):
+    study, _config = specified_study(people, intervals=(30,))
+    (test,) = assign(people, pulled(people, study, 30))
+    _, investigation = reviewed(people, test, "91.0")
+    analytical.add_entry(
+        actor=people["analyst2"], investigation=investigation, kind="assessment", text=KEPT_OFF
+    )
+    investigation.refresh_from_db()
+    analytical.authorize_retest(
+        actor=people["quality"],
+        pin=PIN,
+        investigation=investigation,
+        expected_revision=investigation.revision,
+        kind="retest",
+        reason="Retest of the pulled material",
+    )
+    reviewed(people, AnalyticalTest.objects.get(parent=test), "99.4")
+    conclude(people, investigation, "confirmed")
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    failed = reported("91.0 %", lookups.OUT_OF_SPECIFICATION)
+    assert facts["results"] == [line("30 days", "assay", "Fails", failed, reported("99.4 %"))]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+
+
+def test_a_conditional_pass_and_a_changed_criterion(client, users, enabled, people):
+    """Each result keeps the statement of its own criterion, which the answer never names."""
+    rule = {
+        "decision_rule": "non_binary",
+        "uncertainty": Decimal("0.8"),
+        "coverage_factor": Decimal("2"),
+        "uncertainty_basis": "Synthetic uncertainty budget",
+    }
+    config = shelf_life(people, lines={"assay": rule})
+    study, _config = specified_study(people, config=config, intervals=(30, 100))
+    (test,) = assign(people, pulled(people, study, 30))
+    reviewed(people, test, "95.2")
+    later = catalog.new_specification_revision(
+        actor=people["quality"],
+        specification=config["specification"],
+        basis="Synthetic tighter limit",
+        effective_from=timezone.now(),
+        effective_until=timezone.now() + timedelta(days=200),
+        reason="Synthetic revision",
+    )
+    catalog.remove_test_line(
+        actor=people["quality"], line=later.tests.get(code="assay"), reason="Replaced"
+    )
+    add_line(people, later, "assay", method=config["method"], lower_limit=Decimal("97"))
+    approve_revision(people, later)
+    (test,) = assign(people, pulled(people, study, 100))
+    reviewed(people, test, "99.4")
+
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, study)
+    conditional = reported("95.2 %", lookups.CONDITIONAL_PASS)
+    conditional["statement_of_conformity"] = lookups.CONDITIONAL_PASS
+    assert facts["results"] == [
+        line("30 days", "assay", "Conforms", conditional),
+        line("100 days", "assay", "Conforms", reported("99.4 %")),
+    ]
+    client.force_login(users["quality"])
+    check_against_page(client, study, facts)
+    assert all("(against " in value for *_place, value in page_results(client, study))
+    assert "against" not in json.dumps(facts) and "97" not in json.dumps(facts["results"])

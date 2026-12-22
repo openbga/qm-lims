@@ -67,7 +67,7 @@ GROUPS = {
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
         "stability study named by its exact identifier, and the reviewed results of its time "
-        "points and whether they conform only with the results class"
+        "points, whether they conform and why a time point has none only with the results class"
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
@@ -144,9 +144,10 @@ CLASSES = {
     RESULTS: (
         "Results: with the Tests look-up, the reportable result of the test, whether it conforms "
         "and its statement of conformity, with the Stability studies look-up, the reviewed "
-        "results of the study at each storage condition and time point and whether they conform, "
-        "and with the Monitoring samples look-up, the readings of the sample and how each stands "
-        "against its limits"
+        "results of the study at each storage condition and time point, whether they conform and "
+        "their statement of conformity, or why a time point has none (such as missed, or tested "
+        "on a lot sample, named by its reference), and with the Monitoring samples look-up, the "
+        "readings of the sample and how each stands against its limits"
     ),
     SPECIFICATIONS_METHODS: (
         "Specifications and methods: with the Specifications and Methods look-ups, the title of "
@@ -1668,7 +1669,10 @@ STUDY_FIELDS = ClassFields(
         "reviewed results that count for that row, usually one, each with the same four fields "
         "as find_test: the reportable result with its unit, the result note (which says when "
         "that figure is the acceptance value of the units tested, never to be reported as a "
-        "content or a mean), the conformity and the statement of conformity. With results, the "
+        "content or a mean), the conformity and the statement of conformity. Under a non-binary "
+        "decision rule both can be Conditional pass: the result is within its limits but inside "
+        "the guard band. The row is then Conforms, and the condition must be reported with it. "
+        "With results, the "
         "status is Conforms, Fails once an investigation confirmed an out-of-specification "
         "result (every reviewed result is then listed, also one that conforms), or Open while "
         "that is not decided, such as during an investigation. Without a result, reported is "
@@ -1678,10 +1682,12 @@ STUDY_FIELDS = ClassFields(
         "result that conforms: say that it has none. The list is empty when no pull of the "
         "study has tests of its own here; its results are then held elsewhere or not there yet, "
         "and the staff page of each pull names its evidence. Conforms speaks of that test at "
-        "that time point. It does not say that a reviewer accepted the pull, that the trend is "
+        "that time point. It does not say that a reviewer accepted the pull, which may even "
+        "have been recorded as missed with its reviewed results kept, that the trend is "
         "in order, or what the shelf life is, and it is not a decision on the lot; the staff "
         "pages show those, and what else bears on a result, such as a reagent lot rejected "
-        "since. The rows come in pages of at "
+        "since. Read every page before saying anything about the study as a whole: a later page "
+        "can hold a failure. The rows come in pages of at "
         f"most {PAGE_SIZE}; next_page is the page to ask for next, or null after the last. The "
         "acceptance criteria, which can differ between time points, a result awaiting review, "
         "replaced or invalidated, investigations, trend alerts, shelf-life evaluations, dates "
