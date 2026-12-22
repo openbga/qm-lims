@@ -28,7 +28,7 @@ summary: Allow or stop AI assistant connections, choose the roles, assistants, l
 - Switching connections off ends every open connection at once. Removing an assistant from the list ends its connections.
 - Redirect addresses use https, or http to 127.0.0.1, [::1] or localhost, and must match exactly; an http loopback address accepts any port.
 - Removing a role or requiring a second factor does not end connections; it stops the next call of anyone it affects. Unchecking a look-up removes it from the next call.
-- Unchecking a class of fields removes its fields from the next answer of every open connection.
+- Unchecking a class of fields removes its fields from the next answer. **Personnel records** sends information about named people: decide first whether your laboratory may share it.
 - If another administrator saved first, reload and review before signing again. A wrong PIN still counts toward lockout.
 
 ## Purpose

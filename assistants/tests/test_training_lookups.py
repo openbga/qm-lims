@@ -484,6 +484,13 @@ def test_an_expired_qualification_says_so_as_the_staff_pages_do(
     assert "Expired" in page
     for choice in QUALIFICATION_FILTERS:
         assert listed(client, "qualification", qualification, choice) == (choice == "expired")
+    # With the personnel records class, its days and subject stay as the page shows them.
+    sign(users["admin"], classes=[CLASS])
+    named = answer(find_qualification, client, token, qualification_id(qualification))
+    assert named == facts | qualification_class_facts(qualification, "approved")
+    page = page_facts(page)
+    assert page["Subject"] == named["subject"]
+    assert page["Valid until (inclusive)"] == display_day(date.fromisoformat(named["valid_until"]))
     assert fresh(qualification).state == Qualification.State.APPROVED
 
 
@@ -924,7 +931,12 @@ def test_with_the_class_the_look_ups_only_read_and_never_read_what_they_withhold
         for s in statements
         if 'FROM "laboratory_trainingrecord"' in s or 'FROM "laboratory_qualification"' in s
     ]
-    assert len(read) == 3, "one query for each record, the person or instrument with it"
+    # One query for each record, the person or instrument joined to it: a second query for the
+    # person would read the whole account.
+    assert len(read) == 3
+    assert all('JOIN "accounts_user"' in s for s in read)
+    assert ['JOIN "laboratory_equipment"' in s for s in read] == [False, True, True]
+    assert not any('FROM "laboratory_equipment"' in s for s in statements)
     for column in ("activity", "document_ref", "trainer", "evidence_ref", "note", "scope_note"):
         assert not any(f'."{column}"' in s for s in read), column
     assert not any('"password"' in s or '"email"' in s for s in read)
@@ -933,7 +945,5 @@ def test_with_the_class_the_look_ups_only_read_and_never_read_what_they_withhold
     assert [snapshot(r) for r in kept] == before
     assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
     # The record of calls names the look-up, never whom the answer named.
-    for row in AssistantCall.objects.exclude(operation="tools/list").values(
-        "operation", "outcome", "refusal", "client_name"
-    ):
-        assert "analyst2" not in str(row) and "EQ-SYN-Q" not in str(row)
+    for row in AssistantCall.objects.values():
+        assert not any(name in str(v) for v in row.values() for name in ("analyst", "EQ-SYN-Q"))
