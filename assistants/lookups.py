@@ -1536,11 +1536,11 @@ TEST_FIELDS = ClassFields(
         "Conditional fail or Fail under a non-binary decision rule, as Statement of conformity "
         "on that page shows it, and null for every other test. A result awaiting review "
         "that is not out of specification can still be returned for correction; one that is out "
-        "of specification cannot, and stands unless it is invalidated. The result is that of "
-        "this one test: it is not the laboratory's decision on the lot, and the staff page shows "
-        "what else bears on it, such as an investigation, a retest, a reagent lot rejected since "
-        "or a contract laboratory that reported it. The acceptance criteria, mean, replicates, "
-        "readings, raw data and the people and times are not returned."
+        "of specification cannot, and stands unless the test is invalidated or superseded. The "
+        "result is that of this one test: it is not the laboratory's decision on the lot, and the "
+        "staff page shows what else bears on it, such as an investigation, a retest, a reagent "
+        "lot rejected since or a contract laboratory that reported it. The acceptance criteria, "
+        "mean, replicates, readings, raw data and the people and times are not returned."
     ),
     off=(
         "The reportable result, whether it conforms and its statement of conformity are not "
