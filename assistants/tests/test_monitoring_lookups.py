@@ -927,7 +927,9 @@ def test_the_readings_come_without_limits_people_dates_notes_or_investigations(
     token = connect(client, users["quality"])["access_token"]
     for sample in (*records["samples"].values(), panel):
         result = find_sample(client, token, {"identifier": sample.identifier}).json()["result"]
-        text = result["content"][0]["text"]
+        # The record number in the identifier and the link can hold any digits.
+        text = result["content"][0]["text"].replace(sample_link(sample), "")
+        text = text.replace(sample.identifier, "")
         for withheld in (
             POINT_NAME,
             AREA,
