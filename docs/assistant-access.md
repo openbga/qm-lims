@@ -53,9 +53,9 @@ area, excursions or trend alerts, and its version of limits in force with the cl
 basis, trend rules and limits of that version only with the specifications and methods class of
 fields. The Trend charts group returns the identifier, kind, test
 code, whether an approved version is in force, whether a draft is pending and staff link of a trend
-chart named by its exact identifier, without its results or out-of-trend alerts, and its version
-in force with the basis, limits and rules of that version only with the specifications and methods
-class, and the Out-of-trend evaluations group the identifier, status (open or concluded), chart
+chart named by its exact identifier, without dates or people, its latest results and which of them
+raised an out-of-trend alert only with the results class of fields, and its version in force with
+the basis, limits and rules of that version only with the specifications and methods class, and the Out-of-trend evaluations group the identifier, status (open or concluded), chart
 identifier and staff link of an out-of-trend evaluation named by its exact identifier, without its
 findings, outcome or alerts. The Training records group returns the identifier, kind, state
 (awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
