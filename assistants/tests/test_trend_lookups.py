@@ -1,5 +1,6 @@
 """Assistant access, second increment: the trend chart and out-of-trend evaluation look-up
-groups.
+groups, and the specifications and methods class of fields, which adds the version of a chart's
+limits or rules in force with its basis, limits and rules.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the Trend
 charts and Out-of-trend evaluations groups, with synthetic accounts, a chart of release results,
@@ -28,7 +29,7 @@ from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
 from trending import services as trending
 from trending.models import Chart, Evaluation, EvaluationAlert, Limits
-from trending.tests.conftest import PIN, make_trend, reviewed_lot
+from trending.tests.conftest import BASELINE, PIN, make_trend, reviewed_lot
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -724,3 +725,352 @@ def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enab
         assert not any(fragment in str(value) for value in row.values() for fragment in asked), row
     assert recorded("find_trend_chart").count() == 2
     assert recorded("find_trend_evaluation").count() == 2
+
+
+# The specifications and methods class: the limits and rules of the version in force
+
+CLASS = lookups.SPECIFICATIONS_METHODS
+HELD = (
+    "version_in_force",
+    "limits_from",
+    "basis",
+    "unit",
+    "center_line",
+    "standard_deviation",
+    "lower_limit",
+    "upper_limit",
+    "rules",
+)
+ENTERED = {
+    "version_in_force": 1,
+    "limits_from": "Entered",
+    "basis": RATIONALE,
+    "unit": "%",
+    "center_line": "100",
+    "standard_deviation": None,
+    "lower_limit": "98.5",
+    "upper_limit": "101.5",
+    "rules": ["A result outside the limits"],
+}
+
+
+def answer(client, token, chart):
+    result = find_chart(client, token, {"identifier": chart.identifier}).json()["result"]
+    assert result["isError"] is False, result
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+def held(facts):
+    return {name: facts[name] for name in HELD}
+
+
+def definition(client, token):
+    tools = call(client, token, "tools/list").json()["result"]["tools"]
+    return {t["name"]: t for t in tools}["find_trend_chart"]
+
+
+def page_facts(client, name, pk):
+    page = client.get(reverse(f"trending:{name}", args=[pk]))
+    assert page.status_code == 200
+    return {
+        label: value["text"] if isinstance(value, dict) else value
+        for label, value in page.context["facts"]
+    }
+
+
+def assert_as_the_pages_show(client, chart, facts):
+    """The class's fields say what the staff chart page and the page of the version show."""
+    stability = facts["kind"] == "Stability results"
+    shown = page_facts(client, "chart_detail", chart.pk)
+    noun = "Rules" if stability else "Limits"
+    assert shown[f"{noun} in force"] == f"v{facts['version_in_force']}"
+    assert shown["Rules"] == "; ".join(facts["rules"])
+    assert shown.get("Unit", "") == facts["unit"]
+    limits = Limits.objects.get(chart=chart, version=facts["version_in_force"])
+    version = page_facts(client, "limits_detail", limits.pk)
+    assert version["Rules"] == "; ".join(facts["rules"])
+    assert version[f"Basis of the {noun.lower()}"] == facts["basis"]
+    assert version.get("Basis") == facts["limits_from"]
+    for label, field in (
+        ("Center line", "center_line"),
+        ("Standard deviation", "standard_deviation"),
+        ("Lower limit", "lower_limit"),
+        ("Upper limit", "upper_limit"),
+    ):
+        value = facts[field]
+        with_unit = "" if value is None else f"{value} {facts['unit']}".strip()
+        assert version.get(label, "") == with_unit, label
+
+
+def test_the_class_adds_the_version_in_force_and_switching_it_off_removes_it(
+    client, users, enabled, records
+):
+    chart = records["chart"]
+    sign(users["admin"], lookups=["trend_charts"])
+    token = connect(client, users["quality"])["access_token"]
+    base = answer(client, token, chart)
+    assert base == chart_facts(chart, "Approved version in force", True)
+    off = definition(client, token)
+    # One schema fits both answers: the fields are declared but never required.
+    properties = off["outputSchema"]["properties"]
+    assert set(properties) == {*base, *HELD}
+    assert set(off["outputSchema"]["required"]) == set(base)
+    for field in HELD:
+        kind = {"version_in_force": "integer", "rules": "array"}.get(field, "string")
+        assert properties[field]["type"] == [kind, "null"]
+    assert "which the laboratory has not switched on" in off["description"]
+
+    # Another class adds nothing to this look-up.
+    sign(users["admin"], classes=[lookups.SUPPLIERS_RECIPIENTS])
+    assert answer(client, token, chart) == base
+    assert definition(client, token) == off
+
+    # The same connection: the next call reads the class, and the fields come back exactly.
+    sign(users["admin"], classes=[CLASS])
+    facts = answer(client, token, chart)
+    assert facts == base | ENTERED
+    on = definition(client, token)
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the specifications and methods class on" in on["description"]
+    client.force_login(users["quality"])
+    assert_as_the_pages_show(client, chart, facts)
+
+    sign(users["admin"], classes=[])
+    assert answer(client, token, chart) == base
+    assert definition(client, token) == off
+
+
+def test_only_the_version_in_force_is_returned_never_a_draft(client, users, enabled, trend, chart):
+    people = trend["people"]
+    sign(users["admin"], lookups=["trend_charts"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    nothing = dict.fromkeys(HELD)
+    assert held(answer(client, token, chart)) == nothing
+    first = entered(people, chart)
+    # A draft alone puts nothing in force.
+    facts = answer(client, token, chart)
+    assert (held(facts), facts["draft_pending"]) == (nothing, True)
+    assert page_facts(client, "chart_detail", chart.pk)["Limits in force"] == "None"
+    approved(people, first)
+    assert held(answer(client, token, chart)) == ENTERED
+
+    # The next version has one limit, no center line and rules with other lengths.
+    draft = trending.draft_limits(
+        actor=people["author"],
+        chart=chart,
+        reason="Synthetic limits",
+        basis="entered",
+        center=None,
+        lower=Decimal("97.250"),
+        upper=None,
+        rules=["beyond", "trend"],
+        run_length=8,
+        trend_length=7,
+        rationale="Synthetic draft basis",
+    )
+    facts = answer(client, token, chart)
+    assert (held(facts), facts["draft_pending"]) == (ENTERED, True)
+    approved(people, draft)
+    facts = answer(client, token, chart)
+    assert held(facts) == {
+        "version_in_force": 2,
+        "limits_from": "Entered",
+        "basis": "Synthetic draft basis",
+        "unit": "%",
+        "center_line": None,
+        "standard_deviation": None,
+        "lower_limit": "97.25",
+        "upper_limit": None,
+        "rules": [
+            "A result outside the limits",
+            "7 results in a row each higher, or each lower, than the one before",
+        ],
+    }
+    assert_as_the_pages_show(client, chart, facts)
+
+
+def test_computed_limits_come_without_their_baseline(client, users, enabled, trend, chart):
+    from django.utils import timezone
+
+    people = trend["people"]
+    tests = [reviewed_lot(trend, value) for value in BASELINE]
+    today = timezone.localdate()
+    limits = trending.draft_limits(
+        actor=people["author"],
+        chart=chart,
+        reason="Synthetic computed limits",
+        basis="computed",
+        baseline_from=today,
+        baseline_to=today,
+        rules=["beyond", "run", "trend", "two_of_three", "four_of_five"],
+        run_length=9,
+        trend_length=6,
+        rationale=RATIONALE,
+    )
+    approved(people, limits)
+    sign(users["admin"], lookups=["trend_charts"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    with CaptureQueriesContext(db) as queries:
+        facts = answer(client, token, chart)
+    limits = fresh(limits)
+    assert facts == chart_facts(chart, "Approved version in force", False) | {
+        "version_in_force": 1,
+        "limits_from": "Computed from a baseline of results",
+        "basis": RATIONALE,
+        "unit": "%",
+        # The mean of the baseline, its average moving range / 1.128, and the mean ± 3σ.
+        "center_line": "100",
+        "standard_deviation": "0.2561",
+        "lower_limit": "99.2317",
+        "upper_limit": "100.7683",
+        "rules": [
+            "A result outside the limits",
+            "9 results in a row on the same side of the center line",
+            "6 results in a row each higher, or each lower, than the one before",
+            "2 of 3 results in a row more than 2σ from the center line",
+            "4 of 5 results in a row more than 1σ from the center line",
+        ],
+    }
+    text = json.dumps({name: facts[name] for name in facts if name not in NUMBERED})
+    assert not DAY.search(text), "no baseline period and no time it was worked out"
+    for withheld in ("SYN-TREND-0", *(f"T-{test.pk}" for test in tests), "100.3", "99.7"):
+        assert withheld not in text, withheld
+    # The frozen results of the baseline are not even read.
+    reads = " ".join(q["sql"] for q in queries.captured_queries)
+    assert '"trending_limits"."center"' in reads
+    for column in ("baseline", "content"):
+        assert f'"trending_limits"."{column}"' not in reads
+    client.force_login(users["quality"])
+    assert_as_the_pages_show(client, chart, facts)
+
+
+def test_a_chart_of_stability_results_answers_with_rules_and_no_limits(
+    client, users, enabled, lab_people, settings
+):
+    from trending.tests import studies
+
+    settings.ANALYTICAL_REQUIREMENT_PROVIDER = "analytical.fixtures.FixtureProvider"
+    (study, *_others), _config = studies.history(lab_people, series=studies.FALLING[:1])
+    chart = studies.ruled(
+        lab_people, study, rules=["prediction", "time_point", "change", "projection"]
+    )
+    sign(users["admin"], lookups=["trend_charts"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, chart)
+    assert facts["kind"] == "Stability results"
+    unit = fresh(chart).unit
+    assert held(facts) == {
+        "version_in_force": 1,
+        "limits_from": None,
+        "basis": "Synthetic stability trend procedure",
+        "unit": unit,
+        "center_line": None,
+        "standard_deviation": None,
+        "lower_limit": None,
+        "upper_limit": None,
+        # Each rule states its own settings, so none is returned apart from it.
+        "rules": [
+            "A result outside the 99 % prediction interval of its study's results at earlier "
+            "time points, once they cover 3",
+            "A result outside the 99 % prediction interval of the other studies at its time "
+            "point, once there are 3",
+            f"A change from the study's initial result of 2 {unit} or more, either way",
+            "The study's line outside the acceptance criterion at 12 months",
+        ],
+    }
+    client.force_login(users["quality"])
+    assert_as_the_pages_show(client, chart, facts)
+
+
+def test_a_chart_of_media_performance_answers_with_its_limits(client, users, enabled, lab_people):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from laboratory.tests.helpers import make_medium
+    from trending.tests import test_media_charts as media
+
+    reference = make_medium(
+        lab_people,
+        "REF-TSA",
+        release=True,
+        name="Synthetic reference agar",
+        received_on=timezone.localdate() - timedelta(days=90),
+    )
+    _lot, check = media.history(lab_people, reference, [90, 92, 88])[-1]
+    chart = media.create(lab_people, check)
+    media.approve(lab_people, media.draft_entered(lab_people, chart))
+    sign(users["admin"], lookups=["trend_charts"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, chart)
+    assert held(facts) == {
+        "version_in_force": 1,
+        "limits_from": "Entered",
+        "basis": "ISO 11133 Annex G rules on the laboratory's validation data.",
+        "unit": "",  # a productivity ratio has none
+        "center_line": "0.9",
+        "standard_deviation": "0.0667",
+        "lower_limit": "0.7",
+        "upper_limit": "1.1",
+        "rules": [
+            "A result outside the limits",
+            "9 results in a row on the same side of the center line",
+            "6 results in a row each higher, or each lower, than the one before",
+            "2 of 3 results in a row more than 2σ from the center line",
+        ],
+    }
+    client.force_login(users["quality"])
+    assert_as_the_pages_show(client, chart, facts)
+
+
+def test_with_the_class_a_chart_the_person_may_not_open_answers_as_not_found(
+    client, users, enabled, records, monkeypatch
+):
+    sign(users["admin"], lookups=["trend_charts"], classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find_chart(client, token, {"identifier": "TC-999999"}).json()["result"]
+    monkeypatch.setattr("trending.services.READ_ROLES", ("analyst",))
+    hidden = find_chart(client, token, {"identifier": records["chart"].identifier})
+    assert hidden.json()["result"] == unknown
+    assert RATIONALE not in hidden.content.decode()
+
+
+def test_with_the_class_the_chart_look_up_still_only_reads(client, users, enabled, records):
+    sign(users["admin"], lookups=GROUPS, classes=[CLASS])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [*Chart.objects.order_by("pk"), *Limits.objects.order_by("pk")]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        assert held(answer(client, token, records["chart"])) == ENTERED
+    writes = [
+        q["sql"]
+        for q in queries.captured_queries
+        if not q["sql"].lstrip().upper().startswith("SELECT")
+    ]
+    assert writes and all(
+        any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        )
+        for sql in writes
+    ), writes
+    # The class reads the version, but never a result, alert or evaluation.
+    reads = " ".join(q["sql"] for q in queries.captured_queries)
+    for table in (
+        "trending_evaluation",
+        "trending_evaluationalert",
+        "analytical_analyticaltest",
+        "quality_lot",
+    ):
+        assert f'"{table}"' not in reads, table
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+    # The evaluation look-up declares no class: it answers as before.
+    evaluation = records["open"]
+    found = find_evaluation(client, token, {"identifier": evaluation.identifier}).json()
+    assert found["result"]["structuredContent"] == evaluation_facts(evaluation, "Open")
