@@ -959,7 +959,8 @@ def test_no_evidence_or_other_version_comes_with_the_fields(client, users, enabl
                     "evidence_record",
                     "resources",
                 }
-                assert "98" not in text
+                # No acceptance limit; the record number in the link can hold any digits.
+                assert "98" not in text.replace(facts["url"], "")
                 # Only the procedure and evidence of the version in force: version 1 of
                 # syn-method-superseded and the pending draft of syn-method-revising stay on the
                 # staff page.

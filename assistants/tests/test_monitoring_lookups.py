@@ -1,5 +1,5 @@
 """Assistant access, second increment: the monitoring sample and excursion investigation look-up
-groups.
+groups, and the readings of a monitoring sample with the results class of fields.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Monitoring samples and Excursion investigations groups, with synthetic accounts, monitoring
@@ -9,11 +9,14 @@ client in place of an assistant.
 
 import json
 import re
+from decimal import Decimal
+from html import unescape
 
 import pytest
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import strip_tags
 
 from accounts.services import ROLES, assign_roles
 from assistants import lookups
@@ -488,6 +491,10 @@ def test_each_role_allowed_reads_only_what_its_pages_show(client, users, records
         {"identifier": "M" * 22},
         {"number": "MS-1"},
         {"identifier": "MS-1", "point": "SYN-B-01"},
+        {"identifier": "MS-1", "page": 0},
+        {"identifier": "MS-1", "page": "1"},
+        {"identifier": "MS-1", "page": True},
+        {"identifier": "MS-1", "page": 1.0},
     ],
 )
 def test_arguments_that_do_not_fit_are_a_tool_error_the_model_can_correct(
@@ -664,3 +671,346 @@ def test_the_record_of_calls_never_holds_the_value_asked_for(client, users, enab
         ), row
     assert recorded("find_monitoring_sample").count() == 2
     assert recorded("find_excursion_investigation").count() == 2
+
+
+# The results class of fields: the readings of a monitoring sample
+
+WITHIN, ALERT, ACTION = (
+    "Within the limits",
+    "Beyond the alert level",
+    "Beyond the action limit",
+)
+# Parameters of a synthetic water point, in the order of the staff page's Readings table (by
+# code): one for each judgement, one read later and one that applies only at rest.
+LINES = [
+    {"code": "a-count", "name": "Synthetic count"},
+    {"code": "b-alert", "name": "Synthetic alert count"},
+    {"code": "c-action", "name": "Synthetic action count"},
+    {
+        "code": "d-toc",
+        "name": "Synthetic carbon",
+        "unit": "ppb",
+        "result_type": "numeric",
+        "alert": None,
+        "action": Decimal("500"),
+        "occupancy": "in_operation",
+    },
+    {"code": "e-rest", "name": "Synthetic at rest count", "occupancy": "at_rest"},
+]
+
+
+def row(code, name, reading, judgement, applies_to="Taken at any time"):
+    return {
+        "code": code,
+        "name": name,
+        "applies_to": applies_to,
+        "reading": reading,
+        "judgement": judgement,
+    }
+
+
+def with_results(admin):
+    return sign(admin, lookups=["monitoring_samples"], classes=[lookups.RESULTS])
+
+
+def answer(client, token, sample, **arguments):
+    body = find_sample(client, token, {"identifier": sample.identifier, **arguments}).json()
+    assert body["result"]["isError"] is False, body
+    assert json.loads(body["result"]["content"][0]["text"]) == body["result"]["structuredContent"]
+    return body["result"]["structuredContent"]
+
+
+def page_readings(client, sample):
+    """The staff sample page as the signed-in person sees it: (parameter, reading, judgement) of
+    each row of its Readings table that no correction replaced, and the parameters its note
+    names under Not read."""
+    html = client.get(sample_link(sample)).content.decode()
+    text = [
+        [
+            " ".join(unescape(strip_tags(c.replace("<", " <"))).split())
+            for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S)
+        ]
+        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S)
+    ]
+    rows = [
+        cells[:3]
+        for cells in text
+        if len(cells) >= 3 and any(j in cells[2] for j in (WITHIN, ALERT, ACTION))
+    ]
+    note = re.search(r"Not read: ([^<]*)\.", unescape(html))
+    return rows, note.group(1) if note else ""
+
+
+def check_against_page(client, sample, facts):
+    rows, unread = page_readings(client, sample)
+    read_rows = [r for r in facts["readings"] if r["reading"] is not None]
+    assert len(rows) == len(read_rows)
+    for shown, given in zip(rows, read_rows, strict=True):  # in the page's order
+        assert shown[0].startswith(given["name"])
+        assert shown[1:] == [given["reading"], given["judgement"]]
+    missing = [r["name"] for r in facts["readings"] if r["reading"] is None]
+    assert unread.count("(") == len(missing)  # each is named with its unit in brackets
+    assert all(name in unread for name in missing)
+
+
+@pytest.fixture
+def panel(em_people):
+    """A sample in operation read for three of its four parameters."""
+    point, _limits = make_point(em_people, code="SYN-W-01", lines=LINES)
+    sample = log(em_people, point)
+    read(
+        em_people,
+        sample,
+        {"a-count": ("<", "1"), "b-alert": ("", "7"), "c-action": (">", "10")},
+    )
+    return fresh(sample)
+
+
+PANEL = [
+    row("a-count", "Synthetic count", "<1 CFU/m³", WITHIN),
+    row("b-alert", "Synthetic alert count", "7 CFU/m³", ALERT),
+    row("c-action", "Synthetic action count", ">10 CFU/m³", ACTION),
+    row("d-toc", "Synthetic carbon", None, None, "In operation"),
+]
+
+
+def test_the_results_class_adds_the_readings_and_off_removes_them(client, users, enabled, records):
+    sign(users["admin"], lookups=["monitoring_samples"])
+    token = connect(client, users["quality"])["access_token"]
+    sample = records["samples"]["excursion"]
+    base = expected_sample("excursion", sample)
+
+    def listed():
+        return call(client, token, "tools/list").json()["result"]["tools"][1]
+
+    assert answer(client, token, sample) == base
+    off = listed()
+    assert "results class, which the laboratory has not switched on" in off["description"]
+    assert set(off["outputSchema"]["required"]) == set(base)
+    assert set(off["outputSchema"]["properties"]) == set(base) | {"readings", "page", "next_page"}
+
+    # The same connection: the next call reads the class.
+    with_results(users["admin"])
+    facts = answer(client, token, sample)
+    assert facts == base | {
+        "readings": [row("viable-air", "Viable particles", "15 CFU/m³", ACTION)],
+        "page": 1,
+        "next_page": None,
+    }
+    on = listed()
+    assert on["outputSchema"] == off["outputSchema"]
+    assert "switched the results class on" in on["description"]
+    item = on["outputSchema"]["properties"]["readings"]["items"]
+    assert set(facts["readings"][0]) == set(item["properties"]) == set(item["required"])
+
+    # Another class adds nothing to this look-up.
+    sign(users["admin"], classes=[lookups.SPECIFICATIONS_METHODS, lookups.SUPPLIERS_RECIPIENTS])
+    assert answer(client, token, sample) == base
+    assert listed() == off
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_reads_the_readings_its_sample_page_shows(
+    client, users, records, panel, em_people, role
+):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["monitoring_samples"],
+        classes=[lookups.RESULTS],
+    )
+    token = connect(client, users[role])["access_token"]
+    client.force_login(users[role])
+    name = ("viable-air", "Viable particles")
+    expected = {
+        "logged": [],
+        "read": [row(*name, "2 CFU/m³", WITHIN)],
+        "no_reading": [],
+        "reviewed": [row(*name, "3 CFU/m³", WITHIN)],
+        "excursion": [row(*name, "15 CFU/m³", ACTION)],
+    }
+    for key, sample in records["samples"].items():
+        facts = answer(client, token, sample)
+        assert facts == expected_sample(key, sample) | {
+            "readings": expected[key],
+            "page": 1,
+            "next_page": None,
+        }, key
+        check_against_page(client, sample, facts)
+    facts = answer(client, token, panel)
+    assert facts["readings"] == PANEL
+    check_against_page(client, panel, facts)
+
+
+def test_a_parameter_not_read_is_named_and_stays_so_after_the_review(
+    client, users, enabled, em_people, panel
+):
+    """A partly read sample never looks complete, and a parameter that does not apply to the
+    sample (at rest) is not listed."""
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    facts = answer(client, token, panel)
+    assert (facts["state"], facts["readings"]) == ("Awaiting review", PANEL)
+    review(em_people, panel)
+    facts = answer(client, token, panel)
+    assert (facts["state"], facts["readings"]) == ("Reviewed", PANEL)
+    check_against_page(client, panel, facts)
+
+
+def test_a_correction_and_an_added_reading_change_the_next_answer(
+    client, users, enabled, em_people, panel
+):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    original = Reading.objects.get(sample=panel, line__code="c-action")
+    monitoring.correct_reading(
+        actor=em_people["analyst"],
+        reading=original,
+        expected_revision=panel.revision,
+        qualifier="",
+        value=Decimal("4"),
+        reason="Synthetic: miscounted plate",
+    )
+    read(em_people, panel, {"d-toc": ("", "500.0")})  # on the action limit, which meets it
+    facts = answer(client, token, panel)
+    assert facts["readings"] == [
+        *PANEL[:2],
+        row("c-action", "Synthetic action count", "4 CFU/m³", WITHIN),
+        row("d-toc", "Synthetic carbon", "500 ppb", WITHIN, "In operation"),
+    ]
+    # The original and the reason for the correction stay on the staff page.
+    assert ">10" not in json.dumps(facts, ensure_ascii=False)
+    assert "miscounted" not in json.dumps(facts)
+    check_against_page(client, panel, facts)
+
+
+def test_the_judgement_is_that_of_the_limits_in_force_when_the_sample_was_taken(
+    client, users, enabled, em_people, records
+):
+    """Tighter limits approved later never re-judge a reading."""
+    from monitoring.models import Point
+    from monitoring.tests.conftest import add_line, approve
+
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    sample = records["samples"]["reviewed"]
+    before = answer(client, token, sample)
+    assert before["readings"][0]["judgement"] == WITHIN  # 3, action limit 10
+    limits = monitoring.draft_limits(
+        actor=em_people["author"],
+        point=Point.objects.get(code=POINT),
+        reason="Synthetic tighter limits",
+        classification="Grade A",
+        rationale="Synthetic tighter limits",
+    )
+    line = limits.lines.first()
+    if line is not None:  # a new version starts from the lines of the one in force
+        monitoring.remove_line(
+            actor=em_people["author"],
+            line=line,
+            expected_revision=limits.revision,
+            reason="Synthetic replacement",
+        )
+    add_line(limits, em_people["author"], alert=Decimal("1"), action=Decimal("2"))
+    approve(limits, em_people["approver"])
+    assert answer(client, token, sample) == before
+
+
+def test_the_readings_come_without_limits_people_dates_notes_or_investigations(
+    client, users, enabled, records, panel
+):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    for sample in (*records["samples"].values(), panel):
+        result = find_sample(client, token, {"identifier": sample.identifier}).json()["result"]
+        # The record number in the identifier and the link can hold any digits.
+        text = result["content"][0]["text"].replace(sample_link(sample), "")
+        text = text.replace(sample.identifier, "")
+        for withheld in (
+            POINT_NAME,
+            AREA,
+            NOTE,
+            NO_READING,
+            "Grade B",  # the classification of the limits version
+            "500",  # an action limit of a parameter not read
+            "Not more than",
+            "EI-",  # the investigation of an excursion
+            "synthetic_em_",
+        ):
+            assert withheld not in text
+        assert not DAY.search(text), "no date or time at all"
+
+
+def test_the_readings_come_in_pages(client, users, enabled, em_people, records):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    client.force_login(users["quality"])
+    count = lookups.PAGE_SIZE + 1
+    point, _limits = make_point(
+        em_people,
+        code="SYN-W-51",
+        lines=[{"code": f"p-{n:02}", "name": f"Synthetic {n:02}"} for n in range(count)],
+    )
+    sample = log(em_people, point)
+    read(em_people, sample, {f"p-{n:02}": ("", str(n)) for n in range(count)})
+    first = answer(client, token, sample)
+    assert (len(first["readings"]), first["page"], first["next_page"]) == (count - 1, 1, 2)
+    second = answer(client, token, sample, page=2)
+    assert (second["page"], second["next_page"]) == (2, None)
+    assert second["readings"] == [row("p-50", "Synthetic 50", "50 CFU/m³", ACTION)]
+    whole = first | {"readings": first["readings"] + second["readings"]}
+    check_against_page(client, sample, whole)
+
+    def refusal(target, page):
+        result = find_sample(client, token, {"identifier": target.identifier, "page": page}).json()[
+            "result"
+        ]
+        assert result["isError"] is True and "structuredContent" not in result
+        return result["content"][0]["text"]
+
+    assert "has 2 pages of readings" in refusal(sample, 3)
+    assert "has 1 page of readings" in refusal(records["samples"]["reviewed"], 2)
+    for key in ("logged", "no_reading"):
+        assert refusal(records["samples"][key], 2) == lookups.MONITORING_SAMPLE_ONE_PAGE
+    sign(users["admin"], classes=[])
+    assert refusal(sample, 2) == lookups.MONITORING_SAMPLE_ONE_PAGE
+    assert "readings" not in answer(client, token, sample, page=1)
+
+
+def test_a_person_who_may_not_open_the_sample_page_gets_no_reading(
+    client, users, enabled, records, monkeypatch
+):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find_sample(client, token, {"identifier": "MS-999999"}).json()["result"]
+    monkeypatch.setattr("monitoring.services.READ_ROLES", ("analyst",))
+    sample = records["samples"]["excursion"]
+    assert find_sample(client, token, {"identifier": sample.identifier}).json()["result"] == unknown
+
+
+def test_looking_up_readings_only_reads(client, users, enabled, records, panel):
+    with_results(users["admin"])
+    token = connect(client, users["quality"])["access_token"]
+    kept = [*Sample.objects.order_by("pk"), *Reading.objects.order_by("pk")]
+    before = [snapshot(r) for r in kept]
+    signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
+    with CaptureQueriesContext(db) as queries:
+        for sample in (*records["samples"].values(), panel):
+            answer(client, token, sample)
+    for query in queries.captured_queries:
+        sql = query["sql"].lstrip()
+        assert sql.upper().startswith("SELECT") or any(
+            table in sql
+            for table in ('"assistants_assistantcall"', '"assistants_assistantconnection"')
+        ), sql
+    for record in kept:
+        record.refresh_from_db()
+    assert [snapshot(r) for r in kept] == before
+    assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
+    # The record of calls holds no reading.
+    for call_row in AssistantCall.objects.values():
+        assert not any("CFU" in str(value) for value in call_row.values())
