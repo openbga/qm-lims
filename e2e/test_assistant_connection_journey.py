@@ -123,7 +123,12 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "training_records",
             "qualifications",
         ],
-        classes=["results", "specifications_methods", "suppliers_recipients"],
+        classes=[
+            "personnel_records",
+            "results",
+            "specifications_methods",
+            "suppliers_recipients",
+        ],
         reason="Synthetic browser journey",
     )
     rules = RuleSet.objects.create(
@@ -449,6 +454,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["trend_evaluations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["training_records"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["qualifications"], exact=False)).to_be_visible()
+        expect(page.get_by_text(CLASSES["personnel_records"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["results"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["specifications_methods"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["suppliers_recipients"], exact=False)).to_be_visible()
@@ -1043,8 +1049,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "kind": "Instruction or demonstration",
             "state": "Awaiting acknowledgement",
             "url": base + reverse("laboratory:training_detail", args=[training.pk]),
+            # The personnel records class is on: as the staff page shows them.
+            "trainee": "lab.analyst.test",
+            "outcome": "Completed",
+            "completed_on": training.completed_on.isoformat(),
         }
         page.goto(training_facts["url"])
+        expect(page.locator("dd").filter(has_text="lab.analyst.test").first).to_be_visible()
         expect(page.get_by_role("heading", name="HPLC-TEST")).to_be_visible()
         expect(page.locator(".vr-record-foot")).to_contain_text(training.identifier)
         page.screenshot(path=str(artifacts / "assistant-training-page.png"), full_page=True)
@@ -1063,8 +1074,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "qualified_for": "Performing the work",
             "state": "Approved",
             "url": base + reverse("laboratory:qualification_detail", args=[qualification.pk]),
+            # The personnel records class is on: as the staff page shows them.
+            "subject": "lab.analyst.test",
+            "valid_from": qualification.valid_from.isoformat(),
+            "valid_until": qualification.valid_until.isoformat(),
         }
         page.goto(qualification_facts["url"])
+        expect(page.locator("dd").filter(has_text="lab.analyst.test").first).to_be_visible()
         expect(page.get_by_role("heading", name="HPLC-TEST")).to_be_visible()
         expect(page.locator(".vr-record-foot")).to_contain_text(qualification_id)
         page.screenshot(path=str(artifacts / "assistant-qualification-page.png"), full_page=True)
