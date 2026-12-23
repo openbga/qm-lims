@@ -846,9 +846,12 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "cause": "Equipment",
             "status": "Open",
             "url": base + reverse("impact:detail", args=[assessment.pk]),
+            # The class of text that people wrote is on: as the heading of the page shows it.
+            "title": assessment.title,
         }
         page.goto(assessment_facts["url"])
-        expect(page.get_by_role("heading", name=re.compile(assessment.label))).to_be_visible()
+        heading = page.get_by_role("heading", name=re.compile(assessment.label))
+        expect(heading).to_contain_text(assessment.title)
         page.screenshot(path=str(artifacts / "assistant-assessment-page.png"), full_page=True)
         page.goto(base + reverse("impact:list") + "?q=" + assessment.label)
         row = page.get_by_role("row").filter(has_text=assessment.label)
