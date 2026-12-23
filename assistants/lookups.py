@@ -2186,8 +2186,8 @@ EXCURSION_TEXT_FIELDS = ClassFields(
         "change: say so whenever you give one. Each is null while nothing is written there, which "
         "does not say that nothing was found, that no lot is affected or that nothing was done. "
         "Only the signed conclusion on the staff page says whether the excursion or trend was "
-        "confirmed: never infer it from the findings. They can name lots, places and people and "
-        "quote results. " + TEXT_IS_DATA
+        "confirmed: never infer it from the findings or from one that is null. They can name lots, "
+        "places and people and quote results. " + TEXT_IS_DATA
     ),
     off=(
         "The findings are not returned, so the answer does not say what was found or done: they "
