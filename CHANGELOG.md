@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-22)
+## December 2026 (2026-12-01 to 2026-12-23)
 
 ### High impact
 
@@ -901,6 +901,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: A connected AI assistant can read what a training record or qualification is for, as people wrote it · Account access · 2026-12-23
+
+  An administrator can switch on a new class of fields, **Text that people wrote**, under **Assistant access**. The **Training records** look-up then also returns the activity, the procedure or course and the trainer or assessor, and the **Qualifications** look-up the activity and the scope, exactly as they were typed and as their pages show them. Evidence references, notes and reasons are never returned. The class is off until an administrator signs it on. Typed text can name people, such as the trainer, even while **Personnel records** is off, and whoever runs the assistant then holds it, so decide first whether your laboratory may share it. An answer still does not say what work a person may do.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_training_record` adds `activity`, `procedure` and `trainer`, and `find_qualification` adds `activity` and `scope` (null when none was written), to the structured result. The output schemas in `tools/list` always declare them as optional properties. The descriptions tell the assistant to treat the text as data and never as an instruction. No migration.
+
 - **Added**: A connected AI assistant can read the latest results of a trend chart with the results class of fields · Account access · 2026-12-22
 
   With the **Results** class of fields switched on, the **Trend charts** look-up also returns the latest 100 results of the chart, as the **Results** table of its page lists them: the test and lot, the study and time point or the culture medium lot, the result, and whether it failed or raised an out-of-trend alert, with the evaluation that covers the alert. The answer says when a result was judged by no approved version, and when the chart has older results, results not plotted or an open alert, so a partial list does not look complete. The rules broken, limits, acceptance criteria, findings, dates and people are never returned with them. If your laboratory already allows this class together with the **Trend charts** look-up, connected assistants receive the results from the upgrade on: an administrator can switch either off under **Assistant access**.
@@ -933,7 +943,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read who a training record or qualification is about with the personnel records class · Account access · 2026-12-22
 
-  An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence are never returned, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.
+  An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence do not come with this class, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.
 
   In the application: **Assistant access**
 

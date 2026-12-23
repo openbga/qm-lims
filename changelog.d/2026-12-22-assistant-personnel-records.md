@@ -6,7 +6,7 @@ title: A connected AI assistant can read who a training record or qualification 
 area: Account access
 link: assistants:access
 ---
-An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence are never returned, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.
+An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence do not come with this class, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.
 
 ## Technical notes
 

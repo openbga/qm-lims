@@ -62,8 +62,9 @@ findings, outcome or alerts. The Training records group returns the identifier, 
 identifier, and the Qualifications group the identifier, type (person or equipment), what it
 qualifies for, state and staff link of a qualification named by its exact identifier. The trainee,
 outcome and day of completion of a training record, and the person or instrument and the days of
-validity of a qualification, come only with the personnel records class of fields. Neither returns
-the activity, procedure, trainer or scope (text people wrote) or the evidence.
+validity of a qualification, come only with the personnel records class of fields. The activity,
+procedure and trainer of a training record, and the activity and scope of a qualification, come
+only with the class of text that people wrote. Neither group returns the evidence.
 The study leaves every change, review and signature in the staff application.
 
 ## What a first lookup could show
