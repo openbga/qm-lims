@@ -901,6 +901,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: A connected AI assistant can read the name and area of a monitoring point · Account access · 2026-12-23
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the name and area of the point, exactly as they were typed and as its page shows them. The description and the reason a point was retired are never returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the name and area are returned from the next call without a new signature. A name can say who is sampled at a personnel point, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_monitoring_point` adds `name` and `area` to the structured result. The output schema in `tools/list` always declares them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read what a training record or qualification is for, as people wrote it · Account access · 2026-12-23
 
   An administrator can switch on a new class of fields, **Text that people wrote**, under **Assistant access**. The **Training records** look-up then also returns the activity, the procedure or course and the trainer or assessor, and the **Qualifications** look-up the activity and the scope, exactly as they were typed and as their pages show them. Evidence references, notes and reasons are never returned. The class is off until an administrator signs it on. Typed text can name people, such as the trainer, even while **Personnel records** is off, and whoever runs the assistant then holds it, so decide first whether your laboratory may share it. An answer still does not say what work a person may do.

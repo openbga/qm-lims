@@ -965,8 +965,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             ],
             "page": 1,
             "next_page": None,
+            # So is the class of text that people wrote: as the staff page shows them.
+            "name": em_point.name,
+            "area": em_point.area,
         }
         page.goto(point_facts["url"])
+        for text in (em_point.name, em_point.area):
+            expect(page.locator("dd").filter(has_text=text).first).to_be_visible()
         expect(page.get_by_role("heading", name=re.compile("SYN-EM-01")).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-monitoring-point-page.png"), full_page=True)
         page.goto(base + reverse("monitoring:point_list") + "?status=in_use")

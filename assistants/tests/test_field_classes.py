@@ -312,8 +312,16 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
     assert not shown()
 
 
-@pytest.mark.parametrize("group", ["training_records", "qualifications"])
-@pytest.mark.parametrize("name", [lookups.PERSONNEL_RECORDS, lookups.WRITTEN_TEXT])
+@pytest.mark.parametrize(
+    ("group", "name"),
+    [
+        ("training_records", lookups.PERSONNEL_RECORDS),
+        ("qualifications", lookups.PERSONNEL_RECORDS),
+        ("training_records", lookups.WRITTEN_TEXT),
+        ("qualifications", lookups.WRITTEN_TEXT),
+        ("monitoring_points", lookups.WRITTEN_TEXT),
+    ],
+)
 def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_ups(
     client, users, enabled, group, name
 ):
@@ -370,6 +378,8 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     text = lookups.WRITTEN_TEXT
     assert lookups.classes_in_use(["training_records"], [text, personnel]) == [personnel, text]
     assert lookups.classes_in_use(["qualifications"], [results, text]) == [text]
+    assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
+    others = [g for g in others if g != "monitoring_points"]
     assert lookups.classes_in_use(others, [text]) == []
 
 
