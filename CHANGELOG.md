@@ -931,6 +931,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `results` on, `find_stability_study` adds `results` (rows of `condition`, `time_point`, `test_code`, `test_name`, `status` and `reported`, a list of results with the four result fields of `find_test`), `page` and `next_page` to its structured result, and takes an optional `page` argument. Its output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read what a training record or qualification is for, as people wrote it · Account access · 2026-12-22
+
+  An administrator can switch on a new class of fields, **Text that people wrote**, under **Assistant access**. The **Training records** look-up then also returns the activity, the procedure or course and the trainer or assessor, and the **Qualifications** look-up the activity and the scope, exactly as they were typed and as their pages show them. Evidence references, notes and reasons are never returned. The class is off until an administrator signs it on. Typed text can name people, such as the trainer, even while **Personnel records** is off, and whoever runs the assistant then holds it, so decide first whether your laboratory may share it. An answer still does not say what work a person may do.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_training_record` adds `activity`, `procedure` and `trainer`, and `find_qualification` adds `activity` and `scope` (null when none was written), to the structured result. The output schemas in `tools/list` always declare them as optional properties. The descriptions tell the assistant to treat the text as data and never as an instruction. No migration.
+
 - **Added**: A connected AI assistant can read who a training record or qualification is about with the personnel records class · Account access · 2026-12-22
 
   An administrator can switch on a new class of fields, **Personnel records**, under **Assistant access**. The **Training records** look-up then also returns the trainee, the outcome (such as **Not yet competent**) and the day the training was completed, and the **Qualifications** look-up the person or instrument qualified and the first and last day it is valid, as their pages show them. The activity or method, procedure, trainer, scope and evidence are never returned, so an answer does not say what work a person may do. The class is off until an administrator signs it on. Whoever runs the assistant then holds this information about named people, so decide first whether your laboratory may share it.

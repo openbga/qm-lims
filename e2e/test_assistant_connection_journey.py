@@ -128,6 +128,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "results",
             "specifications_methods",
             "suppliers_recipients",
+            "written_text",
         ],
         reason="Synthetic browser journey",
     )
@@ -458,6 +459,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(CLASSES["results"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["specifications_methods"], exact=False)).to_be_visible()
         expect(page.get_by_text(CLASSES["suppliers_recipients"], exact=False)).to_be_visible()
+        expect(page.get_by_text(CLASSES["written_text"], exact=False)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-approval.png"), full_page=True)
         with page.expect_request(lambda r: r.url.startswith(REDIRECT)) as sent:
             page.get_by_role("button", name="Approve", exact=True).click()
@@ -1053,8 +1055,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "trainee": "lab.analyst.test",
             "outcome": "Completed",
             "completed_on": training.completed_on.isoformat(),
+            # So is the class of text that people wrote.
+            "activity": "HPLC-TEST",
+            "procedure": training.document_ref,
+            "trainer": training.trainer,
         }
         page.goto(training_facts["url"])
+        for text in (training.document_ref, training.trainer):
+            expect(page.locator("dd").filter(has_text=text).first).to_be_visible()
         expect(page.locator("dd").filter(has_text="lab.analyst.test").first).to_be_visible()
         expect(page.get_by_role("heading", name="HPLC-TEST")).to_be_visible()
         expect(page.locator(".vr-record-foot")).to_contain_text(training.identifier)
@@ -1078,6 +1086,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "subject": "lab.analyst.test",
             "valid_from": qualification.valid_from.isoformat(),
             "valid_until": qualification.valid_until.isoformat(),
+            # So is the class of text that people wrote.
+            "activity": "HPLC-TEST",
+            "scope": qualification.scope_note or None,
         }
         page.goto(qualification_facts["url"])
         expect(page.locator("dd").filter(has_text="lab.analyst.test").first).to_be_visible()

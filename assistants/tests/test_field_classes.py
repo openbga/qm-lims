@@ -5,7 +5,8 @@ class with fields, suppliers and recipients: switching a class on adds its field
 it off removes them, on the next call of the same connection. The specifications and methods class
 is checked with its look-ups in test_specification_method_lookups, the results class with its
 look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups and
-test_trend_lookups, and the personnel records class with its look-ups in test_training_lookups.
+test_trend_lookups, and the personnel records class and the class of text that people wrote with
+their look-ups in test_training_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -312,8 +313,9 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
 
 
 @pytest.mark.parametrize("group", ["training_records", "qualifications"])
-def test_the_approval_page_lists_the_personnel_records_class_with_its_look_ups(
-    client, users, enabled, group
+@pytest.mark.parametrize("name", [lookups.PERSONNEL_RECORDS, lookups.WRITTEN_TEXT])
+def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_ups(
+    client, users, enabled, group, name
 ):
     from assistants.tests.test_connections import authorize_params, with_second_factor
 
@@ -322,9 +324,9 @@ def test_the_approval_page_lists_the_personnel_records_class_with_its_look_ups(
 
     def shown():
         page = client.get(reverse("assistants:authorize"), params).content.decode()
-        return lookups.CLASSES[lookups.PERSONNEL_RECORDS] in page
+        return lookups.CLASSES[name] in page
 
-    sign(users["admin"], lookups=["lots", "tests"], classes=[lookups.PERSONNEL_RECORDS])
+    sign(users["admin"], lookups=["lots", "tests"], classes=[name])
     assert not shown()
     sign(users["admin"], lookups=[group])
     assert shown()
@@ -364,6 +366,11 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["qualifications"], [results, personnel]) == [personnel]
     others = [g for g in lookups.GROUPS if g not in ("training_records", "qualifications")]
     assert lookups.classes_in_use(others, [personnel]) == []
+
+    text = lookups.WRITTEN_TEXT
+    assert lookups.classes_in_use(["training_records"], [text, personnel]) == [personnel, text]
+    assert lookups.classes_in_use(["qualifications"], [results, text]) == [text]
+    assert lookups.classes_in_use(others, [text]) == []
 
 
 def test_each_class_with_fields_is_returned_by_a_look_up():
