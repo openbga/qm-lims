@@ -16,6 +16,7 @@ from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from accounts.services import ROLES, assign_roles
 from assistants import lookups
@@ -1089,8 +1090,7 @@ def test_with_the_text_class_each_role_reads_what_its_staff_pages_show(
         html = client.get(facts["url"]).content.decode()
         heading = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S).group(1)
         assert facts["activity"] in heading
-        shown = page_facts(html)["Scope"]
-        assert shown == facts["scope"] if facts["scope"] else shown in ("", "—", "Not recorded")
+        assert page_facts(html)["Scope"] == (facts["scope"] or "—")
         assert not withheld_in(facts)
 
 
@@ -1113,9 +1113,13 @@ def test_the_text_is_returned_as_it_was_written(client, users, enabled, people):
     facts = answer(find_training, client, token, training.identifier)
     assert (facts["procedure"], facts["trainer"]) == (procedure, trainer)
     assert "Synthetic note" not in json.dumps(facts)
-    assert answer(find_qualification, client, token, qualification_id(qualification))["scope"] == (
-        scope
-    )
+    client.force_login(users["quality"])
+    page = client.get(facts["url"]).content.decode()
+    assert escape(procedure) in page and escape(trainer) in page
+    facts = answer(find_qualification, client, token, qualification_id(qualification))
+    assert facts["scope"] == scope
+    # The page shows the same characters; HTML shows its line break as a space.
+    assert escape(scope) in client.get(facts["url"]).content.decode()
 
 
 def test_with_the_text_class_a_record_the_person_may_not_open_gives_no_field(

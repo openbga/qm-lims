@@ -124,14 +124,14 @@ GROUPS = {
     "training_records": (
         "Training records: the identifier, kind, state (awaiting acknowledgement or "
         "acknowledged) and staff page of a training record named by its exact identifier, "
-        "without the evidence, its trainee, outcome and day of completion only with the "
+        "without the evidence; its trainee, outcome and day of completion come only with the "
         "personnel records class, and its activity, procedure and trainer only with the class of "
         "text that people wrote"
     ),
     "qualifications": (
         "Qualifications: the identifier, type (person or equipment), what it qualifies for, "
         "state and staff page of a qualification named by its exact identifier, without the "
-        "evidence, the person or instrument qualified and the days it is valid only with the "
+        "evidence; the person or instrument qualified and the days it is valid come only with the "
         "personnel records class, and its activity and scope only with the class of text that "
         "people wrote"
     ),
@@ -1577,8 +1577,9 @@ FIND_TRAINING_RECORD = {
         "where the person signs in before acting to see the trainee, the activity, the "
         "procedure or course, the outcome, the trainer, the day it was completed, the evidence "
         "and the qualifications relying on it. The evidence, the note and the qualifications "
-        "relying on it are not returned. A training record qualifies nobody, and Acknowledged "
-        "does not say that the trainee was found competent. Qualifications are found with "
+        "relying on it are not returned. A training record qualifies nobody: never say from "
+        "the answer that someone may do a piece of work. Acknowledged does not say that the "
+        "trainee was found competent. Qualifications are found with "
         "find_qualification. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
@@ -1633,8 +1634,9 @@ FIND_QUALIFICATION = {
         " the days it is valid, the scope, the evidence, the training it relies on and the "
         "decisions signed in reliance on it. The evidence, the training it relies on and those "
         "decisions are not returned. Never say from the answer that someone may do a piece of "
-        "work: the application decides that when the work is recorded. Training records are "
-        "found with find_training_record. Read only: nothing is changed or signed."
+        "work: the application checks qualifications where the laboratory requires them, and a "
+        "person must read the scope. Training records are found with "
+        "find_training_record. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",

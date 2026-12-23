@@ -1,5 +1,5 @@
 ---
-date: 2026-12-22
+date: 2026-12-23
 type: added
 impact: medium
 title: A connected AI assistant can read what a training record or qualification is for, as people wrote it
