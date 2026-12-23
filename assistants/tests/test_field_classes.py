@@ -6,8 +6,8 @@ it off removes them, on the next call of the same connection. The specifications
 is checked with its look-ups in test_specification_method_lookups, the results class with its
 look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups and
 test_trend_lookups, the personnel records class with its look-ups in test_training_lookups, and
-the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups
-and test_impact_assessment_lookups.
+the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
+test_impact_assessment_lookups and test_monitoring_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -198,6 +198,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_stability_study": lookups.FIND_STABILITY_STUDY,
         "find_impact_assessment": lookups.FIND_IMPACT_ASSESSMENT,
         "find_monitoring_sample": lookups.FIND_MONITORING_SAMPLE,
+        "find_excursion_investigation": lookups.FIND_EXCURSION_INVESTIGATION,
         "find_monitoring_point": lookups.FIND_MONITORING_POINT,
         "find_trend_chart": lookups.FIND_TREND_CHART,
         "find_training_record": lookups.FIND_TRAINING_RECORD,
@@ -323,6 +324,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("qualifications", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
         ("impact_assessments", lookups.WRITTEN_TEXT),
+        ("excursion_investigations", lookups.WRITTEN_TEXT),
     ],
 )
 def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_ups(
@@ -383,7 +385,9 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["qualifications"], [results, text]) == [text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["impact_assessments"], [results, text]) == [text]
-    others = [g for g in others if g not in ("monitoring_points", "impact_assessments")]
+    assert lookups.classes_in_use(["excursion_investigations"], [results, text]) == [text]
+    returning = ("monitoring_points", "impact_assessments", "excursion_investigations")
+    others = [g for g in others if g not in returning]
     assert lookups.classes_in_use(others, [text]) == []
 
 

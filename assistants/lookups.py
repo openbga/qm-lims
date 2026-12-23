@@ -100,8 +100,8 @@ GROUPS = {
     ),
     "excursion_investigations": (
         "Excursion investigations: the identifier, status (open or concluded) and staff page of "
-        "an excursion investigation named by its exact identifier, without its findings, "
-        "outcome or excursions"
+        "an excursion investigation named by its exact identifier, without its outcome, "
+        "conclusion or excursions, and its findings only with the class of text that people wrote"
     ),
     "monitoring_points": (
         "Monitoring points: the code, kind, status, whether limits are in force, whether a "
@@ -187,9 +187,12 @@ CLASSES = {
         "Text that people wrote: with the Training records look-up, the activity or method, the "
         "procedure or course and the trainer or assessor of the training, with the "
         "Qualifications look-up, the activity or method and the scope of the qualification, "
-        "with the Monitoring points look-up, the name and area of the point, and with the Impact "
-        "assessments look-up, the title of the assessment, each as it was written, so it can "
-        "name people whether or not the personnel records class is on"
+        "with the Monitoring points look-up, the name and area of the point, with the Impact "
+        "assessments look-up, the title of the assessment, and with the Excursion investigations "
+        "look-up, the laboratory and sampling check, microorganisms identified, cause, products "
+        "and lots affected and actions of the investigation, each as it was written, so it can "
+        "name people and quote results whether or not the personnel records and results classes "
+        "are on"
     ),
 }
 
@@ -1298,9 +1301,10 @@ FIND_EXCURSION_INVESTIGATION = {
         "the laboratory and sampling check, the microorganisms identified, the cause, the "
         "products and lots affected, the actions, the isolates and the signed conclusion. "
         "Concluded does not say whether the excursion or trend was confirmed. "
-        "Out-of-specification investigations (INV-) are found with find_investigation. No "
-        "finding, point, sample, reading, date, person or reference is returned. Read only: "
-        "nothing is changed or signed."
+        "Out-of-specification investigations (INV-) are found with find_investigation. The "
+        "excursions, trend alerts and isolates, the outcome and conclusion, the references, the "
+        "dates and who recorded or signed it are not returned, and the findings only with the "
+        "class of text that people wrote. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1321,6 +1325,12 @@ FIND_EXCURSION_INVESTIGATION = {
             "identifier": {"type": "string"},
             "status": {"type": "string"},
             "url": {"type": "string"},
+            # The class of text that people wrote (EXCURSION_TEXT_FIELDS): only while it is on.
+            "laboratory_check": {"type": ["string", "null"]},
+            "identification": {"type": ["string", "null"]},
+            "cause": {"type": ["string", "null"]},
+            "effect": {"type": ["string", "null"]},
+            "actions": {"type": ["string", "null"]},
         },
         "required": ["identifier", "status", "url"],
         "additionalProperties": False,
@@ -2158,6 +2168,30 @@ ASSESSMENT_TEXT_FIELDS = ClassFields(
     off=(
         "The title is not returned, so the answer does not say what the problem was: it belongs "
         "to the class of text that people wrote, which the laboratory has not switched on."
+    ),
+)
+
+
+# The findings of an excursion investigation, by field of monitoring.models.Investigation: what
+# its staff page shows as text, without the quality-system reference and impact assessment.
+EXCURSION_FINDINGS = ("laboratory_check", "identification", "cause", "effect", "actions")
+
+EXCURSION_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so the findings are also "
+        "returned: laboratory_check, identification, cause, effect and actions, as Laboratory and "
+        "sampling check, Microorganisms identified, Cause, Products and lots affected and Actions "
+        "of its staff page show them. While the status is Open they are not signed and can still "
+        "change: say so whenever you give one. Each is null while nothing is written there, which "
+        "does not say that nothing was found, that no lot is affected or that nothing was done. "
+        "Only the signed conclusion on the staff page says whether the excursion or trend was "
+        "confirmed: never infer it from the findings. They can name lots, places and people and "
+        "quote results. " + TEXT_IS_DATA
+    ),
+    off=(
+        "The findings are not returned, so the answer does not say what was found or done: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -3281,16 +3315,26 @@ def find_excursion_investigation(call, arguments):
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         # Not an identifier an investigation can have.
         raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
-    investigation = Investigation.objects.filter(pk=int(number)).only("pk", "state").first()
+    written = WRITTEN_TEXT in call.classes
+    investigation = (
+        Investigation.objects.filter(pk=int(number))
+        # The fields of a class only while the class is on.
+        .only("pk", "state", *(EXCURSION_FINDINGS if written else ()))
+        .first()
+    )
     if investigation is None:
         raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
-    return {
+    facts = {
         "identifier": investigation.identifier,
         # Open or Concluded, as the list's Status filter names them; not the outcome the list
         # and page add once concluded, which says what the conclusion found.
         "status": investigation.get_state_display(),
         "url": call.site + reverse("monitoring:investigation_detail", args=[investigation.pk]),
     }
+    if written:
+        # As the staff page shows them; none where it shows no text (EXCURSION_TEXT_FIELDS).
+        facts |= {name: getattr(investigation, name) or None for name in EXCURSION_FINDINGS}
+    return facts
 
 
 def find_monitoring_point(call, arguments):
@@ -3743,6 +3787,7 @@ TOOLS = {
             FIND_EXCURSION_INVESTIGATION,
             "excursion_investigations",
             find_excursion_investigation,
+            (EXCURSION_TEXT_FIELDS,),
         ),
         Tool(
             FIND_MONITORING_POINT,

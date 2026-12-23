@@ -383,6 +383,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         readings=[Reading.objects.get(sample=em_sample).pk],
         reason="Synthetic excursion",
     )
+    monitoring.record_findings(
+        actor=em_people["quality3"],
+        investigation=em_investigation,
+        expected_revision=em_investigation.revision,
+        reason="Synthetic findings",
+        laboratory_check="Synthetic: incubation records checked, no error.",
+        cause="Synthetic: door left open during an intervention.",
+    )
     # A trend chart with approved limits, a result beyond them and its open evaluation.
     trend = make_trend(django_user_model, prefix="synthetic_tr_")
     chart = trending.create_chart(
@@ -930,8 +938,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "identifier": em_investigation.identifier,
             "status": "Open",
             "url": base + reverse("monitoring:investigation_detail", args=[em_investigation.pk]),
+            # The class of text that people wrote is on: the findings as the page shows them.
+            "laboratory_check": "Synthetic: incubation records checked, no error.",
+            "identification": None,
+            "cause": "Synthetic: door left open during an intervention.",
+            "effect": None,
+            "actions": None,
         }
         page.goto(excursion_facts["url"])
+        for finding in ("laboratory_check", "cause"):
+            expect(page.get_by_text(excursion_facts[finding], exact=True)).to_be_visible()
         expect(
             page.get_by_role("heading", name=re.compile(em_investigation.identifier)).first
         ).to_be_visible()

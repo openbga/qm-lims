@@ -47,7 +47,8 @@ link of an environmental or utility monitoring sample named by its exact identif
 readings and how each stands against its limits only with the results class of fields, without its
 limits, trend alerts, dates or people, and the Excursion investigations group the identifier,
 status (open or concluded) and staff link of an excursion investigation named by its exact
-identifier, without its findings, outcome, excursions or references. The Monitoring points group
+identifier, without its outcome, conclusion, excursions or references, and its findings only with
+the class of text that people wrote. The Monitoring points group
 returns the code, kind, status (in use or retired), whether approved limits are in force, whether
 a draft is pending and staff link of a monitoring point named by its exact code, without its
 excursions or trend alerts; its version of limits in force with the classification, basis, trend
