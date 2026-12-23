@@ -69,11 +69,11 @@ def assessments(people):
     by one quality person, concluded or withdrawn by another."""
     today = timezone.localdate()
 
-    def begin(cause="other", **named):
+    def begin(cause="other", *, title=TITLE, **named):
         return impact.start(
             actor=people["author"],
             cause=cause,
-            title=TITLE,
+            title=title,
             description=DESCRIPTION,
             found_on=today,
             period_from=today - timedelta(days=7),
@@ -84,10 +84,11 @@ def assessments(people):
 
     found = {
         "open": begin(nonconformance=NONCONFORMANCE),
-        "concluded": begin(),
-        "withdrawn": begin(),
+        "concluded": begin(title=f"{TITLE}, concluded"),
+        "withdrawn": begin(title=f"{TITLE}, withdrawn"),
         "equipment": begin(
             "equipment",
+            title=f"{TITLE}, equipment",
             equipment=laboratory.register_equipment(
                 actor=people["analyst"],
                 asset_id=ASSET_ID,
@@ -100,6 +101,7 @@ def assessments(people):
         ),
         "supplier": begin(
             "supplier",
+            title=f"{TITLE}, supplier",
             supplier=create_supplier(
                 actor=people["author"],
                 code=SUPPLIER_CODE,
@@ -523,8 +525,9 @@ def test_with_the_text_class_each_role_reads_the_title_its_page_shows(
     token = connect(client, person)["access_token"]
     client.force_login(person)
     for key, assessment in assessments.items():
-        assert facts_of(client, token, assessment) == expected(key, assessment) | {"title": TITLE}
-        assert heading(client, assessment) == f"{assessment.label} · {TITLE}"
+        title = TITLE if key == "open" else f"{TITLE}, {key}"
+        assert facts_of(client, token, assessment) == expected(key, assessment) | {"title": title}
+        assert heading(client, assessment) == f"{assessment.label} · {title}"
 
 
 def test_the_title_is_returned_as_it_was_written_and_nothing_else_people_wrote(
