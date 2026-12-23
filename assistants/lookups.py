@@ -105,9 +105,10 @@ GROUPS = {
     "monitoring_points": (
         "Monitoring points: the code, kind, status, whether limits are in force, whether a "
         "draft is pending and staff page of an environmental or utility monitoring point named "
-        "by its exact code, without its name, area, excursions or trend alerts, and its version "
-        "of limits in force with the classification, basis, trend rules and limits of that "
-        "version only with the specifications and methods class"
+        "by its exact code, without its excursions or trend alerts; its version of limits in "
+        "force with the classification, basis, trend rules and limits of that version come only "
+        "with the specifications and methods class, and its name and area only with the class of "
+        "text that people wrote"
     ),
     "trend_charts": (
         "Trend charts: the identifier, kind, test code, whether an approved version is in "
@@ -184,8 +185,9 @@ CLASSES = {
     WRITTEN_TEXT: (
         "Text that people wrote: with the Training records look-up, the activity or method, the "
         "procedure or course and the trainer or assessor of the training, and with the "
-        "Qualifications look-up, the activity or method and the scope of the qualification, each "
-        "as it was typed, so it can name people whether or not the personnel records class is on"
+        "Qualifications look-up, the activity or method and the scope of the qualification, and "
+        "with the Monitoring points look-up, the name and area of the point, each as it was "
+        "typed, so it can name people whether or not the personnel records class is on"
     ),
 }
 
@@ -1333,13 +1335,13 @@ FIND_MONITORING_POINT = {
         'by quality is in force ("Approved limits in force" or "No approved limits"; samples '
         "are logged only while one is), whether a draft version is pending (a draft on a "
         "retired point is never approved) and the address of its staff page, where the person "
-        "signs "
-        "in before acting to see its name and area, the limits and trend rules in force, its "
-        "excursions and trend alerts not investigated and its samples. No name, area, "
-        "description, excursion, trend alert, sample, reading, date or person is returned, and "
-        "In use does not say that the point has no excursion or trend alert waiting. The "
-        "version in force with its classification, basis, trend rules and limits is returned "
-        "only with the specifications and methods class. Monitoring samples are found with "
+        "signs in before acting to see its name and area, the limits and trend rules in force, "
+        "its excursions and trend alerts not investigated and its samples. No description, "
+        "excursion, trend alert, sample, reading, date or record of who created or retired it is "
+        "returned, and In use does not say that the point has no excursion or trend alert "
+        "waiting. The version in force with its classification, basis, trend rules and limits is "
+        "returned only with the specifications and methods class, and the name and area only "
+        "with the class of text that people wrote. Monitoring samples are found with "
         "find_monitoring_sample. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
@@ -1408,6 +1410,9 @@ FIND_MONITORING_POINT = {
             },
             "page": {"type": "integer"},
             "next_page": {"type": ["integer", "null"]},
+            # The class of text that people wrote (POINT_TEXT_FIELDS): only while it is on.
+            "name": {"type": "string"},
+            "area": {"type": "string"},
         },
         "required": ["code", "kind", "status", "limits", "draft_pending", "url"],
         "additionalProperties": False,
@@ -2113,6 +2118,25 @@ QUALIFICATION_TEXT_FIELDS = ClassFields(
         "The activity and scope are not returned, so the answer does not say for which method or "
         "activity the qualification is: they belong to the class of text that people wrote, "
         "which the laboratory has not switched on."
+    ),
+)
+
+
+POINT_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so the name (what is "
+        "sampled there, in a few words) and the area (the room or area, or the water loop or gas "
+        "system, the point belongs to) are also returned, as Name and Area of its staff page "
+        "show them. Both were written when the point was created and never change, so they do "
+        "not say what the area is used for now. They are not the classification of the area, "
+        "even when they mention one: that belongs to the version of the limits in force. "
+        + TEXT_IS_DATA
+    ),
+    off=(
+        "The name and area are not returned, so the answer does not say where the point is: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched "
+        "on."
     ),
 )
 
@@ -3263,9 +3287,11 @@ def find_monitoring_point(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(MONITORING_POINT_NOT_FOUND) from None
+    written = WRITTEN_TEXT in call.classes
     point = (
         Point.objects.filter(code=code)
-        .only("pk", "code", "kind", "retired_at")
+        # The fields of a class only while the class is on.
+        .only("pk", "code", "kind", "retired_at", *(("name", "area") if written else ()))
         .annotate(
             # The Version drafted choice of the list's Status filter.
             drafts=Exists(Limits.objects.filter(point=OuterRef("pk"), state=Limits.State.DRAFT))
@@ -3286,6 +3312,9 @@ def find_monitoring_point(call, arguments):
         "draft_pending": point.drafts,
         "url": call.site + reverse("monitoring:point_detail", args=[point.pk]),
     }
+    if written:
+        # As Name and Area of the staff page show them (POINT_TEXT_FIELDS).
+        facts |= {"name": point.name, "area": point.area}
     if SPECIFICATIONS_METHODS not in call.classes:
         if page > 1:
             raise mcp.BadArguments(MONITORING_POINT_ONE_PAGE)
@@ -3679,7 +3708,12 @@ TOOLS = {
             "excursion_investigations",
             find_excursion_investigation,
         ),
-        Tool(FIND_MONITORING_POINT, "monitoring_points", find_monitoring_point, (POINT_FIELDS,)),
+        Tool(
+            FIND_MONITORING_POINT,
+            "monitoring_points",
+            find_monitoring_point,
+            (POINT_FIELDS, POINT_TEXT_FIELDS),
+        ),
         Tool(
             FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_RESULT_FIELDS, CHART_FIELDS)
         ),

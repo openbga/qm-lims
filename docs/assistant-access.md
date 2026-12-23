@@ -48,10 +48,10 @@ limits, trend alerts, dates or people, and the Excursion investigations group th
 status (open or concluded) and staff link of an excursion investigation named by its exact
 identifier, without its findings, outcome, excursions or references. The Monitoring points group
 returns the code, kind, status (in use or retired), whether approved limits are in force, whether
-a draft is pending and staff link of a monitoring point named by its exact code, without its name,
-area, excursions or trend alerts, and its version of limits in force with the classification,
-basis, trend rules and limits of that version only with the specifications and methods class of
-fields. The Trend charts group returns the identifier, kind, test
+a draft is pending and staff link of a monitoring point named by its exact code, without its
+excursions or trend alerts; its version of limits in force with the classification, basis, trend
+rules and limits of that version come only with the specifications and methods class of fields, and
+its name and area only with the class of text that people wrote. The Trend charts group returns the identifier, kind, test
 code, whether an approved version is in force, whether a draft is pending and staff link of a trend
 chart named by its exact identifier, without dates or people, its latest results and which of them
 raised an out-of-trend alert only with the results class of fields, and its version in force with
