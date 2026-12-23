@@ -753,14 +753,15 @@ def test_the_parameters_come_in_pages_of_at_most_50(client, users, enabled, em_p
     )
 
 
-@pytest.mark.parametrize("classes", [[], [CLASS]])
+@pytest.mark.parametrize("classes", [[], [CLASS], [lookups.WRITTEN_TEXT]])
 def test_a_page_beyond_the_first_needs_parameters_to_page_through(
     client, users, enabled, points, classes
 ):
-    """Without the class, or without a version in force, an answer has one page."""
+    """Without the specifications and methods class, or without a version in force, an answer has
+    one page."""
     sign(users["admin"], lookups=["monitoring_points"], classes=classes)
     token = connect(client, users["quality"])["access_token"]
-    point = points["no_limits"] if classes else points["in_use"]
+    point = points["no_limits"] if CLASS in classes else points["in_use"]
     assert answer(client, token, {"code": point.code, "page": 1})["code"] == point.code
     result = find(client, token, {"code": point.code, "page": 2}).json()["result"]
     assert result["isError"] is True
@@ -965,7 +966,7 @@ def test_with_the_text_class_a_point_the_person_may_not_open_gives_no_field(
     assert result["content"] == [{"type": "text", "text": lookups.MONITORING_POINT_NOT_FOUND}]
 
 
-@pytest.mark.parametrize("classes", [[], [CLASS], [TEXT]])
+@pytest.mark.parametrize("classes", [[], [CLASS], [TEXT], [CLASS, TEXT]])
 def test_the_name_and_area_are_read_only_with_the_text_class(
     client, users, enabled, points, classes
 ):
@@ -975,8 +976,12 @@ def test_the_name_and_area_are_read_only_with_the_text_class(
     before = [snapshot(p) for p in kept]
     signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
     with CaptureQueriesContext(db) as queries:
-        for point in points.values():
-            answer(client, token, {"code": point.code})
+        for key, point in points.items():
+            facts = answer(client, token, {"code": point.code})
+            assert {k: facts[k] for k in expected(key, point)} == expected(key, point)
+            assert {k: facts[k] for k in WRITTEN if k in facts} == (
+                WRITTEN if TEXT in classes else {}
+            )
     statements = [q["sql"] for q in queries.captured_queries]
     written = [s for s in statements if not s.lstrip().upper().startswith("SELECT")]
     assert written and all(

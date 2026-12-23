@@ -106,7 +106,7 @@ GROUPS = {
         "Monitoring points: the code, kind, status, whether limits are in force, whether a "
         "draft is pending and staff page of an environmental or utility monitoring point named "
         "by its exact code, without its excursions or trend alerts; its version of limits in "
-        "force with the classification, basis, trend rules and limits of that version come only "
+        "force with the classification, basis, trend rules and limits of that version comes only "
         "with the specifications and methods class, and its name and area only with the class of "
         "text that people wrote"
     ),
