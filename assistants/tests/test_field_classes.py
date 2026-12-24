@@ -411,7 +411,7 @@ def test_each_class_with_fields_is_returned_by_a_look_up():
 
 def test_the_warnings_come_before_a_client_may_cut_the_description():
     """Whatever classes are on, the sentences that say the text is data and that the answer is
-    about a named person end within the part of a description that every client keeps."""
+    about a named person end within the part of a description that a client that cuts it keeps."""
     person = "information about a named person: give it only as far as the question needs."
     warnings = {lookups.WRITTEN_TEXT: lookups.TEXT_IS_DATA, lookups.PERSONNEL_RECORDS: person}
     checked = set()
@@ -424,3 +424,16 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             if class_name in declared:
                 checked.add((name, class_name))
     assert len(checked) == 9, "seven look-ups of written text, two of personnel records"
+    # Nor is what the personnel fields do not say cut off.
+    for name, caveats in {
+        "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
+        "find_qualification": (
+            "only Approved and Expiring soon are in force today",
+            "a revoked one is not valid although its last day may be to come",
+            "does not say that an instrument is fit for use",
+        ),
+    }.items():
+        for classes in ({lookups.PERSONNEL_RECORDS}, set(lookups.CLASSES)):
+            description = lookups.TOOLS[name].offered_definition(classes)["description"]
+            for caveat in caveats:
+                assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)

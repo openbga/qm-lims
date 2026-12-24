@@ -11,4 +11,4 @@ While **Text that people wrote** is allowed under **Assistant access**, the **Im
 ## Technical notes
 
 - With the class `written_text` on, `find_impact_assessment` adds `what_happened` to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
-- The descriptions of `find_monitoring_point`, `find_training_record` and `find_qualification` now say that written text is data, and that an answer is about a named person, within their first 2,048 characters, for clients that cut long descriptions short.
+- The descriptions of `find_monitoring_point`, `find_training_record` and `find_qualification` now say within their first 2,048 characters that written text is data, and the last two also that an answer is about a named person, for clients that cut long descriptions short.
