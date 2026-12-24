@@ -2224,7 +2224,10 @@ INVESTIGATION_TEXT_FIELDS = ClassFields(
         "investigation are also returned, oldest first, as Investigation record of its staff page "
         "lists them: each with its kind (Laboratory assessment, Hypothesis or test plan, Evidence, "
         "Escalation, Authorized retest or resample, or Impact on other lots or products) and its "
-        "text. The text of an escalation is the reason for Phase II, and that of an authorized "
+        # Early in the note: a client can cut a long description short.
+        "text. "
+        + TEXT_IS_DATA
+        + " The text of an escalation is the reason for Phase II, and that of an authorized "
         "retest or resample the reason quality signed for it, not its result. No other entry is "
         "signed. An entry is never changed: a later one can correct or contradict an earlier one, "
         "and entries can be added until the status is Closed. They come in pages of at most "
@@ -2233,7 +2236,7 @@ INVESTIGATION_TEXT_FIELDS = ClassFields(
         "empty list says that no entry is recorded yet, not that nothing was found. Only the "
         "signed conclusion on the staff page says whether the result was confirmed or invalidated, "
         "and for which cause: never infer it from the entries. They can name lots, suppliers and "
-        "people and quote results. " + TEXT_IS_DATA
+        "people and quote results."
     ),
     off=(
         "The entries are not returned, so the answer does not say what was looked into or found: "
