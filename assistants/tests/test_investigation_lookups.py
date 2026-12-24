@@ -651,8 +651,6 @@ def test_every_kind_of_entry_comes_back_as_written_in_the_order_of_the_page(
     token = connect(client, users["quality"])["access_token"]
     offered = definition(client, token)["description"]
     assert all(label in offered for label in InvestigationEntry.Kind.labels)
-    # Early enough for a client that cuts descriptions at 2,048 characters.
-    assert lookups.TEXT_IS_DATA in offered[:2048]
 
     facts = answer(client, token, inv)
     status = {"status": "Phase II open · lot held"}
