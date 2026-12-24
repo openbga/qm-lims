@@ -1772,7 +1772,8 @@ def test_the_findings_are_returned_as_written_and_nothing_else_of_the_evaluation
         evaluation = records[key]
         facts = evaluation_answer(client, token, evaluation)
         assert facts == evaluation_facts(evaluation, status) | findings
-        text = json.dumps(facts)
+        # Without the record numbers, which can hold any digits.
+        text = json.dumps({n: v for n, v in facts.items() if n not in NUMBERED})
         for withheld in (
             REFERENCE,
             CONCLUSION,
@@ -1782,7 +1783,7 @@ def test_the_findings_are_returned_as_written_and_nothing_else_of_the_evaluation
             "T-",
             "synthetic_tr_",
         ):
-            assert withheld not in text.replace(evaluation.identifier, ""), withheld
+            assert withheld not in text, withheld
 
 
 def test_with_the_text_class_an_evaluation_the_person_may_not_open_gives_no_finding(
