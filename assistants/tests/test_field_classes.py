@@ -407,3 +407,20 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
 def test_each_class_with_fields_is_returned_by_a_look_up():
     returned = {added.name for tool in lookups.TOOLS.values() for added in tool.fields}
     assert returned == set(lookups.CLASSES), "a class is listed once a look-up returns it"
+
+
+def test_the_warnings_come_before_a_client_may_cut_the_description():
+    """Whatever classes are on, the sentences that say the text is data and that the answer is
+    about a named person end within the part of a description that every client keeps."""
+    person = "information about a named person: give it only as far as the question needs."
+    warnings = {lookups.WRITTEN_TEXT: lookups.TEXT_IS_DATA, lookups.PERSONNEL_RECORDS: person}
+    checked = set()
+    for name, tool in lookups.TOOLS.items():
+        declared = {added.name for added in tool.fields}
+        for class_name, warning in warnings.items():
+            for classes in ({class_name}, set(lookups.CLASSES)):
+                kept = tool.offered_definition(classes)["description"][: lookups.DESCRIPTION_KEPT]
+                assert (warning in kept) is (class_name in declared), (name, class_name, classes)
+            if class_name in declared:
+                checked.add((name, class_name))
+    assert len(checked) == 9, "seven look-ups of written text, two of personnel records"
