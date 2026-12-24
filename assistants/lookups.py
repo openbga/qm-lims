@@ -121,7 +121,8 @@ GROUPS = {
     "trend_evaluations": (
         "Out-of-trend evaluations: the identifier, status (open or concluded), chart identifier "
         "and staff page of an out-of-trend evaluation named by its exact identifier, without "
-        "its findings, outcome or alerts"
+        "its outcome, conclusion or alerts, and its findings only with the class of text that "
+        "people wrote"
     ),
     "training_records": (
         "Training records: the identifier, kind, state (awaiting acknowledgement or "
@@ -188,11 +189,12 @@ CLASSES = {
         "procedure or course and the trainer or assessor of the training, with the "
         "Qualifications look-up, the activity or method and the scope of the qualification, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
-        "assessments look-up, the title of the assessment, and with the Excursion investigations "
+        "assessments look-up, the title of the assessment, with the Excursion investigations "
         "look-up, the laboratory and sampling check, microorganisms identified, cause, products "
-        "and lots affected and actions of the investigation, each as it was written, so it can "
-        "name people and quote results whether or not the personnel records and results classes "
-        "are on"
+        "and lots affected and actions of the investigation, and with the Out-of-trend evaluations "
+        "look-up, the laboratory check, cause, lots and results affected and actions of the "
+        "evaluation, each as it was written, so it can name people and quote results whether or "
+        "not the personnel records and results classes are on"
     ),
 }
 
@@ -1555,8 +1557,10 @@ FIND_TREND_EVALUATION = {
         "references and the signed conclusion. Concluded does not say whether the out-of-trend "
         "result was confirmed. Out-of-specification investigations (INV-) are found with "
         "find_investigation and excursion investigations (EI-) with "
-        "find_excursion_investigation. No finding, result, lot, date, person or reference is "
-        "returned. Read only: nothing is changed or signed."
+        "find_excursion_investigation. The alerts and their results, the outcome and "
+        "conclusion, the references, the dates and who recorded or signed it are not returned, "
+        "and the findings only with the class of text that people wrote. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1578,6 +1582,11 @@ FIND_TREND_EVALUATION = {
             "status": {"type": "string"},
             "chart": {"type": "string"},
             "url": {"type": "string"},
+            # The class of text that people wrote (EVALUATION_TEXT_FIELDS): only while it is on.
+            "laboratory_check": {"type": ["string", "null"]},
+            "cause": {"type": ["string", "null"]},
+            "effect": {"type": ["string", "null"]},
+            "actions": {"type": ["string", "null"]},
         },
         "required": ["identifier", "status", "chart", "url"],
         "additionalProperties": False,
@@ -2188,6 +2197,30 @@ EXCURSION_TEXT_FIELDS = ClassFields(
         "Only the signed conclusion on the staff page says whether the excursion or trend was "
         "confirmed: never infer it from the findings or from one that is null. They can name lots, "
         "places and people and quote results. " + TEXT_IS_DATA
+    ),
+    off=(
+        "The findings are not returned, so the answer does not say what was found or done: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched on."
+    ),
+)
+
+
+# The findings of an out-of-trend evaluation, by field of trending.models.Evaluation: what its
+# staff page shows as text, without the quality-system reference and impact assessment.
+EVALUATION_FINDINGS = ("laboratory_check", "cause", "effect", "actions")
+
+EVALUATION_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so the findings are also "
+        "returned: laboratory_check, cause, effect and actions, as Laboratory check, Cause, Lots "
+        "and results affected and Actions of its staff page show them. While the status is Open "
+        "they are not signed and can still change: say so whenever you give one. Each is null "
+        "while nothing is written there, which does not say that nothing was found, that no lot "
+        "or reported result is affected or that nothing was done. Only the signed conclusion on "
+        "the staff page says whether the out-of-trend result was confirmed: never infer it from "
+        "the findings or from one that is null. They can name lots, suppliers and people and "
+        "quote results. " + TEXT_IS_DATA
     ),
     off=(
         "The findings are not returned, so the answer does not say what was found or done: they "
@@ -3616,10 +3649,16 @@ def find_trend_evaluation(call, arguments):
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         # Not an identifier an evaluation can have.
         raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND)
-    evaluation = Evaluation.objects.filter(pk=int(number)).only("pk", "state", "chart_id").first()
+    written = WRITTEN_TEXT in call.classes
+    evaluation = (
+        Evaluation.objects.filter(pk=int(number))
+        # The fields of a class only while the class is on.
+        .only("pk", "state", "chart_id", *(EVALUATION_FINDINGS if written else ()))
+        .first()
+    )
     if evaluation is None:
         raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND)
-    return {
+    facts = {
         "identifier": evaluation.identifier,
         # Open or Concluded, as the list's Status filter names them; not the outcome the list
         # and page show once concluded, which says what the conclusion found.
@@ -3627,6 +3666,10 @@ def find_trend_evaluation(call, arguments):
         "chart": f"{TREND_CHART_PREFIX}{evaluation.chart_id}",  # trending.Chart.identifier
         "url": call.site + reverse("trending:evaluation_detail", args=[evaluation.pk]),
     }
+    if written:
+        # As the staff page shows them; none where it shows no text (EVALUATION_TEXT_FIELDS).
+        facts |= {name: getattr(evaluation, name) or None for name in EVALUATION_FINDINGS}
+    return facts
 
 
 def find_training_record(call, arguments):
@@ -3798,7 +3841,12 @@ TOOLS = {
         Tool(
             FIND_TREND_CHART, "trend_charts", find_trend_chart, (CHART_RESULT_FIELDS, CHART_FIELDS)
         ),
-        Tool(FIND_TREND_EVALUATION, "trend_evaluations", find_trend_evaluation),
+        Tool(
+            FIND_TREND_EVALUATION,
+            "trend_evaluations",
+            find_trend_evaluation,
+            (EVALUATION_TEXT_FIELDS,),
+        ),
         Tool(
             FIND_TRAINING_RECORD,
             "training_records",

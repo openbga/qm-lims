@@ -60,9 +60,9 @@ latest results and which of them raised an out-of-trend alert only with the resu
 fields, and its version in force with the basis, limits and rules of that version only with the
 specifications and methods class, and the Out-of-trend evaluations group the identifier, status
 (open or concluded), chart identifier and staff link of an out-of-trend evaluation named by its
-exact identifier, without its
-findings, outcome or alerts. The Training records group returns the identifier, kind, state
-(awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
+exact identifier, without its outcome, conclusion, alerts or references, and its findings only
+with the class of text that people wrote. The Training records group returns the identifier, kind,
+state (awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
 identifier, and the Qualifications group the identifier, type (person or equipment), what it
 qualifies for, state and staff link of a qualification named by its exact identifier. The trainee,
 outcome and day of completion of a training record, and the person or instrument and the days of

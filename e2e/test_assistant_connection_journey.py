@@ -403,6 +403,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
     )
+    trending.record_findings(
+        actor=trend["people"]["quality3"],
+        evaluation=evaluation,
+        expected_revision=evaluation.revision,
+        reason="Synthetic findings",
+        laboratory_check="Synthetic: titrant and calculations checked, no error.",
+        cause="Synthetic: a new supplier lot of the starting material.",
+    )
     # A training record awaiting the trainee's acknowledgement and an approved qualification.
     lab_people = {}
     for name in ("analyst", "reviewer", "quality"):
@@ -1057,8 +1065,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "Open",
             "chart": chart.identifier,
             "url": base + reverse("trending:evaluation_detail", args=[evaluation.pk]),
+            # The class of text that people wrote is on: the findings as the page shows them.
+            "laboratory_check": "Synthetic: titrant and calculations checked, no error.",
+            "cause": "Synthetic: a new supplier lot of the starting material.",
+            "effect": None,
+            "actions": None,
         }
         page.goto(evaluation_facts["url"])
+        for finding in ("laboratory_check", "cause"):
+            expect(page.get_by_text(evaluation_facts[finding], exact=True)).to_be_visible()
         expect(page.get_by_role("heading", name=re.compile(re.escape(chart_title)))).to_be_visible()
         expect(page.locator(".vr-record-foot")).to_contain_text(evaluation.identifier)
         page.screenshot(path=str(artifacts / "assistant-trend-evaluation-page.png"), full_page=True)
