@@ -25,6 +25,7 @@ from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
+from analytical import services as analytical
 from analytical.contracts import canonical_hash
 from analytical.fixtures import requirement_payload
 from analytical.models import AnalyticalTest, Investigation
@@ -228,6 +229,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         test=failed,
         trigger="Out-of-specification identity result 1.50",
         opened_by=analyst,
+    )
+    entry = analytical.add_entry(
+        actor=analyst,
+        investigation=investigation,
+        kind="assessment",
+        text="Synthetic: weighing and dilution checked, no error.",
+        external_reference="DEV-SYN-0042",
     )
     material = create_material(
         actor=person,
@@ -644,6 +652,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "test_code": "identity",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("analytical:investigation_detail", args=[investigation.pk]),
+            # The class of text that people wrote is on: the entries as the page shows them,
+            # without the reference.
+            "entries": [{"kind": "Laboratory assessment", "text": entry.text}],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(investigated["url"])
         expect(
@@ -654,6 +667,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(header.get_by_text("LOT-TEST-001")).to_be_visible()
         row = page.get_by_role("row", name=re.compile(failed.label))
         expect(row.get_by_text("Out of specification", exact=False)).to_be_visible()
+        for shown in investigated["entries"]:
+            expect(page.get_by_text(shown["kind"], exact=True)).to_be_visible()
+            expect(page.get_by_text(shown["text"], exact=True).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-investigation-page.png"), full_page=True)
         specified = mcp(
             base,

@@ -45,7 +45,8 @@ GROUPS = {
     "investigations": (
         "Investigations: the identifier, status (the open phase or closed), lot number and "
         "staff page of an out-of-specification investigation named by its exact identifier, "
-        "with the identifier and code of the test it investigates"
+        "with the identifier and code of the test it investigates, without its trigger or "
+        "conclusion, and its entries only with the class of text that people wrote"
     ),
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
@@ -188,6 +189,7 @@ CLASSES = {
         "Text that people wrote: with the Training records look-up, the activity or method, the "
         "procedure or course and the trainer or assessor of the training, with the "
         "Qualifications look-up, the activity or method and the scope of the qualification, "
+        "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
         "assessments look-up, the title of the assessment, with the Excursion investigations "
         "look-up, the laboratory and sampling check, microorganisms identified, cause, products "
@@ -241,6 +243,13 @@ INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exa
 # group gives the state of the investigated test, which can show the outcome all the same (a
 # reviewed original becomes Invalidated when the conclusion invalidates it).
 INVESTIGATION_CLOSED = "Closed"
+INVESTIGATION_USAGE = (
+    "find_investigation takes identifier, the exact investigation identifier (1 to "
+    f"{INVESTIGATION_IDENTIFIER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+INVESTIGATION_ONE_PAGE = (
+    "find_investigation has 1 page for this investigation: ask for page 1 or leave page out"
+)
 SPECIFICATION_CODE_LENGTH = 60  # catalog.Specification.code
 SPECIFICATION_NOT_FOUND = "Not found: no specification you may open has this exact code."
 SPECIFICATION_USAGE = (
@@ -638,7 +647,9 @@ FIND_INVESTIGATION = {
         "investigation holds the pull, the reassessment or the additional testing, and is not "
         "part of that lot's record. For a test of a cleaning sample, taken from production "
         "equipment, the lot number is null. Environmental excursion investigations (EI-) are "
-        "not found here. No result is returned. Read only: nothing is changed or signed."
+        "not found here. The entries are returned only with the class of text that people wrote. "
+        "No trigger, result, retest, conclusion, reference, date or person is returned as a field "
+        "of its own. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -648,7 +659,16 @@ FIND_INVESTIGATION = {
                 "minLength": 1,
                 "maxLength": INVESTIGATION_IDENTIFIER_LENGTH,
                 "description": "The exact investigation identifier, such as INV-12.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the entries of the investigation, from 1, returned only with "
+                    "the class of text that people wrote."
+                ),
+            },
         },
         "required": ["identifier"],
         "additionalProperties": False,
@@ -662,6 +682,22 @@ FIND_INVESTIGATION = {
             "test_code": {"type": "string"},
             "lot_number": {"type": ["string", "null"]},
             "url": {"type": "string"},
+            # The class of text that people wrote (INVESTIGATION_TEXT_FIELDS): only while it is on.
+            "entries": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {"type": "string"},
+                        "text": {"type": "string"},
+                    },
+                    "required": ["kind", "text"],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": [
             "identifier",
@@ -2181,6 +2217,35 @@ ASSESSMENT_TEXT_FIELDS = ClassFields(
 )
 
 
+INVESTIGATION_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so the entries of the "
+        "investigation are also returned, oldest first, as Investigation record of its staff page "
+        "lists them: each with its kind (Laboratory assessment, Hypothesis or test plan, Evidence, "
+        "Escalation, Authorized retest or resample, or Impact on other lots or products) and its "
+        # Early in the note: a client can cut a long description short.
+        "text. "
+        + TEXT_IS_DATA
+        + " The text of an escalation is the reason for Phase II, and that of an authorized "
+        "retest or resample the reason quality signed for it, not its result. No other entry is "
+        "signed. An entry is never changed: a later one can correct or contradict an earlier one, "
+        "and entries can be added until the status is Closed. They come in pages of at most "
+        f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last: read every "
+        "page before you sum them up. Give a hypothesis as a hypothesis and not as the cause. An "
+        "empty list says that no entry is recorded yet, not that nothing was found. Only the "
+        "signed conclusion on the staff page says whether the result was confirmed or invalidated, "
+        "and for which cause: never infer it from the entries. They can name lots, suppliers and "
+        "people and quote results."
+    ),
+    off=(
+        "The entries are not returned, so the answer does not say what was looked into or found: "
+        "they belong to the class of text that people wrote, which the laboratory has not "
+        "switched on."
+    ),
+)
+
+
 # The findings of an excursion investigation, by field of monitoring.models.Investigation: what
 # its staff page shows as text, without the quality-system reference and impact assessment.
 EXCURSION_FINDINGS = ("laboratory_check", "identification", "cause", "effect", "actions")
@@ -2568,16 +2633,18 @@ def investigation_status(inv):
 
 
 def find_investigation(call, arguments):
-    identifier = exact(
-        arguments,
-        "find_investigation",
-        "identifier",
-        INVESTIGATION_IDENTIFIER_LENGTH,
-        "investigation identifier",
-        INVESTIGATION_NOT_FOUND,
-    )
+    identifier = arguments.get("identifier")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"identifier", "page"}
+        or not isinstance(identifier, str)
+        or not 1 <= len(identifier) <= INVESTIGATION_IDENTIFIER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(INVESTIGATION_USAGE)
     from analytical import views as staff_pages
-    from analytical.models import Investigation
+    from analytical.models import Investigation, InvestigationEntry
     from laboratory.ui import CANONICAL_ID
 
     try:
@@ -2607,13 +2674,34 @@ def find_investigation(call, arguments):
     if inv is None:
         raise mcp.NotFound(INVESTIGATION_NOT_FOUND)
     lot = inv.test.source_lot  # the lot under test, studied or reassessed; None for cleaning
-    return {
+    facts = {
         "identifier": inv.label,
         "status": investigation_status(inv),
         "test_identifier": inv.test.label,
         "test_code": inv.test.test_code,
         "lot_number": lot.number if lot else None,
         "url": call.site + reverse("analytical:investigation_detail", args=[inv.pk]),
+    }
+    if WRITTEN_TEXT not in call.classes:
+        if page > 1:
+            raise mcp.BadArguments(INVESTIGATION_ONE_PAGE)
+        return facts
+    # In the order of the page's Investigation record (InvestigationEntry.Meta.ordering), without
+    # the reference, author and time it shows with each.
+    entries = inv.entries.values_list("kind", "text")
+    last = max(1, -(-entries.count() // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_investigation has {last} page{'s' if last > 1 else ''} of entries for this "
+            f"investigation: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "entries": [
+            {"kind": InvestigationEntry.Kind(kind).label, "text": text}
+            for kind, text in entries[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
     }
 
 
@@ -3805,7 +3893,12 @@ TOOLS = {
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(FIND_PREPARATION, "preparations", find_preparation),
         Tool(FIND_TEST, "tests", find_test, (TEST_FIELDS,)),
-        Tool(FIND_INVESTIGATION, "investigations", find_investigation),
+        Tool(
+            FIND_INVESTIGATION,
+            "investigations",
+            find_investigation,
+            (INVESTIGATION_TEXT_FIELDS,),
+        ),
         Tool(FIND_SPECIFICATION, "specifications", find_specification, (SPECIFICATION_FIELDS,)),
         Tool(FIND_METHOD, "methods", find_method, (METHOD_FIELDS,)),
         Tool(FIND_CERTIFICATE, "certificates", find_certificate, (CERTIFICATE_FIELDS,)),
