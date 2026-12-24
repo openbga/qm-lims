@@ -17,7 +17,8 @@ analytical test named by its exact identifier, and its reportable result, confor
 statement of conformity only with the results class of fields. The Investigations group
 returns the identifier, status (the open phase or closed), lot number and staff link of an
 out-of-specification investigation named by its exact identifier, with the identifier and code
-of the test it investigates. The Specifications group returns the code, material code, stage,
+of the test it investigates, without its trigger or conclusion, and its entries only with the class
+of text that people wrote. The Specifications group returns the code, material code, stage,
 approval status, whether a draft is pending and staff link of a specification named by its exact
 code, and the Methods group the code, approval status, whether a draft is pending and staff link
 of a test method named by its exact code, and its title (and a specification's scope, version in
