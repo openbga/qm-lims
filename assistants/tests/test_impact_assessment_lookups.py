@@ -527,6 +527,7 @@ def test_the_text_class_adds_what_people_wrote_and_switching_it_off_removes_it(
         said = "switched the class of text that people wrote on" in offered["description"]
         assert said is bool(classes)
         assert (lookups.TEXT_IS_DATA in offered["description"]) is bool(classes)
+        assert len(offered["description"]) <= lookups.DESCRIPTION_KEPT, "no caveat is cut off"
     assert definition(client, token) == off
     # No other class returns them.
     sign(users["admin"], classes=[c for c in lookups.CLASSES if c != TEXT])
@@ -697,6 +698,7 @@ def test_the_text_is_read_only_with_the_text_class(client, users, enabled, asses
     assert len(read) == len(assessments), "one query for each assessment, and no field deferred"
     for column in ("title", "description", "decision_reason"):
         assert all((f'"impact_assessment"."{column}"' in s) is bool(classes) for s in read), column
+    assert not any('"impact_item"' in s for s in statements), "nor the decision on a record"
     for column in ("quality_reference", "evidence"):
         assert not any(f'"impact_assessment"."{column}"' in s for s in read), column
     for assessment in kept:

@@ -2217,13 +2217,13 @@ ASSESSMENT_TEXT_FIELDS = ClassFields(
         "returned, as the heading of its staff page after the identifier, What happened and "
         "Reason for the decision show them. "
         + TEXT_IS_DATA
-        + " The title and what happened were written when the assessment was started and never "
-        "change, so they give the problem as it was seen then and not what the assessment found. "
-        "The reason is null while the status is Open, which does not say that no record is "
-        "affected. Give it with the status: under Withdrawn it says why the assessment was "
-        "withdrawn, not that nothing was affected. Never infer from any of them which records are "
-        "affected: only the staff page shows the decision on each. They can name lots, "
-        "instruments, suppliers, places and people and quote dates and results."
+        + " The title and what happened were written when it was started and never change: they "
+        "give the problem as seen then, not what the assessment found. "
+        "The reason is null while the status is Open, which does not say that nothing is "
+        "affected. Give it with the status: under Withdrawn it says why it was "
+        "withdrawn, not that nothing was affected. Never infer from them which records are "
+        "affected: only the staff page shows that. They can name lots, instruments, suppliers, "
+        "places and people and quote results."
     ),
     off=(
         "The title, what happened and the reason for the decision are not returned, so the answer "
