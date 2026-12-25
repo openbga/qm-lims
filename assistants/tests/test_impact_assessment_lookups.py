@@ -32,6 +32,7 @@ from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from catalog.tests.conftest import people as people  # noqa: F401
 from catalog.tests.factories import PIN
+from cleaning.tests import conftest as cleaning
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature, RuleSet
 from core.services import set_pin
@@ -755,6 +756,36 @@ def test_each_role_reads_each_kind_of_record_as_the_page_shows_it(
         assert record["identifier"] in page
         for text in (record["decision"], record["reason"], record["follow_up"]):
             assert text is None or escape(text) in page, text
+
+
+def test_a_withdrawn_assessment_keeps_its_records_and_a_cleaning_test_is_named(
+    client, users, enabled, people, assessments, django_user_model
+):
+    """A withdrawal leaves the decisions as they stood, and a test of a cleaning sample, which has
+    no lot, is named like any other."""
+    crew = cleaning.make_people(django_user_model)
+    verification = cleaning.start(crew, cleaning.make_plan(crew, cleaning.make_method(crew)))
+    cleaning.log_all(crew, verification)
+    test = AnalyticalTest.objects.filter(cleaning_sample__verification=verification).first()
+    target = assessments["equipment"]
+    item = add(people["author"], target, "test", test.label)
+    add(people["author"], target, "lot", make_lot(users, "SYN-LOT-IA-03").number)
+    decide(people["author"], item, "not_affected", "Synthetic: weighed elsewhere")
+    impact.withdraw(
+        actor=people["approver"],
+        pin=PIN,
+        assessment=fresh(target),
+        expected_revision=fresh(target).revision,
+        reason=WITHDRAWAL,
+    )
+    sign(users["admin"], lookups=["impact_assessments"], classes=[TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    facts = facts_of(client, token, target)
+    assert (facts["status"], facts["decision_reason"]) == ("Withdrawn", WITHDRAWAL)
+    assert facts["records"] == [
+        row(test.label, "Not affected", "Synthetic: weighed elsewhere", kind="Test"),
+        row("SYN-LOT-IA-03"),
+    ]
 
 
 def test_the_records_come_in_pages(client, users, enabled, people, assessments):

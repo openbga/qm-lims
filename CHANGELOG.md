@@ -963,7 +963,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read what happened in an impact assessment · Account access · 2026-12-24
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are never returned as fields of their own. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -1004,7 +1004,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the title of an impact assessment · Account access · 2026-12-23
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the title of the assessment, exactly as it was written and as the heading of its page shows it. What happened and the reason for the decision are never returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the title is returned from the next call without a new signature. A title can name the lot, supplier or place that failed, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the title of the assessment, exactly as it was written and as the heading of its page shows it. What happened and the reason for the decision are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the title is returned from the next call without a new signature. A title can name the lot, supplier or place that failed, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 

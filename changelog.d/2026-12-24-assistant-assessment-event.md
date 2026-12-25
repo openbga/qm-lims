@@ -6,7 +6,7 @@ title: A connected AI assistant can read what happened in an impact assessment
 area: Account access
 link: assistants:access
 ---
-While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are never returned as fields of their own. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
 ## Technical notes
 
