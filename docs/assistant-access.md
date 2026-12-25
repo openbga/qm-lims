@@ -39,8 +39,8 @@ certificates. The Suppliers group returns the code, best qualification state and
 supplier named by its exact code, without its materials or lots, and its name and location only
 with the suppliers and recipients class. The Impact
 assessments group returns the identifier, cause, status and staff link of an impact assessment
-named by its exact identifier, without its records, the decision on each or its nonconformance, and
-its title, what happened and the reason it was concluded or withdrawn only with the class of text
+named by its exact identifier, without its nonconformance, and its title, what happened, the reason
+it was concluded or withdrawn and its records with the decision on each only with the class of text
 that people wrote. The
 Nonconformances group goes the other way: an exact nonconformance number returns the quality
 system and the identifier, status and staff link of each investigation and impact assessment

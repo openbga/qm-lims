@@ -35,7 +35,7 @@ from assistants.tests.test_trend_lookups import approved, entered
 from catalog.services import create_material, create_method, create_specification
 from core.models import RuleSet
 from core.services import set_pin
-from impact.models import Assessment
+from impact.models import Assessment, Item
 from laboratory.models import Equipment, ReagentLot
 from laboratory.tests import helpers as laboratory
 from monitoring import services as monitoring
@@ -372,6 +372,21 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         period_until=timezone.localdate(),
         started_by=admin,
     )
+    # The lot is in it, decided as affected; a record is added undecided.
+    assessed = Item.objects.create(
+        assessment=assessment,
+        kind="lot",
+        lot=lot,
+        origin="added",
+        basis="Synthetic basis",
+        added_by=admin,
+    )
+    assessed.decision = "affected"
+    assessed.rationale = "Synthetic: weighed on the balance"
+    assessed.follow_up = "Synthetic: weigh the lot again"
+    assessed.decided_by, assessed.decided_at = admin, timezone.now()
+    assessed.revision += 1
+    assessed.save()
     # The nonconformance raised with it in the laboratory's quality system.
     Nonconformance.objects.create(
         assessment=assessment,
@@ -890,11 +905,26 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "title": assessment.title,
             "what_happened": assessment.description,
             "decision_reason": None,
+            # As its Lots table shows them.
+            "records": [
+                {
+                    "kind": "Lot",
+                    "identifier": lot.number,
+                    "decision": "Affected",
+                    "reason": assessed.rationale,
+                    "follow_up": assessed.follow_up,
+                }
+            ],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(assessment_facts["url"])
         heading = page.get_by_role("heading", name=re.compile(assessment.label))
         expect(heading).to_contain_text(assessment.title)
         expect(page.get_by_text(assessment.description, exact=True)).to_be_visible()
+        assessed_row = page.get_by_role("row").filter(has_text=lot.number)
+        expect(assessed_row.get_by_text("Affected", exact=True)).to_be_visible()
+        expect(assessed_row.get_by_text(assessed.follow_up, exact=True)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-assessment-page.png"), full_page=True)
         page.goto(base + reverse("impact:list") + "?q=" + assessment.label)
         row = page.get_by_role("row").filter(has_text=assessment.label)
