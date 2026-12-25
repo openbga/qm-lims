@@ -17,8 +17,8 @@ analytical test named by its exact identifier, and its reportable result, confor
 statement of conformity only with the results class of fields. The Investigations group
 returns the identifier, status (the open phase or closed), lot number and staff link of an
 out-of-specification investigation named by its exact identifier, with the identifier and code
-of the test it investigates, without its trigger or conclusion, and its entries only with the class
-of text that people wrote. The Specifications group returns the code, material code, stage,
+of the test it investigates, without its trigger, and its entries and signed conclusion only with
+the class of text that people wrote. The Specifications group returns the code, material code, stage,
 approval status, whether a draft is pending and staff link of a specification named by its exact
 code, and the Methods group the code, approval status, whether a draft is pending and staff link
 of a test method named by its exact code, and its title (and a specification's scope, version in
@@ -49,7 +49,7 @@ link of an environmental or utility monitoring sample named by its exact identif
 readings and how each stands against its limits only with the results class of fields, without its
 limits, trend alerts, dates or people, and the Excursion investigations group the identifier,
 status (open or concluded) and staff link of an excursion investigation named by its exact
-identifier, without its outcome, conclusion, excursions or references, and its findings only with
+identifier, without its excursions or references, and its findings and signed conclusion only with
 the class of text that people wrote. The Monitoring points group
 returns the code, kind, status (in use or retired), whether approved limits are in force, whether
 a draft is pending and staff link of a monitoring point named by its exact code, without its
@@ -62,7 +62,7 @@ latest results and which of them raised an out-of-trend alert only with the resu
 fields, and its version in force with the basis, limits and rules of that version only with the
 specifications and methods class, and the Out-of-trend evaluations group the identifier, status
 (open or concluded), chart identifier and staff link of an out-of-trend evaluation named by its
-exact identifier, without its outcome, conclusion, alerts or references, and its findings only
+exact identifier, without its alerts or references, and its findings and signed conclusion only
 with the class of text that people wrote. The Training records group returns the identifier, kind,
 state (awaiting acknowledgement or acknowledged) and staff link of a training record named by its exact
 identifier, and the Qualifications group the identifier, type (person or equipment), what it

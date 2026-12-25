@@ -653,8 +653,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("analytical:investigation_detail", args=[investigation.pk]),
             # The class of text that people wrote is on: the entries as the page shows them,
-            # without the reference.
+            # without the reference. An open investigation has no conclusion yet.
             "entries": [{"kind": "Laboratory assessment", "text": entry.text}],
+            "outcome": None,
+            "assignable_cause": None,
+            "conclusion": None,
             "page": 1,
             "next_page": None,
         }
@@ -972,6 +975,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "cause": "Synthetic: door left open during an intervention.",
             "effect": None,
             "actions": None,
+            "outcome": None,
+            "conclusion": None,
         }
         page.goto(excursion_facts["url"])
         for finding in ("laboratory_check", "cause"):
@@ -1090,6 +1095,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "cause": "Synthetic: a new supplier lot of the starting material.",
             "effect": None,
             "actions": None,
+            "outcome": None,
+            "conclusion": None,
         }
         page.goto(evaluation_facts["url"])
         for finding in ("laboratory_check", "cause"):

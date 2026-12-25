@@ -437,3 +437,23 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             description = lookups.TOOLS[name].offered_definition(classes)["description"]
             for caveat in caveats:
                 assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)
+    # Nor what a signed outcome does not say, and that none is signed while the record is open.
+    for name, caveats in {
+        "find_investigation": (
+            "three signed fields are null until the status is Closed: never infer them from the "
+            "entries.",
+            "No outcome says that a lot conforms or may be used.",
+        ),
+        "find_excursion_investigation": (
+            "null until it is concluded: never infer them from the findings",
+            "Neither outcome says that a lot or area is acceptable.",
+        ),
+        "find_trend_evaluation": (
+            "null until it is concluded: never infer them from the findings",
+            "Neither outcome says that a lot is acceptable.",
+        ),
+    }.items():
+        for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+            description = lookups.TOOLS[name].offered_definition(classes)["description"]
+            for caveat in caveats:
+                assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)

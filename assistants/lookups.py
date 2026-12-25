@@ -45,8 +45,8 @@ GROUPS = {
     "investigations": (
         "Investigations: the identifier, status (the open phase or closed), lot number and "
         "staff page of an out-of-specification investigation named by its exact identifier, "
-        "with the identifier and code of the test it investigates, without its trigger or "
-        "conclusion, and its entries only with the class of text that people wrote"
+        "with the identifier and code of the test it investigates, without its trigger, and its "
+        "entries and signed conclusion only with the class of text that people wrote"
     ),
     "specifications": (
         "Specifications: the code, material code, stage, approval status, whether a draft is "
@@ -102,8 +102,8 @@ GROUPS = {
     ),
     "excursion_investigations": (
         "Excursion investigations: the identifier, status (open or concluded) and staff page of "
-        "an excursion investigation named by its exact identifier, without its outcome, "
-        "conclusion or excursions, and its findings only with the class of text that people wrote"
+        "an excursion investigation named by its exact identifier, without its excursions, and "
+        "its findings and signed conclusion only with the class of text that people wrote"
     ),
     "monitoring_points": (
         "Monitoring points: the code, kind, status, whether limits are in force, whether a "
@@ -123,7 +123,7 @@ GROUPS = {
     "trend_evaluations": (
         "Out-of-trend evaluations: the identifier, status (open or concluded), chart identifier "
         "and staff page of an out-of-trend evaluation named by its exact identifier, without "
-        "its outcome, conclusion or alerts, and its findings only with the class of text that "
+        "its alerts, and its findings and signed conclusion only with the class of text that "
         "people wrote"
     ),
     "training_records": (
@@ -191,14 +191,16 @@ CLASSES = {
         "procedure or course and the trainer or assessor of the training, with the "
         "Qualifications look-up, the activity or method and the scope of the qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
+        "and its signed conclusion with the outcome and assignable cause, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
         "assessments look-up, the title of the assessment, what happened and the reason it was "
         "concluded or withdrawn, with the Excursion "
         "investigations look-up, the laboratory and sampling check, microorganisms identified, "
-        "cause, products and lots affected and actions of the investigation, and with the "
-        "Out-of-trend evaluations look-up, the laboratory check, cause, lots and results affected "
-        "and actions of the evaluation, each as it was written, so it can name people and quote "
-        "results whether or not the personnel records and results classes are on"
+        "cause, products and lots affected and actions of the investigation and its signed "
+        "conclusion with the outcome, and with the Out-of-trend evaluations look-up, the "
+        "laboratory check, cause, lots and results affected and actions of the evaluation and "
+        "its signed conclusion with the outcome, each as it was written, so it can name people "
+        "and quote results whether or not the personnel records and results classes are on"
     ),
 }
 
@@ -241,7 +243,8 @@ INVESTIGATION_PREFIX = "INV-"  # analytical.Investigation.label
 INVESTIGATION_IDENTIFIER_LENGTH = len(INVESTIGATION_PREFIX) + 18
 INVESTIGATION_NOT_FOUND = "Not found: no investigation you may open has this exact identifier."
 # A concluded investigation, without the outcome the staff pages add to it (OOS confirmed or
-# original invalidated): what a conclusion says of the result is not a record fact. The Tests
+# original invalidated): what a conclusion says of the result is not a record fact, and comes
+# with the class of text that people wrote (INVESTIGATION_TEXT_FIELDS). The Tests
 # group gives the state of the investigated test, which can show the outcome all the same (a
 # reviewed original becomes Invalidated when the conclusion invalidates it).
 INVESTIGATION_CLOSED = "Closed"
@@ -649,9 +652,9 @@ FIND_INVESTIGATION = {
         "investigation holds the pull, the reassessment or the additional testing, and is not "
         "part of that lot's record. For a test of a cleaning sample, taken from production "
         "equipment, the lot number is null. Environmental excursion investigations (EI-) are "
-        "not found here. The entries are returned only with the class of text that people wrote. "
-        "No trigger, result, retest, conclusion, reference, date or person is returned as a field "
-        "of its own. Read only: nothing is changed or signed."
+        "not found here. The entries and the signed conclusion are returned only with the "
+        "class of text that people wrote. No trigger, result, retest, reference, date or person "
+        "is returned as a field of its own. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -685,6 +688,9 @@ FIND_INVESTIGATION = {
             "lot_number": {"type": ["string", "null"]},
             "url": {"type": "string"},
             # The class of text that people wrote (INVESTIGATION_TEXT_FIELDS): only while it is on.
+            "outcome": {"type": ["string", "null"]},
+            "assignable_cause": {"type": ["string", "null"]},
+            "conclusion": {"type": ["string", "null"]},
             "entries": {
                 "type": "array",
                 "maxItems": PAGE_SIZE,
@@ -1345,8 +1351,8 @@ FIND_EXCURSION_INVESTIGATION = {
         "products and lots affected, the actions, the isolates and the signed conclusion. "
         "Concluded does not say whether the excursion or trend was confirmed. "
         "Out-of-specification investigations (INV-) are found with find_investigation. The "
-        "excursions, trend alerts and isolates, the outcome and conclusion, the references, the "
-        "dates and who recorded or signed it are not returned, and the findings only with the "
+        "excursions, trend alerts and isolates, the references, the dates and who recorded or "
+        "signed it are not returned, and the findings, outcome and conclusion only with the "
         "class of text that people wrote. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
@@ -1374,6 +1380,8 @@ FIND_EXCURSION_INVESTIGATION = {
             "cause": {"type": ["string", "null"]},
             "effect": {"type": ["string", "null"]},
             "actions": {"type": ["string", "null"]},
+            "outcome": {"type": ["string", "null"]},
+            "conclusion": {"type": ["string", "null"]},
         },
         "required": ["identifier", "status", "url"],
         "additionalProperties": False,
@@ -1598,10 +1606,10 @@ FIND_TREND_EVALUATION = {
         "references and the signed conclusion. Concluded does not say whether the out-of-trend "
         "result was confirmed. Out-of-specification investigations (INV-) are found with "
         "find_investigation and excursion investigations (EI-) with "
-        "find_excursion_investigation. The alerts and their results, the outcome and "
-        "conclusion, the references, the dates and who recorded or signed it are not returned, "
-        "and the findings only with the class of text that people wrote. Read only: nothing is "
-        "changed or signed."
+        "find_excursion_investigation. The alerts and their results, the references, "
+        "the dates and who recorded or signed it are not returned, and the findings, outcome and "
+        "conclusion only with the class of text that people wrote. Read only: nothing is changed "
+        "or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1628,6 +1636,8 @@ FIND_TREND_EVALUATION = {
             "cause": {"type": ["string", "null"]},
             "effect": {"type": ["string", "null"]},
             "actions": {"type": ["string", "null"]},
+            "outcome": {"type": ["string", "null"]},
+            "conclusion": {"type": ["string", "null"]},
         },
         "required": ["identifier", "status", "chart", "url"],
         "additionalProperties": False,
@@ -2233,31 +2243,48 @@ ASSESSMENT_TEXT_FIELDS = ClassFields(
 )
 
 
+# What a signed conclusion says, by field of the three models it closes: the choice quality made
+# and the text written with it, as the staff page shows them. The outcome is no free text, but the
+# conclusion can be misread without it, so both come with this class. Empty until it is signed.
+SIGNED_CONCLUSION = ("outcome", "conclusion")
+
+
+def signed_conclusion(record):
+    return {
+        "outcome": record.get_outcome_display() or None,
+        "conclusion": record.conclusion or None,
+    }
+
+
 INVESTIGATION_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so the entries of the "
-        "investigation are also returned, oldest first, as Investigation record of its staff page "
-        "lists them: each with its kind (Laboratory assessment, Hypothesis or test plan, Evidence, "
-        "Escalation, Authorized retest or resample, or Impact on other lots or products) and its "
-        # Early in the note: a client can cut a long description short.
-        "text. "
+        "The laboratory switched the class of text that people wrote on, so the outcome, "
+        "assignable_cause and conclusion that quality signed, as Conclusion of its staff page "
+        "shows them, and the entries, oldest first, as Investigation record lists them, each with "
+        # The warning and what the outcome does not say come early in the note: a client can cut
+        # a long description short.
+        "its kind and text, are also returned. "
         + TEXT_IS_DATA
-        + " The text of an escalation is the reason for Phase II, and that of an authorized "
+        + " The three signed fields are null until the status is Closed: never infer them from the "
+        "entries. No outcome says that a lot conforms or may be used. Give the outcome with the "
+        "conclusion: it is 'Out-of-specification result confirmed' or 'Original result "
+        "invalidated: assignable cause'. Once it is Closed, assignable_cause is null when none was "
+        "written. The kind of an entry is Laboratory assessment, Hypothesis or test plan, "
+        "Evidence, Escalation, Authorized retest or resample, or Impact on other lots or products. "
+        "The text of an escalation is the reason for Phase II, and that of an authorized "
         "retest or resample the reason quality signed for it, not its result. No other entry is "
         "signed. An entry is never changed: a later one can correct or contradict an earlier one, "
         "and entries can be added until the status is Closed. They come in pages of at most "
         f"{PAGE_SIZE}; next_page is the page to ask for next, or null after the last: read every "
         "page before you sum them up. Give a hypothesis as a hypothesis and not as the cause. An "
-        "empty list says that no entry is recorded yet, not that nothing was found. Only the "
-        "signed conclusion on the staff page says whether the result was confirmed or invalidated, "
-        "and for which cause: never infer it from the entries. They can name lots, suppliers and "
-        "people and quote results."
+        "empty list says that no entry is recorded yet, not that nothing was found. They can name "
+        "lots, suppliers and people and quote results."
     ),
     off=(
-        "The entries are not returned, so the answer does not say what was looked into or found: "
-        "they belong to the class of text that people wrote, which the laboratory has not "
-        "switched on."
+        "The entries, outcome, assignable cause and conclusion are not returned, so the answer "
+        "does not say what was looked into, found or concluded: they belong to the class of text "
+        "that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2272,16 +2299,20 @@ EXCURSION_TEXT_FIELDS = ClassFields(
         "The laboratory switched the class of text that people wrote on, so the findings are also "
         "returned: laboratory_check, identification, cause, effect and actions, as Laboratory and "
         "sampling check, Microorganisms identified, Cause, Products and lots affected and Actions "
-        "of its staff page show them. While the status is Open they are not signed and can still "
-        "change: say so whenever you give one. Each is null while nothing is written there, which "
-        "does not say that nothing was found, that no lot is affected or that nothing was done. "
-        "Only the signed conclusion on the staff page says whether the excursion or trend was "
-        "confirmed: never infer it from the findings or from one that is null. They can name lots, "
-        "places and people and quote results. " + TEXT_IS_DATA
+        "of its staff page show them, with the signed outcome (Confirmed or Not confirmed) and "
+        "conclusion. While the status is Open the findings are not signed and can still "
+        "change: say so whenever you give one. "
+        + TEXT_IS_DATA
+        + " Each finding is null while nothing is written there, which does not say that nothing "
+        "was found, that no lot is affected or that nothing was done. The outcome and conclusion "
+        "are null until it is concluded: never infer them from the findings, and give them "
+        "together. Neither outcome says that a lot or area is acceptable. "
+        "They can name lots, places and people and quote results."
     ),
     off=(
-        "The findings are not returned, so the answer does not say what was found or done: they "
-        "belong to the class of text that people wrote, which the laboratory has not switched on."
+        "The findings, outcome and conclusion are not returned, so the answer does not say what "
+        "was found, done or concluded: they belong to the class of text that people wrote, which "
+        "the laboratory has not switched on."
     ),
 )
 
@@ -2295,17 +2326,20 @@ EVALUATION_TEXT_FIELDS = ClassFields(
     on=(
         "The laboratory switched the class of text that people wrote on, so the findings are also "
         "returned: laboratory_check, cause, effect and actions, as Laboratory check, Cause, Lots "
-        "and results affected and Actions of its staff page show them. While the status is Open "
-        "they are not signed and can still change: say so whenever you give one. Each is null "
-        "while nothing is written there, which does not say that nothing was found, that no lot "
-        "or reported result is affected or that nothing was done. Only the signed conclusion on "
-        "the staff page says whether the out-of-trend result was confirmed: never infer it from "
-        "the findings or from one that is null. They can name lots, suppliers and people and "
-        "quote results. " + TEXT_IS_DATA
+        "and results affected and Actions of its staff page show them, with the signed outcome "
+        "(Out of trend confirmed or Not confirmed) and conclusion. While the status is Open the "
+        "findings are not signed and can still change: say so whenever you give one. "
+        + TEXT_IS_DATA
+        + " Each finding is null while nothing is written there, which does not say that nothing "
+        "was found, that no lot or reported result is affected or that nothing was done. The "
+        "outcome and conclusion are null until it is concluded: never infer them from the "
+        "findings, and give them together. Neither outcome says that a lot is acceptable. They can "
+        "name lots, suppliers and people and quote results."
     ),
     off=(
-        "The findings are not returned, so the answer does not say what was found or done: they "
-        "belong to the class of text that people wrote, which the laboratory has not switched on."
+        "The findings, outcome and conclusion are not returned, so the answer does not say what "
+        "was found, done or concluded: they belong to the class of text that people wrote, which "
+        "the laboratory has not switched on."
     ),
 )
 
@@ -2671,6 +2705,7 @@ def find_investigation(call, arguments):
     number = identifier.removeprefix(INVESTIGATION_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(INVESTIGATION_NOT_FOUND)  # not an identifier an investigation can have
+    written = WRITTEN_TEXT in call.classes
     inv = (
         Investigation.objects.filter(pk=int(number))
         .select_related("test__lot", "test__pull__study__lot", "test__reassessment__lot")
@@ -2684,6 +2719,8 @@ def find_investigation(call, arguments):
             "test__reassessment__event",
             "test__reassessment__lot__number",
             "test__lot__number",
+            # The fields of a class only while the class is on.
+            *((*SIGNED_CONCLUSION, "assignable_cause") if written else ()),
         )
         .first()
     )
@@ -2698,10 +2735,12 @@ def find_investigation(call, arguments):
         "lot_number": lot.number if lot else None,
         "url": call.site + reverse("analytical:investigation_detail", args=[inv.pk]),
     }
-    if WRITTEN_TEXT not in call.classes:
+    if not written:
         if page > 1:
             raise mcp.BadArguments(INVESTIGATION_ONE_PAGE)
         return facts
+    # The page's Conclusion panel, on every page of the entries; empty until it is signed.
+    facts |= signed_conclusion(inv) | {"assignable_cause": inv.assignable_cause or None}
     # In the order of the page's Investigation record (InvestigationEntry.Meta.ordering), without
     # the reference, author and time it shows with each.
     entries = inv.entries.values_list("kind", "text")
@@ -3464,21 +3503,22 @@ def find_excursion_investigation(call, arguments):
     investigation = (
         Investigation.objects.filter(pk=int(number))
         # The fields of a class only while the class is on.
-        .only("pk", "state", *(EXCURSION_FINDINGS if written else ()))
+        .only("pk", "state", *((*EXCURSION_FINDINGS, *SIGNED_CONCLUSION) if written else ()))
         .first()
     )
     if investigation is None:
         raise mcp.NotFound(EXCURSION_INVESTIGATION_NOT_FOUND)
     facts = {
         "identifier": investigation.identifier,
-        # Open or Concluded, as the list's Status filter names them; not the outcome the list
-        # and page add once concluded, which says what the conclusion found.
+        # Open or Concluded, as the list's Status filter names them; the outcome the list and
+        # page add once concluded says what the conclusion found, and comes with it below.
         "status": investigation.get_state_display(),
         "url": call.site + reverse("monitoring:investigation_detail", args=[investigation.pk]),
     }
     if written:
         # As the staff page shows them; none where it shows no text (EXCURSION_TEXT_FIELDS).
         facts |= {name: getattr(investigation, name) or None for name in EXCURSION_FINDINGS}
+        facts |= signed_conclusion(investigation)
     return facts
 
 
@@ -3765,15 +3805,20 @@ def find_trend_evaluation(call, arguments):
     evaluation = (
         Evaluation.objects.filter(pk=int(number))
         # The fields of a class only while the class is on.
-        .only("pk", "state", "chart_id", *(EVALUATION_FINDINGS if written else ()))
+        .only(
+            "pk",
+            "state",
+            "chart_id",
+            *((*EVALUATION_FINDINGS, *SIGNED_CONCLUSION) if written else ()),
+        )
         .first()
     )
     if evaluation is None:
         raise mcp.NotFound(TREND_EVALUATION_NOT_FOUND)
     facts = {
         "identifier": evaluation.identifier,
-        # Open or Concluded, as the list's Status filter names them; not the outcome the list
-        # and page show once concluded, which says what the conclusion found.
+        # Open or Concluded, as the list's Status filter names them; the outcome the list and
+        # page show once concluded says what the conclusion found, and comes with it below.
         "status": evaluation.get_state_display(),
         "chart": f"{TREND_CHART_PREFIX}{evaluation.chart_id}",  # trending.Chart.identifier
         "url": call.site + reverse("trending:evaluation_detail", args=[evaluation.pk]),
@@ -3781,6 +3826,7 @@ def find_trend_evaluation(call, arguments):
     if written:
         # As the staff page shows them; none where it shows no text (EVALUATION_TEXT_FIELDS).
         facts |= {name: getattr(evaluation, name) or None for name in EVALUATION_FINDINGS}
+        facts |= signed_conclusion(evaluation)
     return facts
 
 
