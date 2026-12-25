@@ -7,8 +7,8 @@ is checked with its look-ups in test_specification_method_lookups, the results c
 look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups and
 test_trend_lookups, the personnel records class with its look-ups in test_training_lookups, and
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
-test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups and
-test_investigation_lookups.
+test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
+test_investigation_lookups and test_certificate_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -326,6 +326,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("training_records", lookups.WRITTEN_TEXT),
         ("qualifications", lookups.WRITTEN_TEXT),
         ("investigations", lookups.WRITTEN_TEXT),
+        ("certificates", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
         ("impact_assessments", lookups.WRITTEN_TEXT),
         ("excursion_investigations", lookups.WRITTEN_TEXT),
@@ -389,12 +390,14 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["training_records"], [text, personnel]) == [personnel, text]
     assert lookups.classes_in_use(["qualifications"], [results, text]) == [text]
     assert lookups.classes_in_use(["investigations"], [results, text]) == [text]
+    assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["impact_assessments"], [results, text]) == [text]
     assert lookups.classes_in_use(["excursion_investigations"], [results, text]) == [text]
     assert lookups.classes_in_use(["trend_evaluations"], [results, text]) == [text]
     returning = (
         "investigations",
+        "certificates",
         "monitoring_points",
         "impact_assessments",
         "excursion_investigations",
@@ -423,7 +426,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 9, "seven look-ups of written text, two of personnel records"
+    assert len(checked) == 10, "eight look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -437,6 +440,14 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             description = lookups.TOOLS[name].offered_definition(classes)["description"]
             for caveat in caveats:
                 assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)
+    # Nor what the reason for a withdrawal does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_certificate"].offered_definition(classes)["description"]
+        for caveat in (
+            "It is null unless the status is Withdrawn.",
+            "never infer from it whether the lot may be used.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what a signed outcome does not say, and that none is signed while the record is open.
     for name, caveats in {
         "find_investigation": (

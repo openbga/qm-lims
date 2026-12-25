@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_investigation` adds `outcome`, `assignable_cause` and `conclusion` to the structured result, and `find_excursion_investigation` and `find_trend_evaluation` add `outcome` and `conclusion`. Each is null until the conclusion is signed, and `assignable_cause` also when none was written. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read why a certificate was withdrawn · Account access · 2026-12-25
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the **Reason for withdrawal**, as the certificate page shows it. A certificate that is not withdrawn has none. The withdrawal reference, who withdrew it and when, and the reason for an amendment are never returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_certificate` adds `withdrawal_reason` to the structured result. It is null unless the status is Withdrawn. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read the entries of an out-of-specification investigation · Account access · 2026-12-24
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Investigations** look-up also returns the entries of the investigation, oldest first, each with its kind (such as Laboratory assessment, Evidence or Authorized retest or resample) and its text, exactly as it was written and as **Investigation record** on the investigation page shows it. The trigger, conclusion and reference fields, and the author and time of an entry, are never returned as fields of their own. The class is off until an administrator signs it on; if it is already on in your laboratory, the entries are returned from the next call without a new signature. Entries can name lots, suppliers and people and quote results, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
