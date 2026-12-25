@@ -35,7 +35,7 @@ RECIPIENT = "Synthetic Customer Zeta"
 SCOPE_REASON = "Synthetic certificate issue"
 TEXT = lookups.WRITTEN_TEXT
 WITHDRAWN = "CoA-SYN-CERT-3-1"
-WITHDRAWAL_REASON = "Synthetic withdrawal reason kept off the look-up"
+WITHDRAWAL_REASON = "Synthetic withdrawal reason"
 # Each certificate of the fixture: its lot and its status on the staff certificate list.
 CERTIFICATES = {
     "CoA-SYN-CERT-1-1": ("SYN-CERT-1", "Issued"),
