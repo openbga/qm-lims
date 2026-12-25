@@ -440,12 +440,13 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             description = lookups.TOOLS[name].offered_definition(classes)["description"]
             for caveat in caveats:
                 assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)
-    # Nor what the reason for a withdrawal does not say.
+    # Nor what the reasons for an amendment and a withdrawal do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_certificate"].offered_definition(classes)["description"]
         for caveat in (
-            "It is null unless the status is Withdrawn.",
-            "never infer from it whether the lot may be used.",
+            "amendment_reason is null if it was never amended; a withdrawn certificate keeps it.",
+            "withdrawal_reason is null unless the status is Withdrawn.",
+            "Never infer from them whether the lot may be used or what else changed.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what a signed outcome does not say, and that none is signed while the record is open.

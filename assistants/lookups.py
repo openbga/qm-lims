@@ -63,8 +63,8 @@ GROUPS = {
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
         "analysis named by its exact number, without its scope or contents, its recipient only "
-        "with the suppliers and recipients class and the reason it was withdrawn only with the "
-        "class of text that people wrote"
+        "with the suppliers and recipients class and the reasons it was last amended and "
+        "withdrawn only with the class of text that people wrote"
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
@@ -193,7 +193,7 @@ CLASSES = {
         "Qualifications look-up, the activity or method and the scope of the qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
-        "with the Certificates look-up, the reason a certificate was withdrawn, "
+        "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
         "assessments look-up, the title of the assessment, what happened and the reason it was "
         "concluded or withdrawn, with the Excursion "
@@ -921,6 +921,7 @@ FIND_CERTIFICATE = {
             # on.
             "recipient": {"type": ["string", "null"]},
             # The class of text that people wrote (CERTIFICATE_TEXT_FIELDS): only while it is on.
+            "amendment_reason": {"type": ["string", "null"]},
             "withdrawal_reason": {"type": ["string", "null"]},
         },
         "required": ["number", "status", "lot_number", "url"],
@@ -2170,19 +2171,20 @@ TEXT_IS_DATA = (
 CERTIFICATE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so withdrawal_reason (the "
-        "reason quality signed when it withdrew the certificate) is also returned, as Reason for "
-        "withdrawal of its staff page shows it. "
+        "The laboratory switched the class of text that people wrote on, so amendment_reason and "
+        "withdrawal_reason (the reasons quality signed for the latest amendment and for the "
+        "withdrawal) are also returned, as its staff page shows them. "
         + TEXT_IS_DATA
-        + " It is null unless the status is Withdrawn. It says why this certificate is no longer "
-        "valid: never infer from it whether the lot may be used. It can name lots, recipients, "
-        "suppliers and people and quote results. The withdrawal reference, who withdrew it and "
-        "when, and the reason for an amendment are not returned."
+        + " amendment_reason is null if it was never amended; a withdrawn certificate keeps it. "
+        "withdrawal_reason is null unless the status is Withdrawn. Never infer from them whether "
+        "the lot may be used or what else changed. They can name lots, recipients, suppliers and "
+        "people and quote results. Reasons for the first issue and earlier amendments, remarks, "
+        "the withdrawal reference, who signed and when are not returned."
     ),
     off=(
-        "The reason for a withdrawal is not returned, so the answer does not say why a "
-        "certificate was withdrawn: it belongs to the class of text that people wrote, which the "
-        "laboratory has not switched on."
+        "The reasons for an amendment and a withdrawal are not returned, so the answer does not "
+        "say why a certificate was amended or withdrawn: they belong to the class of text that "
+        "people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2981,8 +2983,10 @@ def find_certificate(call, arguments):
         "certificate number",
         CERTIFICATE_NOT_FOUND,
     )
+    from django.db.models import OuterRef, Subquery
+
     from reporting import services as staff_rules
-    from reporting.models import Report
+    from reporting.models import Report, ReportVersion
 
     try:
         # The rule of the staff certificate list and page (reporting.views.report_list and
@@ -2991,9 +2995,16 @@ def find_certificate(call, arguments):
     except PermissionDenied:
         raise mcp.NotFound(CERTIFICATE_NOT_FOUND) from None
     written = WRITTEN_TEXT in call.classes
+    found = Report.objects.filter(number=number)
+    if written:
+        # In the query of the status, so that both are of one moment; the files and the frozen
+        # evidence of the version are never read.
+        amendments = ReportVersion.objects.filter(report=OuterRef("pk"), kind="amendment")
+        found = found.annotate(
+            amendment_reason=Subquery(amendments.order_by("-number").values("reason")[:1])
+        )
     report = (
-        Report.objects.filter(number=number)
-        .select_related("lot")
+        found.select_related("lot")
         .only(
             "pk",
             "number",
@@ -3019,9 +3030,10 @@ def find_certificate(call, arguments):
         # certificate names no recipient.
         facts["recipient"] = report.recipient or None
     if written:
-        # As Reason for withdrawal on the staff certificate page shows it
-        # (CERTIFICATE_TEXT_FIELDS); only a withdrawn certificate has one
-        # (report_withdrawal_details).
+        # As the staff certificate page shows them (CERTIFICATE_TEXT_FIELDS): Reason of the newest
+        # row of its Versions table when that is an amendment, and Reason for withdrawal, which
+        # only a withdrawn certificate has (report_withdrawal_details).
+        facts["amendment_reason"] = report.amendment_reason
         facts["withdrawal_reason"] = report.withdrawal_reason or None
     return facts
 

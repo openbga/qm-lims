@@ -27,8 +27,8 @@ controlled procedure, suitability evidence and suitable resources of that versio
 specifications and methods class of fields. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, its recipient only with
-the suppliers and recipients class of fields and the reason it was withdrawn only with the class
-of text that people wrote. The Stability studies group returns the
+the suppliers and recipients class of fields and the reasons it was last amended and withdrawn
+only with the class of text that people wrote. The Stability studies group returns the
 identifier, state, protocol, lot number and staff link of a stability study named by its exact
 identifier, with the reviewed results of its time points and whether they conform only with the
 results class of fields, without its acceptance criteria, dates, trends, reports or people. The
