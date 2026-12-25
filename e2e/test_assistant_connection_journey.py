@@ -755,7 +755,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "url": base + reverse("reporting:detail", args=[certificate.pk]),
             # The suppliers and recipients class is on: as Issued to on the staff page.
             "recipient": "Synthetic Customer A",
-            # The class of text that people wrote is on. Only a withdrawn certificate has a reason.
+            # The class of text that people wrote is on. Only an amended or a withdrawn
+            # certificate has a reason.
+            "amendment_reason": None,
             "withdrawal_reason": None,
         }
         page.goto(certified["url"])

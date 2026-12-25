@@ -6,7 +6,7 @@ title: A connected AI assistant can read why a certificate was withdrawn
 area: Account access
 link: assistants:access
 ---
-While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the **Reason for withdrawal**, as the certificate page shows it. A certificate that is not withdrawn has none. The withdrawal reference, who withdrew it and when, and the reason for an amendment are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the **Reason for withdrawal**, as the certificate page shows it. A certificate that is not withdrawn has none. The withdrawal reference and who withdrew it and when are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
 ## Technical notes
 

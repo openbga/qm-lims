@@ -911,9 +911,19 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_investigation` adds `outcome`, `assignable_cause` and `conclusion` to the structured result, and `find_excursion_investigation` and `find_trend_evaluation` add `outcome` and `conclusion`. Each is null until the conclusion is signed, and `assignable_cause` also when none was written. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read why a certificate was amended · Account access · 2026-12-25
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the reason signed for the latest amendment, as **Versions** on the certificate page lists it. A certificate that was never amended has none, and a withdrawn certificate keeps it. The reasons for the first issue and earlier amendments, the remarks, and who signed and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_certificate` adds `amendment_reason` to the structured result, beside `withdrawal_reason`. It is null for a certificate that was never amended. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read why a certificate was withdrawn · Account access · 2026-12-25
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the **Reason for withdrawal**, as the certificate page shows it. A certificate that is not withdrawn has none. The withdrawal reference, who withdrew it and when, and the reason for an amendment are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the **Reason for withdrawal**, as the certificate page shows it. A certificate that is not withdrawn has none. The withdrawal reference and who withdrew it and when are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
