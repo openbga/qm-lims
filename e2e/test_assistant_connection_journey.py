@@ -755,6 +755,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "url": base + reverse("reporting:detail", args=[certificate.pk]),
             # The suppliers and recipients class is on: as Issued to on the staff page.
             "recipient": "Synthetic Customer A",
+            # The class of text that people wrote is on. Only a withdrawn certificate has a reason.
+            "withdrawal_reason": None,
         }
         page.goto(certified["url"])
         expect(page.get_by_role("heading", name="CoA-LOT-TEST-002-1")).to_be_visible()

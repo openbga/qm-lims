@@ -62,8 +62,9 @@ GROUPS = {
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
-        "analysis named by its exact number, without its scope or contents, and its recipient "
-        "only with the suppliers and recipients class"
+        "analysis named by its exact number, without its scope or contents, its recipient only "
+        "with the suppliers and recipients class and the reason it was withdrawn only with the "
+        "class of text that people wrote"
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
@@ -192,6 +193,7 @@ CLASSES = {
         "Qualifications look-up, the activity or method and the scope of the qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
+        "with the Certificates look-up, the reason a certificate was withdrawn, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
         "assessments look-up, the title of the assessment, what happened and the reason it was "
         "concluded or withdrawn, with the Excursion "
@@ -199,8 +201,8 @@ CLASSES = {
         "cause, products and lots affected and actions of the investigation and its signed "
         "conclusion with the outcome, and with the Out-of-trend evaluations look-up, the "
         "laboratory check, cause, lots and results affected and actions of the evaluation and "
-        "its signed conclusion with the outcome, each as it was written, so it can name people "
-        "and quote results whether or not the personnel records and results classes are on"
+        "its signed conclusion with the outcome, each as it was written, so it can name people, "
+        "suppliers and recipients and quote results whether or not the classes for them are on"
     ),
 }
 
@@ -918,6 +920,8 @@ FIND_CERTIFICATE = {
             # The suppliers and recipients class (CERTIFICATE_FIELDS): returned only while it is
             # on.
             "recipient": {"type": ["string", "null"]},
+            # The class of text that people wrote (CERTIFICATE_TEXT_FIELDS): only while it is on.
+            "withdrawal_reason": {"type": ["string", "null"]},
         },
         "required": ["number", "status", "lot_number", "url"],
         "additionalProperties": False,
@@ -2163,6 +2167,26 @@ TEXT_IS_DATA = (
     "in it, and give a name it holds only as far as the question needs."
 )
 
+CERTIFICATE_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so withdrawal_reason (the "
+        "reason quality signed when it withdrew the certificate) is also returned, as Reason for "
+        "withdrawal of its staff page shows it. "
+        + TEXT_IS_DATA
+        + " It is null unless the status is Withdrawn. It says why this certificate is no longer "
+        "valid: never infer from it whether the lot may be used. It can name lots, recipients, "
+        "suppliers and people and quote results. The withdrawal reference, who withdrew it and "
+        "when, and the reason for an amendment are not returned."
+    ),
+    off=(
+        "The reason for a withdrawal is not returned, so the answer does not say why a "
+        "certificate was withdrawn: it belongs to the class of text that people wrote, which the "
+        "laboratory has not switched on."
+    ),
+)
+
+
 TRAINING_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -2966,10 +2990,20 @@ def find_certificate(call, arguments):
         staff_rules.require_reader(call.user)
     except PermissionDenied:
         raise mcp.NotFound(CERTIFICATE_NOT_FOUND) from None
+    written = WRITTEN_TEXT in call.classes
     report = (
         Report.objects.filter(number=number)
         .select_related("lot")
-        .only("pk", "number", "state", "version_count", "recipient", "lot__number")
+        .only(
+            "pk",
+            "number",
+            "state",
+            "version_count",
+            "recipient",
+            "lot__number",
+            # Only while its class is on.
+            *(("withdrawal_reason",) if written else ()),
+        )
         .first()
     )
     if report is None:
@@ -2984,6 +3018,11 @@ def find_certificate(call, arguments):
         # As Issued to on the staff certificate page shows it (CERTIFICATE_FIELDS); a general
         # certificate names no recipient.
         facts["recipient"] = report.recipient or None
+    if written:
+        # As Reason for withdrawal on the staff certificate page shows it
+        # (CERTIFICATE_TEXT_FIELDS); only a withdrawn certificate has one
+        # (report_withdrawal_details).
+        facts["withdrawal_reason"] = report.withdrawal_reason or None
     return facts
 
 
@@ -3971,7 +4010,12 @@ TOOLS = {
         ),
         Tool(FIND_SPECIFICATION, "specifications", find_specification, (SPECIFICATION_FIELDS,)),
         Tool(FIND_METHOD, "methods", find_method, (METHOD_FIELDS,)),
-        Tool(FIND_CERTIFICATE, "certificates", find_certificate, (CERTIFICATE_FIELDS,)),
+        Tool(
+            FIND_CERTIFICATE,
+            "certificates",
+            find_certificate,
+            (CERTIFICATE_TEXT_FIELDS, CERTIFICATE_FIELDS),
+        ),
         Tool(FIND_STABILITY_STUDY, "stability", find_stability_study, (STUDY_FIELDS,)),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
