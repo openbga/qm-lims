@@ -86,8 +86,9 @@ GROUPS = {
     ),
     "impact_assessments": (
         "Impact assessments: the identifier, cause, status and staff page of an impact "
-        "assessment named by its exact identifier, without its records or decisions, and its "
-        "title and what happened only with the class of text that people wrote"
+        "assessment named by its exact identifier, without its records or the decision on each, "
+        "and its title, what happened and the reason it was concluded or withdrawn only with the "
+        "class of text that people wrote"
     ),
     "nonconformances": (
         "Nonconformances: the investigations and impact assessments that show a nonconformance "
@@ -191,7 +192,8 @@ CLASSES = {
         "Qualifications look-up, the activity or method and the scope of the qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
-        "assessments look-up, the title of the assessment and what happened, with the Excursion "
+        "assessments look-up, the title of the assessment, what happened and the reason it was "
+        "concluded or withdrawn, with the Excursion "
         "investigations look-up, the laboratory and sampling check, microorganisms identified, "
         "cause, products and lots affected and actions of the investigation, and with the "
         "Out-of-trend evaluations look-up, the laboratory check, cause, lots and results affected "
@@ -1154,9 +1156,10 @@ FIND_IMPACT_ASSESSMENT = {
         "period of concern, the tests, lots, stability studies and certificates it names, the "
         "decision on each, the holds placed through it and its nonconformance. Concluded does "
         "not say whether any record was found affected, and an assessment changes none of the "
-        "records it names. No date, record, decision or reference is returned as a field, and the "
-        "title and what happened only with the class of text that people wrote. Read only: "
-        "nothing is changed or signed."
+        "records it names. No date, record, decision on a record or reference is returned as a "
+        "field, and the title, what happened and the reason for the decision that closed the "
+        "assessment only with the class of text that people wrote. Read only: nothing is changed "
+        "or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1181,6 +1184,7 @@ FIND_IMPACT_ASSESSMENT = {
             # The class of text that people wrote (ASSESSMENT_TEXT_FIELDS): only while it is on.
             "title": {"type": "string"},
             "what_happened": {"type": "string"},
+            "decision_reason": {"type": ["string", "null"]},
         },
         "required": ["identifier", "cause", "status", "url"],
         "additionalProperties": False,
@@ -2208,19 +2212,23 @@ ASSESSMENT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so title (the problem in "
-        "a few words) and what_happened (what happened, how and when it was found) are also "
-        "returned, as the heading of its staff page after the identifier and What happened show "
-        "them. "
+        "a few words), what_happened (what happened, how and when it was found) and "
+        "decision_reason (the reason signed when it was concluded or withdrawn) are also "
+        "returned, as the heading of its staff page after the identifier, What happened and "
+        "Reason for the decision show them. "
         + TEXT_IS_DATA
-        + " Both were written when the assessment was started and never change, so they give the "
-        "problem as it was seen then and not what the assessment found: never infer from them "
-        "which records are affected or what was concluded. They can name lots, instruments, "
-        "suppliers, places and people and quote dates and results."
+        + " The title and what happened were written when the assessment was started and never "
+        "change, so they give the problem as it was seen then and not what the assessment found. "
+        "The reason is null while the status is Open, which does not say that no record is "
+        "affected. Give it with the status: under Withdrawn it says why the assessment was "
+        "withdrawn, not that nothing was affected. Never infer from any of them which records are "
+        "affected: only the staff page shows the decision on each. They can name lots, "
+        "instruments, suppliers, places and people and quote dates and results."
     ),
     off=(
-        "The title and what happened are not returned, so the answer does not say what the "
-        "problem was: they belong to the class of text that people wrote, which the laboratory "
-        "has not switched on."
+        "The title, what happened and the reason for the decision are not returned, so the answer "
+        "does not say what the problem was or why the assessment was concluded or withdrawn: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -3179,7 +3187,12 @@ def find_impact_assessment(call, arguments):
     assessment = (
         Assessment.objects.filter(pk=int(number))
         # The fields of a class only while the class is on.
-        .only("pk", "cause", "state", *(("title", "description") if written else ()))
+        .only(
+            "pk",
+            "cause",
+            "state",
+            *(("title", "description", "decision_reason") if written else ()),
+        )
         .first()
     )
     if assessment is None:
@@ -3192,9 +3205,11 @@ def find_impact_assessment(call, arguments):
         "url": call.site + reverse("impact:detail", args=[assessment.pk]),
     }
     if written:
-        # As the heading and What happened of the staff page show them (ASSESSMENT_TEXT_FIELDS).
+        # As the heading, What happened and Reason for the decision of the staff page show them
+        # (ASSESSMENT_TEXT_FIELDS). An open assessment has no decision (impact_guard_assessment).
         facts["title"] = assessment.title
         facts["what_happened"] = assessment.description
+        facts["decision_reason"] = assessment.decision_reason or None
     return facts
 
 
