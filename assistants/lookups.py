@@ -2261,16 +2261,17 @@ INVESTIGATION_TEXT_FIELDS = ClassFields(
     on=(
         "The laboratory switched the class of text that people wrote on, so the outcome, "
         "assignable_cause and conclusion that quality signed, as Conclusion of its staff page "
-        "shows them, and the entries, oldest first, as Investigation record lists them, are also "
-        "returned: each entry with its kind (Laboratory assessment, Hypothesis or test plan, "
-        "Evidence, Escalation, Authorized retest or resample, or Impact on other lots or "
-        # Early in the note: a client can cut a long description short.
-        "products) and its text. "
+        "shows them, and the entries, oldest first, as Investigation record lists them, each with "
+        # The warning and what the outcome does not say come early in the note: a client can cut
+        # a long description short.
+        "its kind and text, are also returned. "
         + TEXT_IS_DATA
-        + " The outcome is Out-of-specification result confirmed or Original result invalidated: "
-        "assignable cause: give it with the conclusion. Neither says that a lot conforms or may "
-        "be used. All three are null until the status is Closed, and assignable_cause also when "
-        "none was written: never infer them from the entries. "
+        + " The three signed fields are null until the status is Closed: never infer them from the "
+        "entries. No outcome says that a lot conforms or may be used. Give the outcome with the "
+        "conclusion: it is 'Out-of-specification result confirmed' or 'Original result "
+        "invalidated: assignable cause'. Once it is Closed, assignable_cause is null when none was "
+        "written. The kind of an entry is Laboratory assessment, Hypothesis or test plan, "
+        "Evidence, Escalation, Authorized retest or resample, or Impact on other lots or products. "
         "The text of an escalation is the reason for Phase II, and that of an authorized "
         "retest or resample the reason quality signed for it, not its result. No other entry is "
         "signed. An entry is never changed: a later one can correct or contradict an earlier one, "
@@ -2302,9 +2303,10 @@ EXCURSION_TEXT_FIELDS = ClassFields(
         "conclusion. While the status is Open the findings are not signed and can still "
         "change: say so whenever you give one. "
         + TEXT_IS_DATA
-        + " Each is null while nothing is written there, which does not say that nothing was "
-        "found, that no lot is affected or that nothing was done. The outcome and conclusion are "
-        "null until it is concluded: never infer them from the findings, and give them together. "
+        + " Each finding is null while nothing is written there, which does not say that nothing "
+        "was found, that no lot is affected or that nothing was done. The outcome and conclusion "
+        "are null until it is concluded: never infer them from the findings, and give them "
+        "together. Neither outcome says that a lot or area is acceptable. "
         "They can name lots, places and people and quote results."
     ),
     off=(
@@ -2328,10 +2330,11 @@ EVALUATION_TEXT_FIELDS = ClassFields(
         "(Out of trend confirmed or Not confirmed) and conclusion. While the status is Open the "
         "findings are not signed and can still change: say so whenever you give one. "
         + TEXT_IS_DATA
-        + " Each is null while nothing is written there, which does not say that nothing was "
-        "found, that no lot or reported result is affected or that nothing was done. The outcome "
-        "and conclusion are null until it is concluded: never infer them from the findings, and "
-        "give them together. They can name lots, suppliers and people and quote results."
+        + " Each finding is null while nothing is written there, which does not say that nothing "
+        "was found, that no lot or reported result is affected or that nothing was done. The "
+        "outcome and conclusion are null until it is concluded: never infer them from the "
+        "findings, and give them together. Neither outcome says that a lot is acceptable. They can "
+        "name lots, suppliers and people and quote results."
     ),
     off=(
         "The findings, outcome and conclusion are not returned, so the answer does not say what "

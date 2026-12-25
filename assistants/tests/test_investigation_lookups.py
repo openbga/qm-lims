@@ -326,7 +326,7 @@ def test_each_role_allowed_reads_only_what_its_investigation_page_shows(
             "url": staff_link(inv),
         }, key
         # The staff pages show the same status while the investigation is open; once it is
-        # concluded they add the outcome, which the look-up withholds.
+        # concluded they add the outcome, which the status leaves out.
         shown = SHOWN[key]
         # The list has one row for the investigation: it begins with the identifier and that
         # status, and holds the lot (the equipment for a cleaning sample) and the test with
