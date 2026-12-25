@@ -388,6 +388,10 @@ def test_the_text_class_adds_the_signed_reasons_and_switching_it_off_removes_the
         "recipient": RECIPIENT,
         **reasons(withdrawal=WITHDRAWAL_REASON),
     }
+    assert facts_of(client, token, AMENDED) == amended | {
+        "recipient": RECIPIENT,
+        **reasons(AMENDMENT_REASON),
+    }
     sign(users["admin"], classes=[c for c in lookups.CLASSES if c != TEXT])
     assert facts_of(client, token, WITHDRAWN) == base | {"recipient": RECIPIENT}
     assert facts_of(client, token, AMENDED) == amended | {"recipient": RECIPIENT}
