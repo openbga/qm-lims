@@ -1224,6 +1224,8 @@ def test_with_the_results_class_nothing_else_of_the_results_comes(
 ):
     facts = answer(client, results_on, records["chart"])
     text = json.dumps({name: facts[name] for name in facts if name not in NUMBERED})
+    # The number of an evaluation is the database's, and can hold the digits of a withheld value.
+    text = re.sub(r"\bOOT-\d+", "OOT", text)
     for withheld in (
         "syn-trend-api",
         "Synthetic",  # names, findings and what people wrote
