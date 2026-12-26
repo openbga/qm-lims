@@ -57,7 +57,7 @@ returns the code, kind, status (in use or retired), whether approved limits are 
 a draft is pending and staff link of a monitoring point named by its exact code, without its
 excursions or trend alerts; its version of limits in force with the classification, basis, trend
 rules and limits of that version comes only with the specifications and methods class of fields,
-and its name and area only with the class of text that people wrote. The Trend charts group returns
+and its name, area and the reason it was retired only with the class of text that people wrote. The Trend charts group returns
 the identifier, kind, test code, whether an approved version is in force, whether a draft is
 pending and staff link of a trend chart named by its exact identifier, without dates or people, its
 latest results and which of them raised an out-of-trend alert only with the results class of

@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_lot` adds `decision_reason` to the structured result. It is null unless the lot is rejected or cancelled. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read why a monitoring point was retired · Account access · 2026-12-26
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the reason a point was retired, as the **Retired** notice of its page shows it. A point in use has none. The description, and who retired the point and when, are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name places and people and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_monitoring_point` adds `retirement_reason` to the structured result, beside `name` and `area`. It is null while the point is in use. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read how an investigation or out-of-trend evaluation was concluded · Account access · 2026-12-25
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Investigations**, **Excursion investigations** and **Out-of-trend evaluations** look-ups also return the signed **Outcome** and **Conclusion**, as the page of the record shows them, and for an out-of-specification investigation the **Assignable cause**. An open record has none. The nonconformance, the quality-system reference and the impact assessment are never returned with them. The class is off until an administrator signs it on; if it is already on in your laboratory, the conclusions are returned from the next call without a new signature. They can name lots, suppliers, places and people and quote results, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
@@ -1004,7 +1014,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the name and area of a monitoring point · Account access · 2026-12-23
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the name and area of the point, exactly as they were typed and as its page shows them. The description and the reason a point was retired are never returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the name and area are returned from the next call without a new signature. A name can say who is sampled at a personnel point, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the name and area of the point, exactly as they were typed and as its page shows them. The description is not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the name and area are returned from the next call without a new signature. A name can say who is sampled at a personnel point, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 

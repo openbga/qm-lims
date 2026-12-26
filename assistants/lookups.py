@@ -114,8 +114,8 @@ GROUPS = {
         "draft is pending and staff page of an environmental or utility monitoring point named "
         "by its exact code, without its excursions or trend alerts; its version of limits in "
         "force with the classification, basis, trend rules and limits of that version comes only "
-        "with the specifications and methods class, and its name and area only with the class of "
-        "text that people wrote"
+        "with the specifications and methods class, and its name, area and the reason it was "
+        "retired only with the class of text that people wrote"
     ),
     "trend_charts": (
         "Trend charts: the identifier, kind, test code, whether an approved version is in "
@@ -199,7 +199,8 @@ CLASSES = {
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
-        "with the Monitoring points look-up, the name and area of the point, with the Impact "
+        "with the Monitoring points look-up, the name and area of the point and the reason it "
+        "was retired, with the Impact "
         "assessments look-up, the title of the assessment, what happened, the reason it was "
         "concluded or withdrawn and its records, each with the decision, the reason for it and "
         "the follow-up, with the Excursion "
@@ -1452,8 +1453,9 @@ FIND_MONITORING_POINT = {
         "excursion, trend alert, sample, reading, date or record of who created or retired it is "
         "returned, and In use does not say that the point has no excursion or trend alert "
         "waiting. The version in force with its classification, basis, trend rules and limits is "
-        "returned only with the specifications and methods class, and the name and area only "
-        "with the class of text that people wrote. Monitoring samples are found with "
+        "returned only with the specifications and methods class, and the name, area and "
+        "reason it was retired only with the class of text that people wrote. Monitoring samples "
+        "are found with "
         "find_monitoring_sample. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
@@ -1525,6 +1527,7 @@ FIND_MONITORING_POINT = {
             # The class of text that people wrote (POINT_TEXT_FIELDS): only while it is on.
             "name": {"type": "string"},
             "area": {"type": "string"},
+            "retirement_reason": {"type": ["string", "null"]},
         },
         "required": ["code", "kind", "status", "limits", "draft_pending", "url"],
         "additionalProperties": False,
@@ -2292,18 +2295,20 @@ POINT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so the name (what is "
-        "sampled there, in a few words) and the area (the room or area, or the water loop or gas "
-        "system, the point belongs to) are also returned, as Name and Area of its staff page "
-        "show them. "
+        "sampled there), the area (the room or area, or the water loop or gas system, the point "
+        "belongs to) and retirement_reason (why quality retired it) are also returned, as its "
+        "staff page shows them. "
         + TEXT_IS_DATA
-        + " Both were written when the point was created and never change, so they do not say what "
-        "the area is used for now. They are not the classification of the area, even when they "
-        "mention one: that belongs to the version of the limits in force."
+        + " retirement_reason is null while the status is In use; it is not signed and does not "
+        "say that every excursion at the point was investigated. "
+        "Name and area never change, so they do not say what the area is used for now. They are "
+        "not its classification, even if they mention one: that belongs to the version of the "
+        "limits in force."
     ),
     off=(
-        "The name and area are not returned, so the answer does not say where the point is: they "
-        "belong to the class of text that people wrote, which the laboratory has not switched "
-        "on."
+        "The name, area and reason it was retired are not returned, so the answer does not say "
+        "where the point is or why it was retired: they belong to the class of text that people "
+        "wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -3733,10 +3738,11 @@ def find_monitoring_point(call, arguments):
     except PermissionDenied:
         raise mcp.NotFound(MONITORING_POINT_NOT_FOUND) from None
     written = WRITTEN_TEXT in call.classes
+    text = ("name", "area", "retire_reason") if written else ()
     point = (
         Point.objects.filter(code=code)
         # The fields of a class only while the class is on.
-        .only("pk", "code", "kind", "retired_at", *(("name", "area") if written else ()))
+        .only("pk", "code", "kind", "retired_at", *text)
         .annotate(
             # The Version drafted choice of the list's Status filter.
             drafts=Exists(Limits.objects.filter(point=OuterRef("pk"), state=Limits.State.DRAFT))
@@ -3758,8 +3764,12 @@ def find_monitoring_point(call, arguments):
         "url": call.site + reverse("monitoring:point_detail", args=[point.pk]),
     }
     if written:
-        # As Name and Area of the staff page show them (POINT_TEXT_FIELDS).
-        facts |= {"name": point.name, "area": point.area}
+        # As Name, Area and the Retired notice of the staff page show them (POINT_TEXT_FIELDS).
+        facts |= {
+            "name": point.name,
+            "area": point.area,
+            "retirement_reason": point.retire_reason or None,
+        }
     if SPECIFICATIONS_METHODS not in call.classes:
         if page > 1:
             raise mcp.BadArguments(MONITORING_POINT_ONE_PAGE)
