@@ -554,6 +554,39 @@ def test_the_reason_of_a_release_and_the_rest_of_the_decision_are_withheld(
             assert withheld not in text
 
 
+def test_a_signature_on_another_record_with_the_same_number_is_never_read(
+    client, users, lot_lookups, decided
+):
+    """Object ids are plain numbers: a record of another kind can have the lot's, and be signed
+    with the same meaning, earlier."""
+    signature = ElectronicSignature.objects.get(
+        object_type="quality.lot", object_id=str(decided[REJECTED].pk), meaning="rejected"
+    )
+    other = "Synthetic: the sample arrived warm"
+    event = AuditEvent.objects.create(
+        actor=users["quality"],
+        action="signed.rejected",
+        object_type="sampling.samplereceipt",
+        object_id=signature.object_id,
+        reason=other,
+    )
+    ElectronicSignature.objects.create(
+        signer=users["quality"],
+        signer_name="Test quality",
+        signed_at=signature.signed_at - timedelta(minutes=1),
+        meaning="rejected",
+        object_type=event.object_type,
+        object_id=event.object_id,
+        revision=2,
+        content={},
+        content_hash="0" * 64,
+        audit_event=event,
+    )
+    sign(users["admin"], classes=[TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    assert facts_of(client, token, REJECTED)["decision_reason"] == REJECTION_REASON
+
+
 def test_a_person_who_may_not_open_the_lot_gets_no_reason(
     client, users, lot_lookups, decided, monkeypatch
 ):

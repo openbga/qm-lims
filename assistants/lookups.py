@@ -192,10 +192,10 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected or cancelled as received in error, with the Training records look-up, the "
-        "activity or method, the "
-        "procedure or course and the trainer or assessor of the training, with the "
-        "Qualifications look-up, the activity or method and the scope of the qualification, "
+        "rejected, or cancelled as received in error, with the Training records look-up, the "
+        "activity or method, the procedure or course and the trainer or assessor of the "
+        "training, with the Qualifications look-up, the activity or method and the scope of the "
+        "qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
@@ -2221,7 +2221,8 @@ LOT_TEXT_FIELDS = ClassFields(
         "of the lot does not show that reason, so it is not returned. Never infer from "
         "decision_reason which tests failed or what was done with the material. It can name "
         "lots, suppliers and people and quote results. The grounds of a rejection, the record in "
-        "the quality system, the tests at the rejection, who signed and when are not returned."
+        "the quality system, the tests at the rejection, what stood in the way of release, who "
+        "signed and when are not returned."
     ),
     off=(
         "The reason for a rejection or cancellation is not returned, so the answer does not say "
