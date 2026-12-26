@@ -453,7 +453,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "Never infer from decision_reason which tests failed",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # Nor what the reason a monitoring point was retired does not say.
+    # Nor what the text of a monitoring point does not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_monitoring_point"].offered_definition(classes)[
             "description"
@@ -461,8 +461,10 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         for caveat in (
             "retirement_reason is null while the status is In use",
             "does not say that every excursion at the point was investigated.",
-            "They are not its classification, even if they mention one: that belongs to the "
-            "version of the limits in force.",
+            "description is null when none was written.",
+            "they do not say what the area is used for or how the point is sampled now.",
+            "They are not its classification or limits, even if they mention them: those belong "
+            "to the version in force.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons for an amendment and a withdrawal do not say.

@@ -417,7 +417,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     # A monitoring sample with an excursion awaiting review, and its open investigation.
     em_people = make_people(django_user_model)
-    em_point, _limits = make_point(em_people, code="SYN-EM-01")
+    em_point, _limits = make_point(
+        em_people, code="SYN-EM-01", description="Synthetic: 1 m above the floor, by the door"
+    )
     old_point, _limits = make_point(em_people, code="SYN-EM-02")
     old_point.refresh_from_db()
     monitoring.retire_point(
@@ -1099,10 +1101,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # So is the class of text that people wrote: as the staff page shows them.
             "name": em_point.name,
             "area": em_point.area,
+            "description": em_point.description,
             "retirement_reason": None,  # in use
         }
         page.goto(point_facts["url"])
-        for text in (em_point.name, em_point.area):
+        for text in (em_point.name, em_point.area, em_point.description):
             expect(page.locator("dd").filter(has_text=text).first).to_be_visible()
         expect(page.get_by_role("heading", name=re.compile("SYN-EM-01")).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-monitoring-point-page.png"), full_page=True)
@@ -1116,6 +1119,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "Retired",
             "Synthetic: the room was rebuilt",
         )
+        assert retired["description"] is None  # none was written
         page.goto(retired["url"])
         # The Retired notice; the History of the page repeats the reason.
         expect(

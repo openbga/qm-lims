@@ -79,7 +79,9 @@ def add_line(limits, actor, **values):
     )
 
 
-def make_point(people, *, code="SYN-B-01", kind="air_active", lines=None, approved=True):
+def make_point(
+    people, *, code="SYN-B-01", kind="air_active", description="", lines=None, approved=True
+):
     """A point with a version of limits, approved unless told otherwise."""
     point = services.create_point(
         actor=people["author"],
@@ -88,7 +90,7 @@ def make_point(people, *, code="SYN-B-01", kind="air_active", lines=None, approv
         name="Synthetic air sampler position",
         area="Synthetic grade B room",
         kind=kind,
-        description="",
+        description=description,
     )
     limits = services.draft_limits(
         actor=people["author"],
