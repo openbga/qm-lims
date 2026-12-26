@@ -418,6 +418,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     # A monitoring sample with an excursion awaiting review, and its open investigation.
     em_people = make_people(django_user_model)
     em_point, _limits = make_point(em_people, code="SYN-EM-01")
+    old_point, _limits = make_point(em_people, code="SYN-EM-02")
+    old_point.refresh_from_db()
+    monitoring.retire_point(
+        actor=em_people["author"],
+        point=old_point,
+        expected_revision=old_point.revision,
+        reason="Synthetic: the room was rebuilt",
+    )
     em_sample = log(em_people, em_point)
     read(em_people, em_sample, {"viable-air": ("", "15")})
     em_investigation = monitoring.open_investigation(
@@ -1091,12 +1099,26 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # So is the class of text that people wrote: as the staff page shows them.
             "name": em_point.name,
             "area": em_point.area,
+            "retirement_reason": None,  # in use
         }
         page.goto(point_facts["url"])
         for text in (em_point.name, em_point.area):
             expect(page.locator("dd").filter(has_text=text).first).to_be_visible()
         expect(page.get_by_role("heading", name=re.compile("SYN-EM-01")).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-monitoring-point-page.png"), full_page=True)
+        retired = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_monitoring_point", "arguments": {"code": "SYN-EM-02"}},
+        ).json()["result"]["structuredContent"]
+        assert (retired["status"], retired["retirement_reason"]) == (
+            "Retired",
+            "Synthetic: the room was rebuilt",
+        )
+        page.goto(retired["url"])
+        expect(page.get_by_text(retired["retirement_reason"])).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-retired-point-page.png"), full_page=True)
         page.goto(base + reverse("monitoring:point_list") + "?status=in_use")
         expect(page.get_by_role("row").filter(has_text="SYN-EM-01")).to_be_visible()
         chart_facts = mcp(
