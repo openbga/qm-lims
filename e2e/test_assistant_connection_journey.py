@@ -42,6 +42,7 @@ from monitoring import services as monitoring
 from monitoring.models import Reading
 from monitoring.tests.conftest import log, make_people, make_point, read
 from nonconformances.models import Nonconformance
+from quality import rejection
 from quality.models import Lot, Sample
 from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
@@ -143,6 +144,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     lot = Lot.objects.create(
         number="LOT-TEST-001", material="Synthetic material", rules=rules, created_by=admin
+    )
+    # A lot the quality person rejected with a signature.
+    set_pin(actor=person, pin=PIN, password=PASSWORD)
+    refused_lot = Lot.objects.create(
+        number="LOT-TEST-REJECTED",
+        material="Synthetic material",
+        rules=rules,
+        created_by=admin,
+    )
+    rejection.reject_lot(
+        actor=person,
+        pin=PIN,
+        lot=refused_lot,
+        expected_revision=refused_lot.revision,
+        grounds="receipt",
+        reason="Synthetic: two containers arrived open.",
+        reference="NCR-SYN-0001",
+        basis=rejection.rejection_preview(refused_lot).basis,
     )
     sample = Sample.objects.create(
         lot=lot, reference="SMP-TEST-001", collected_at=timezone.now(), created_by=admin
@@ -529,9 +548,27 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "number": "LOT-TEST-001",
             "qc_state": "Quarantine",
             "url": base + reverse("quality:lot_detail", args=[lot.pk]),
+            # The class of text that people wrote is on. A lot in quarantine has no decision.
+            "decision_reason": None,
         }
         page.goto(found["url"])
         expect(page.get_by_text("LOT-TEST-001").first).to_be_visible()
+        rejected = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_lot", "arguments": {"number": refused_lot.number}},
+        ).json()["result"]["structuredContent"]
+        assert rejected == {
+            "number": "LOT-TEST-REJECTED",
+            "qc_state": "Rejected",
+            "url": base + reverse("quality:lot_detail", args=[refused_lot.pk]),
+            "decision_reason": "Synthetic: two containers arrived open.",
+        }
+        page.goto(rejected["url"])
+        decision = page.get_by_role("region", name="Rejection")
+        expect(decision.get_by_text(rejected["decision_reason"], exact=True)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-rejected-lot-page.png"), full_page=True)
         held = mcp(
             base,
             tokens["access_token"],

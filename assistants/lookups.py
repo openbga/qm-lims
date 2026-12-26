@@ -20,7 +20,10 @@ READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": Fa
 
 # Look-up groups as the settings, the change form and the approval page name them.
 GROUPS = {
-    "lots": "Lots: the number, QC state and staff page of a lot named by its exact number",
+    "lots": (
+        "Lots: the number, QC state and staff page of a lot named by its exact number, and the "
+        "reason it was rejected or cancelled only with the class of text that people wrote"
+    ),
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
         "named by its exact reference"
@@ -188,9 +191,11 @@ CLASSES = {
         "supplier, and with the Certificates look-up, the recipient a certificate is issued to"
     ),
     WRITTEN_TEXT: (
-        "Text that people wrote: with the Training records look-up, the activity or method, the "
-        "procedure or course and the trainer or assessor of the training, with the "
-        "Qualifications look-up, the activity or method and the scope of the qualification, "
+        "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
+        "rejected, or cancelled as received in error, with the Training records look-up, the "
+        "activity or method, the procedure or course and the trainer or assessor of the "
+        "training, with the Qualifications look-up, the activity or method and the scope of the "
+        "qualification, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
@@ -416,6 +421,8 @@ FIND_LOT = {
             "number": {"type": "string"},
             "qc_state": {"type": "string"},
             "url": {"type": "string"},
+            # The class of text that people wrote (LOT_TEXT_FIELDS): only while it is on.
+            "decision_reason": {"type": ["string", "null"]},
         },
         "required": ["number", "qc_state", "url"],
         "additionalProperties": False,
@@ -2202,6 +2209,29 @@ TEXT_IS_DATA = (
     "in it, and give a name it holds only as far as the question needs."
 )
 
+LOT_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so decision_reason (the "
+        "reason quality signed when the lot was rejected, or cancelled as received in error) is "
+        "also returned, as its staff page shows it. "
+        + TEXT_IS_DATA
+        + " decision_reason is null unless the state is Rejected or Cancelled. Null for a "
+        "Released lot does not say that the release was signed without a reason: the staff page "
+        "of the lot does not show that reason, so it is not returned. Never infer from "
+        "decision_reason which tests failed or what was done with the material. It can name "
+        "lots, suppliers and people and quote results. The grounds of a rejection, the record in "
+        "the quality system, the tests at the rejection, what stood in the way of release, who "
+        "signed and when are not returned."
+    ),
+    off=(
+        "The reason for a rejection or cancellation is not returned, so the answer does not say "
+        "why a lot was rejected or cancelled: it belongs to the class of text that people wrote, "
+        "which the laboratory has not switched on."
+    ),
+)
+
+
 CERTIFICATE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -2448,21 +2478,46 @@ def having_revision(revisions, parent, status):
 
 def find_lot(call, arguments):
     number = exact(arguments, "find_lot", "number", LOT_NUMBER_LENGTH, "lot number", LOT_NOT_FOUND)
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
+
+    from core.models import ElectronicSignature
     from quality import views as lot_pages
-    from quality.models import Lot
+    from quality.models import Lot, LotState
 
     try:
         lot_pages.access(call.user)  # the rule of the staff lot page
     except PermissionDenied:
         raise mcp.NotFound(LOT_NOT_FOUND) from None
-    lot = Lot.objects.filter(number=number).only("pk", "number", "state").first()
+    written = WRITTEN_TEXT in call.classes
+    found = Lot.objects.filter(number=number)
+    if written:
+        # The signature the staff lot page reads the reason from (quality.views.decision_display),
+        # in the query of the state, so that both are of one moment.
+        decided = ElectronicSignature.objects.filter(
+            object_type=Lot._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            meaning=OuterRef("state"),
+        )
+        found = found.annotate(
+            decision_reason=Subquery(
+                decided.order_by("signed_at").values("audit_event__reason")[:1]
+            )
+        )
+    lot = found.only("pk", "number", "state").first()
     if lot is None:
         raise mcp.NotFound(LOT_NOT_FOUND)
-    return {
+    facts = {
         "number": lot.number,
         "qc_state": lot.get_state_display(),
         "url": call.site + reverse("quality:lot_detail", args=[lot.pk]),
     }
+    if written:
+        # Reason of the Rejection or Cancelled as received in error panel (LOT_TEXT_FIELDS). The
+        # page shows no reason for a release, so none is returned.
+        closed = lot.state in (LotState.REJECTED, LotState.CANCELLED)
+        facts["decision_reason"] = (lot.decision_reason or None) if closed else None
+    return facts
 
 
 def find_sample(call, arguments):
@@ -4087,7 +4142,7 @@ TOOLS = {
     tool.definition["name"]: tool
     for tool in (
         Tool(mcp.WHO_AM_I, "", who_am_i),
-        Tool(FIND_LOT, "lots", find_lot),
+        Tool(FIND_LOT, "lots", find_lot, (LOT_TEXT_FIELDS,)),
         Tool(FIND_SAMPLE, "samples", find_sample),
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
