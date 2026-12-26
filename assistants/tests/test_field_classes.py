@@ -8,7 +8,7 @@ look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups a
 test_trend_lookups, the personnel records class with its look-ups in test_training_lookups, and
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
-test_investigation_lookups and test_certificate_lookups.
+test_investigation_lookups, test_certificate_lookups and test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -191,6 +191,7 @@ def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
 def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, users, enabled):
     before = {name: copy.deepcopy(tool.definition) for name, tool in lookups.TOOLS.items()}
     with_fields = {
+        "find_lot": lookups.FIND_LOT,
         "find_test": lookups.FIND_TEST,
         "find_investigation": lookups.FIND_INVESTIGATION,
         "find_specification": lookups.FIND_SPECIFICATION,
@@ -325,6 +326,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("qualifications", lookups.PERSONNEL_RECORDS),
         ("training_records", lookups.WRITTEN_TEXT),
         ("qualifications", lookups.WRITTEN_TEXT),
+        ("lots", lookups.WRITTEN_TEXT),
         ("investigations", lookups.WRITTEN_TEXT),
         ("certificates", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
@@ -345,7 +347,7 @@ def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_
         page = client.get(reverse("assistants:authorize"), params).content.decode()
         return lookups.CLASSES[name] in page
 
-    sign(users["admin"], lookups=["lots", "tests"], classes=[name])
+    sign(users["admin"], lookups=["samples", "tests"], classes=[name])
     assert not shown()
     sign(users["admin"], lookups=[group])
     assert shown()
@@ -389,6 +391,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     text = lookups.WRITTEN_TEXT
     assert lookups.classes_in_use(["training_records"], [text, personnel]) == [personnel, text]
     assert lookups.classes_in_use(["qualifications"], [results, text]) == [text]
+    assert lookups.classes_in_use(["lots"], [results, text]) == [text]
     assert lookups.classes_in_use(["investigations"], [results, text]) == [text]
     assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
@@ -396,6 +399,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["excursion_investigations"], [results, text]) == [text]
     assert lookups.classes_in_use(["trend_evaluations"], [results, text]) == [text]
     returning = (
+        "lots",
         "investigations",
         "certificates",
         "monitoring_points",
@@ -426,7 +430,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 10, "eight look-ups of written text, two of personnel records"
+    assert len(checked) == 11, "nine look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -440,6 +444,15 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             description = lookups.TOOLS[name].offered_definition(classes)["description"]
             for caveat in caveats:
                 assert caveat in description[: lookups.DESCRIPTION_KEPT], (name, caveat, classes)
+    # Nor what the reason for the decision on a lot does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_lot"].offered_definition(classes)["description"]
+        for caveat in (
+            "decision_reason is null unless the state is Rejected or Cancelled.",
+            "does not say that the release was signed without a reason",
+            "Never infer from decision_reason which tests failed",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons for an amendment and a withdrawal do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_certificate"].offered_definition(classes)["description"]
