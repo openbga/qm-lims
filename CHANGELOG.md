@@ -901,6 +901,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: A connected AI assistant can read the description of a monitoring point · Account access · 2026-12-26
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the description of the point: where exactly it is and how it is sampled, as its page shows it. It is empty when none was written. The class is off until an administrator signs it on; if it is already on in your laboratory, the description is returned from the next call without a new signature. It can name places and people, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_monitoring_point` adds `description` to the structured result, beside `name`, `area` and `retirement_reason`. It is null when none was written. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read why a lot was rejected or cancelled · Account access · 2026-12-26
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Lots** look-up also returns the **Reason** signed when a lot was rejected, or cancelled as received in error, as the lot page shows it. A lot in quarantine has none. The reason signed with a release is not returned, because the lot page does not show it. The grounds of a rejection, the record in the quality system, the tests at the rejection, what stood in the way of release, and who signed and when are not returned either. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
@@ -913,7 +923,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read why a monitoring point was retired · Account access · 2026-12-26
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the reason a point was retired, as the **Retired** notice of its page shows it. A point in use has none. The description, and who retired the point and when, are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name places and people and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the reason a point was retired, as the **Retired** notice of its page shows it. A point in use has none. Who retired the point and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name places and people and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -1014,7 +1024,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the name and area of a monitoring point · Account access · 2026-12-23
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the name and area of the point, exactly as they were typed and as its page shows them. The description is not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the name and area are returned from the next call without a new signature. A name can say who is sampled at a personnel point, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring points** look-up also returns the name and area of the point, exactly as they were typed and as its page shows them. The class is off until an administrator signs it on; if it is already on in your laboratory, the name and area are returned from the next call without a new signature. A name can say who is sampled at a personnel point, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
