@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_investigation` adds `outcome`, `assignable_cause` and `conclusion` to the structured result, and `find_excursion_investigation` and `find_trend_evaluation` add `outcome` and `conclusion`. Each is null until the conclusion is signed, and `assignable_cause` also when none was written. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read the decision on each record of an impact assessment · Account access · 2026-12-25
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the tests, lots, stability studies and certificates of the assessment, each with the **Decision**, the reason for it and, for an affected record, what is done about it, as the page of the assessment shows them. A record without a decision says so, and decisions can change until the assessment is concluded. Why a record is in the assessment, the follow-up reference, the hold, and who decided and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the records are returned from the next call without a new signature. They can name lots, suppliers and people and quote results, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_impact_assessment` adds `records` (`kind`, `identifier`, `decision`, `reason`, `follow_up`), `page` and `next_page` to the structured result, in pages of at most 50, and takes an optional `page` argument. The output schema in `tools/list` always declares them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read why a certificate was amended · Account access · 2026-12-25
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Certificates** look-up also returns the reason signed for the latest amendment, as **Versions** on the certificate page lists it. A certificate that was never amended has none, and a withdrawn certificate keeps it. The reasons for the first issue and earlier amendments, the remarks, and who signed and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, recipients, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
@@ -953,7 +963,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read what happened in an impact assessment · Account access · 2026-12-24
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are never returned as fields of their own. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns what happened, exactly as it was written and as **What happened** on the page of the assessment shows it, beside the title. The reason for the decision, the records assessed and their decisions are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, what happened is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -964,7 +974,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read why an impact assessment was concluded or withdrawn · Account access · 2026-12-24
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the reason signed when the assessment was concluded or withdrawn, exactly as it was written and as **Reason for the decision** on the page of the assessment shows it. An open assessment has none. The records assessed, the decision on each and the reason for it are never returned as fields of their own. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the reason signed when the assessment was concluded or withdrawn, exactly as it was written and as **Reason for the decision** on the page of the assessment shows it. An open assessment has none. The records assessed and the decision on each are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, instruments, suppliers, places and people and quote dates and results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -994,7 +1004,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the title of an impact assessment · Account access · 2026-12-23
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the title of the assessment, exactly as it was written and as the heading of its page shows it. What happened and the reason for the decision are never returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the title is returned from the next call without a new signature. A title can name the lot, supplier or place that failed, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Impact assessments** look-up also returns the title of the assessment, exactly as it was written and as the heading of its page shows it. What happened and the reason for the decision are not returned with it. The class is off until an administrator signs it on; if it is already on in your laboratory, the title is returned from the next call without a new signature. A title can name the lot, supplier or place that failed, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 

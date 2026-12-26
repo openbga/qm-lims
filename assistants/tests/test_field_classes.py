@@ -449,6 +449,17 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "Never infer from them whether the lot may be used or what else changed.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the decision on each record of an impact assessment does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_impact_assessment"].offered_definition(classes)[
+            "description"
+        ]
+        for caveat in (
+            "Only Concluded signs the decisions",
+            "Not affected does not say that a record conforms or a lot may be used.",
+            "An empty list does not say that nothing was affected.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what a signed outcome does not say, and that none is signed while the record is open.
     for name, caveats in {
         "find_investigation": (

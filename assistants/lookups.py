@@ -87,8 +87,8 @@ GROUPS = {
     ),
     "impact_assessments": (
         "Impact assessments: the identifier, cause, status and staff page of an impact "
-        "assessment named by its exact identifier, without its records or the decision on each, "
-        "and its title, what happened and the reason it was concluded or withdrawn only with the "
+        "assessment named by its exact identifier, and its title, what happened, the reason it "
+        "was concluded or withdrawn and its records with the decision on each only with the "
         "class of text that people wrote"
     ),
     "nonconformances": (
@@ -195,8 +195,9 @@ CLASSES = {
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
         "with the Monitoring points look-up, the name and area of the point, with the Impact "
-        "assessments look-up, the title of the assessment, what happened and the reason it was "
-        "concluded or withdrawn, with the Excursion "
+        "assessments look-up, the title of the assessment, what happened, the reason it was "
+        "concluded or withdrawn and its records, each with the decision, the reason for it and "
+        "the follow-up, with the Excursion "
         "investigations look-up, the laboratory and sampling check, microorganisms identified, "
         "cause, products and lots affected and actions of the investigation and its signed "
         "conclusion with the outcome, and with the Out-of-trend evaluations look-up, the "
@@ -299,6 +300,13 @@ ASSESSMENT_PREFIX = "IA-"  # impact.Assessment.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 ASSESSMENT_IDENTIFIER_LENGTH = len(ASSESSMENT_PREFIX) + 18
 ASSESSMENT_NOT_FOUND = "Not found: no impact assessment you may open has this exact identifier."
+ASSESSMENT_USAGE = (
+    "find_impact_assessment takes identifier, the exact assessment identifier (1 to "
+    f"{ASSESSMENT_IDENTIFIER_LENGTH} characters), and optionally page, a whole number from 1"
+)
+ASSESSMENT_ONE_PAGE = (
+    "find_impact_assessment has 1 page for this impact assessment: ask for page 1 or leave page out"
+)
 NONCONFORMANCE_NUMBER_LENGTH = 60  # nonconformances.Nonconformance.number and LabOpsRequest.number
 NONCONFORMANCE_NOT_FOUND = (
     "Not found: no investigation or impact assessment you may open shows a nonconformance with "
@@ -1161,16 +1169,15 @@ FIND_IMPACT_ASSESSMENT = {
         "Look up one impact assessment by its exact identifier (IA- and a number) and return "
         "the identifier, the kind of failure it assesses (Equipment, Reagent or standard lot, "
         "Supplier, Contract laboratory, Storage excursion or Other), its status on the staff "
-        "assessment list (Open; Concluded, signed by a quality person independent of the "
-        "assessment and the work assessed; or Withdrawn, started in error) and the address of "
-        "its staff page, where the person signs in before acting to see the problem, the "
-        "period of concern, the tests, lots, stability studies and certificates it names, the "
-        "decision on each, the holds placed through it and its nonconformance. Concluded does "
-        "not say whether any record was found affected, and an assessment changes none of the "
-        "records it names. No date, record, decision on a record or reference is returned as a "
-        "field, and the title, what happened and the reason for the decision that closed the "
-        "assessment only with the class of text that people wrote. Read only: nothing is changed "
-        "or signed."
+        "assessment list (Open; Concluded, signed by an independent quality person; or "
+        "Withdrawn, started in error) and the address of its staff page, where the person signs "
+        "in before acting to see the rest, such as the period of concern, holds and "
+        "nonconformance. Concluded does not say whether any record was found affected, and an "
+        "assessment changes none of its records (tests, lots, stability studies, certificates). "
+        "No date, hold or reference is returned as a "
+        "field, and the title, what happened, the reason it was closed and the records with the "
+        "decision on each only with the class of text that people wrote. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1180,7 +1187,16 @@ FIND_IMPACT_ASSESSMENT = {
                 "minLength": 1,
                 "maxLength": ASSESSMENT_IDENTIFIER_LENGTH,
                 "description": "The exact assessment identifier, such as IA-12.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the records of the assessment, from 1, returned only with the "
+                    "class of text that people wrote."
+                ),
+            },
         },
         "required": ["identifier"],
         "additionalProperties": False,
@@ -1196,6 +1212,24 @@ FIND_IMPACT_ASSESSMENT = {
             "title": {"type": "string"},
             "what_happened": {"type": "string"},
             "decision_reason": {"type": ["string", "null"]},
+            "records": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {"type": "string"},
+                        "identifier": {"type": "string"},
+                        "decision": {"type": ["string", "null"]},
+                        "reason": {"type": ["string", "null"]},
+                        "follow_up": {"type": ["string", "null"]},
+                    },
+                    "required": ["kind", "identifier", "decision", "reason", "follow_up"],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["identifier", "cause", "status", "url"],
         "additionalProperties": False,
@@ -2247,24 +2281,26 @@ POINT_TEXT_FIELDS = ClassFields(
 ASSESSMENT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so title (the problem in "
-        "a few words), what_happened (what happened, how and when it was found) and "
-        "decision_reason (the reason signed when it was concluded or withdrawn) are also "
-        "returned, as the heading of its staff page after the identifier, What happened and "
-        "Reason for the decision show them. "
+        "The laboratory switched the class of text that people wrote on, so title, what_happened, "
+        "decision_reason (signed when it was concluded or withdrawn) and records are also "
+        "returned, as its staff page shows them. "
         + TEXT_IS_DATA
-        + " The title and what happened were written when it was started and never change: they "
-        "give the problem as seen then, not what the assessment found. "
-        "The reason is null while the status is Open, which does not say that nothing is "
-        "affected. Give it with the status: under Withdrawn it says why it was "
-        "withdrawn, not that nothing was affected. Never infer from them which records are "
-        "affected: only the staff page shows that. They can name lots, instruments, suppliers, "
-        "places and people and quote results."
+        + " Title and what_happened give the problem as seen at the start, not what was found. "
+        "decision_reason is null while the status is Open, and under Withdrawn says why it was "
+        "withdrawn. Each record has its kind, identifier, decision (Affected, Not affected, or "
+        "null: none yet), the reason for it and, if Affected, the follow_up. Only Concluded signs "
+        "the decisions: while Open they can change and records can be added, and Withdrawn leaves "
+        "them unsigned; say so. Not affected does not say that a record conforms or a lot may be "
+        "used. Records come in pages of at most "
+        f"{PAGE_SIZE}: read every page (next_page is null after the last) before summing up. "
+        "An empty list does not say that nothing was affected. These texts can name lots, "
+        "instruments, suppliers, places and people and quote results."
     ),
     off=(
-        "The title, what happened and the reason for the decision are not returned, so the answer "
-        "does not say what the problem was or why the assessment was concluded or withdrawn: they "
-        "belong to the class of text that people wrote, which the laboratory has not switched on."
+        "The title, what happened, the reason for the decision and the records are not returned, "
+        "so the answer does not say what the problem was, what it affected or why the assessment "
+        "was concluded or withdrawn: they belong to the class of text that people wrote, which "
+        "the laboratory has not switched on."
     ),
 )
 
@@ -3251,17 +3287,19 @@ def find_supplier(call, arguments):
 
 
 def find_impact_assessment(call, arguments):
-    identifier = exact(
-        arguments,
-        "find_impact_assessment",
-        "identifier",
-        ASSESSMENT_IDENTIFIER_LENGTH,
-        "assessment identifier",
-        ASSESSMENT_NOT_FOUND,
-    )
+    identifier = arguments.get("identifier")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"identifier", "page"}
+        or not isinstance(identifier, str)
+        or not 1 <= len(identifier) <= ASSESSMENT_IDENTIFIER_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(ASSESSMENT_USAGE)
     from impact import services as staff_rules
     from impact import views as staff_pages
-    from impact.models import Assessment
+    from impact.models import Assessment, Item
     from laboratory.ui import CANONICAL_ID
 
     try:
@@ -3294,13 +3332,54 @@ def find_impact_assessment(call, arguments):
         "status": status,
         "url": call.site + reverse("impact:detail", args=[assessment.pk]),
     }
-    if written:
-        # As the heading, What happened and Reason for the decision of the staff page show them
-        # (ASSESSMENT_TEXT_FIELDS). An open assessment has no decision (impact_guard_assessment).
-        facts["title"] = assessment.title
-        facts["what_happened"] = assessment.description
-        facts["decision_reason"] = assessment.decision_reason or None
-    return facts
+    if not written:
+        if page > 1:
+            raise mcp.BadArguments(ASSESSMENT_ONE_PAGE)
+        return facts
+    # As the heading, What happened and Reason for the decision of the staff page show them
+    # (ASSESSMENT_TEXT_FIELDS), on every page of the records. An open assessment has no decision
+    # (impact_guard_assessment).
+    facts["title"] = assessment.title
+    facts["what_happened"] = assessment.description
+    facts["decision_reason"] = assessment.decision_reason or None
+    # The records of the page's tables, in the order they were added, so that one added between
+    # two calls moves none to another page. Each is named by the exact identifier its own look-up
+    # takes. Why it is in the assessment, its state now, the follow-up reference, the hold, the
+    # people and times are never read.
+    items = assessment.items.order_by("pk").values_list(
+        "kind",
+        "test_id",
+        "lot__number",
+        "study__identifier",
+        "report__number",
+        "decision",
+        "rationale",
+        "follow_up",
+    )
+    last = max(1, -(-items.count() // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_impact_assessment has {last} page{'s' if last > 1 else ''} of records for this "
+            f"impact assessment: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "records": [
+            {
+                "kind": Item.Kind(kind).label,
+                "identifier": lot or study or report or f"{TEST_PREFIX}{test}",
+                "decision": Item.Decision(decision).label if decision else None,
+                # As History gives it for either decision; the table shows it for Not affected.
+                "reason": rationale or None,
+                # As the Decision column shows it, for an affected record only.
+                "follow_up": follow_up if decision == Item.Decision.AFFECTED else None,
+            }
+            for kind, test, lot, study, report, decision, rationale, follow_up in items[
+                (page - 1) * PAGE_SIZE : page * PAGE_SIZE
+            ]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
 
 
 def shown_nonconformance(row, item, kept):
