@@ -1442,19 +1442,19 @@ FIND_MONITORING_POINT = {
     "title": "Find a monitoring point",
     "description": (
         "Look up one environmental or utility monitoring point (a room's air or surfaces, "
-        "personnel, a water outlet, a gas or steam use point) by its exact code and return the "
-        "code, its kind, its status (In use, or Retired, which ends new samples there), whether "
-        "a version of its alert levels and action limits approved "
-        'by quality is in force ("Approved limits in force" or "No approved limits"; samples '
-        "are logged only while one is), whether a draft version is pending (a draft on a "
-        "retired point is never approved) and the address of its staff page, where the person "
-        "signs in before acting to see its limits, excursions, trend alerts and samples. No "
-        "excursion, trend alert, sample, reading, date or record of who created or retired it is "
-        "returned, and In use does not say that the point has no excursion or trend alert "
-        "waiting. The version in force with its classification, basis, rules and limits comes "
-        "only with the specifications and methods class, and the name, area, description "
-        "and reason it was retired only with the class of text that people wrote. Monitoring "
-        "samples are found with find_monitoring_sample. Read only: nothing is changed or signed."
+        "personnel, a water, gas or steam use point) by its exact code and return the code, its "
+        "kind, its status (In use, or Retired, which ends new samples there), whether a version "
+        "of its alert levels and action limits approved by quality is in force "
+        '("Approved limits in force" or "No approved limits"; samples are logged only while one '
+        "is), whether a draft version is pending (a draft on a retired point is never approved) "
+        "and the address of its staff page, where the person signs in before acting to see its "
+        "limits, samples and excursions and trend alerts not investigated. No excursion, trend "
+        "alert, sample, reading, date or record of who created or retired it is returned, and In "
+        "use does not say that no excursion or trend alert waits. The version in force with its "
+        "classification, basis, rules and limits comes only with the specifications and methods "
+        "class, and the name, area, description and reason it was retired only with the class of "
+        "text that people wrote. Monitoring samples are found with find_monitoring_sample. Read "
+        "only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -2307,7 +2307,8 @@ POINT_TEXT_FIELDS = ClassFields(
     off=(
         "The name, area, description and reason it was retired are not returned, so the answer "
         "does not say where the point is, how it is sampled or why it was retired: they belong "
-        "to the class of text that people wrote, which the laboratory has not switched on."
+        "to the class of text that people wrote, which the laboratory has not switched on. The "
+        "staff page of the point shows them."
     ),
 )
 

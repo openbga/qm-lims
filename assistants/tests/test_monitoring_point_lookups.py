@@ -895,6 +895,7 @@ def test_the_text_class_adds_its_fields_and_switching_it_off_removes_them(
         assert field not in off["outputSchema"]["required"]
     unsaid = "does not say where the point is, how it is sampled or why it was retired"
     assert unsaid in off["description"]
+    assert "The staff page of the point shows them." in off["description"]
     # Each class adds its own fields whether or not the other is on, from the next call.
     for classes in ([], [TEXT], [CLASS, TEXT], [CLASS], []):
         if current_access().classes != classes:
