@@ -101,8 +101,9 @@ GROUPS = {
     ),
     "monitoring_samples": (
         "Monitoring samples: the identifier, point code, state and staff page of an "
-        "environmental or utility monitoring sample named by its exact identifier, and its "
-        "readings and how each stands against its limits only with the results class"
+        "environmental or utility monitoring sample named by its exact identifier, its "
+        "readings and how each stands against its limits only with the results class, and its "
+        "note and why there is no reading only with the class of text that people wrote"
     ),
     "excursion_investigations": (
         "Excursion investigations: the identifier, status (open or concluded) and staff page of "
@@ -200,7 +201,8 @@ CLASSES = {
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
         "with the Monitoring points look-up, the name, area and description of the point and the "
-        "reason it was retired, with the Impact "
+        "reason it was retired, with the Monitoring samples look-up, the note of the sample and "
+        "why there is no reading, with the Impact "
         "assessments look-up, the title of the assessment, what happened, the reason it was "
         "concluded or withdrawn and its records, each with the decision, the reason for it and "
         "the follow-up, with the Excursion "
@@ -1325,9 +1327,10 @@ FIND_MONITORING_SAMPLE = {
         "page, where the person signs in before acting to see when and by whom it was taken, "
         "its readings, the limits it is judged by, its excursions and trend alerts and its "
         "isolates. Reviewed does not say that the sample met its limits. Its readings and how "
-        "each stands against its limits are returned only with the results class. Lot samples "
-        "are found with find_sample. No limit, date, person or note is returned. Read only: "
-        "nothing is changed or signed."
+        "each stands against its limits are returned only with the results class, and its note "
+        "and why there is no reading only with the class of text that people wrote. Lot samples "
+        "are found with find_sample. No limit, date or person is returned as a field of its own. "
+        "Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1358,6 +1361,9 @@ FIND_MONITORING_SAMPLE = {
             "point_code": {"type": "string"},
             "state": {"type": "string"},
             "url": {"type": "string"},
+            # The class of text that people wrote (SAMPLE_TEXT_FIELDS): only while it is on.
+            "note": {"type": ["string", "null"]},
+            "no_reading_reason": {"type": ["string", "null"]},
             # The results class (MONITORING_SAMPLE_FIELDS): returned only while it is on.
             "readings": {
                 "type": "array",
@@ -2309,6 +2315,29 @@ POINT_TEXT_FIELDS = ClassFields(
         "does not say where the point is, how it is sampled or why it was retired: they belong "
         "to the class of text that people wrote, which the laboratory has not switched on. The "
         "staff page of the point shows them."
+    ),
+)
+
+
+SAMPLE_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so note (what was "
+        "written for the reviewer when the sample was logged, such as the media lot, the "
+        "activity under way or the person sampled) and no_reading_reason (why no reading could "
+        "be made) are also returned, as its staff page shows them. "
+        + TEXT_IS_DATA
+        + " note is null when none was written, which does not say that nothing unusual "
+        "happened. It was written before the readings were recorded and never changes: it is not "
+        "a reading or a judgement. Samples logged in one round share one note, so it can speak "
+        "of another sample. no_reading_reason is null unless it was recorded that no reading "
+        "could be made: null does not say that the sample was read, and a reason does not say "
+        "that it met its limits. The reason a reading was corrected is not returned."
+    ),
+    off=(
+        "The note and the reason there is no reading are not returned, so the answer does not "
+        "say whether either was written: they belong to the class of text that people wrote, "
+        "which the laboratory has not switched on."
     ),
 )
 
@@ -3599,14 +3628,17 @@ def find_monitoring_sample(call, arguments):
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(MONITORING_SAMPLE_NOT_FOUND)  # not an identifier a sample can have
     results = RESULTS in call.classes
+    written = WRITTEN_TEXT in call.classes
     sample = (
         Sample.objects.filter(pk=int(number))
         .select_related("point")
+        # The fields of a class only while the class is on; both classes need no_reading.
         .only(
             "pk",
             "state",
             "point__code",
             *(("limits", "occupancy", "no_reading") if results else ()),
+            *(("note", "no_reading") if written else ()),
         )
         .first()
     )
@@ -3618,6 +3650,9 @@ def find_monitoring_sample(call, arguments):
         "state": sample.get_state_display(),  # as the State column of the sample list
         "url": call.site + reverse("monitoring:sample_detail", args=[sample.pk]),
     }
+    if written:
+        # As Note and Why there is no reading of the staff page show them (SAMPLE_TEXT_FIELDS).
+        facts |= {"note": sample.note or None, "no_reading_reason": sample.no_reading or None}
     if not results:
         if page > 1:
             raise mcp.BadArguments(MONITORING_SAMPLE_ONE_PAGE)
@@ -4189,7 +4224,7 @@ TOOLS = {
             FIND_MONITORING_SAMPLE,
             "monitoring_samples",
             find_monitoring_sample,
-            (MONITORING_SAMPLE_FIELDS,),
+            (SAMPLE_TEXT_FIELDS, MONITORING_SAMPLE_FIELDS),
         ),
         Tool(
             FIND_EXCURSION_INVESTIGATION,

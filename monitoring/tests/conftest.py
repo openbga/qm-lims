@@ -106,14 +106,22 @@ def make_point(
     return point, limits
 
 
-def log(people, point, *, taken_at=None, occupancy="in_operation", who="analyst"):
+def log(
+    people,
+    point,
+    *,
+    taken_at=None,
+    occupancy="in_operation",
+    who="analyst",
+    note="Synthetic sample",
+):
     return services.log_sample(
         actor=people[who],
         point=point,
         taken_at=taken_at or timezone.now(),
         taken_by=people[who],
         occupancy=occupancy,
-        note="Synthetic sample",
+        note=note,
     )
 
 
