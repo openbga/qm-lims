@@ -461,6 +461,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         for caveat in (
             "retirement_reason is null while the status is In use",
             "does not say that every excursion at the point was investigated.",
+            "They are not its classification, even if they mention one: that belongs to the "
+            "version of the limits in force.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons for an amendment and a withdrawal do not say.

@@ -1117,7 +1117,10 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "Synthetic: the room was rebuilt",
         )
         page.goto(retired["url"])
-        expect(page.get_by_text(retired["retirement_reason"])).to_be_visible()
+        # The Retired notice; the History of the page repeats the reason.
+        expect(
+            page.get_by_role("status").filter(has_text=retired["retirement_reason"])
+        ).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-retired-point-page.png"), full_page=True)
         page.goto(base + reverse("monitoring:point_list") + "?status=in_use")
         expect(page.get_by_role("row").filter(has_text="SYN-EM-01")).to_be_visible()

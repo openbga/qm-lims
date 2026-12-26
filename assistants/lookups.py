@@ -2295,15 +2295,15 @@ POINT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so the name (what is "
-        "sampled there, in a few words), the area (the room or area, or the water loop or gas "
-        "system, the point belongs to) and retirement_reason (why quality retired it) are also "
-        "returned, as its staff page shows them. "
+        "sampled there), the area (the room or area, or the water loop or gas system, the point "
+        "belongs to) and retirement_reason (why quality retired it) are also returned, as its "
+        "staff page shows them. "
         + TEXT_IS_DATA
         + " retirement_reason is null while the status is In use; it is not signed and does not "
         "say that every excursion at the point was investigated. "
-        "Name and area were written when the point was created and never change, so they do not "
-        "say what the area is used for now. They are not the classification of the area, even "
-        "when they mention one: that belongs to the version of the limits in force."
+        "Name and area never change, so they do not say what the area is used for now. They are "
+        "not its classification, even if they mention one: that belongs to the version of the "
+        "limits in force."
     ),
     off=(
         "The name, area and reason it was retired are not returned, so the answer does not say "
