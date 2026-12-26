@@ -4,7 +4,7 @@ FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7
 
 # Build stage: install locked dependencies with the image's own Python and collect static
 # assets. uv and its cache stay out of the runtime image.
-FROM python:3.14.10-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS build
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
 ENV UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 UV_PYTHON=/usr/local/bin/python3 UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY --from=uv /uv /bin/uv
@@ -16,7 +16,7 @@ RUN DEBUG=true .venv/bin/python manage.py collectstatic --noinput \
 
 # Runtime stage: application files are owned by root and read-only for the unprivileged
 # runtime user, whose home directory and ~/.ssh remain writable for an operator shell.
-FROM python:3.14.10-slim-trixie@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 LABEL org.opencontainers.image.title="OpenBGA QM LIMS" \
       org.opencontainers.image.description="Quality-control laboratory information management system for manufacturing (Django, PostgreSQL)" \
       org.opencontainers.image.source="https://github.com/openbga/qm-lims" \
