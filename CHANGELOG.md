@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_monitoring_point` adds `description` to the structured result, beside `name`, `area` and `retirement_reason`. It is null when none was written. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read the note of a monitoring sample and why it has no reading · Account access · 2026-12-26
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Monitoring samples** look-up also returns the **Note** written when the sample was logged and, when no reading could be made, **Why there is no reading**, as the sample page shows them. Each is empty when nothing was written. The class is off until an administrator signs it on; if it is already on in your laboratory, both are returned from the next call without a new signature. A note can name the person sampled, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_monitoring_sample` adds `note` and `no_reading_reason` to the structured result. Each is null when nothing was written. The output schema in `tools/list` always declares them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read why a lot was rejected or cancelled · Account access · 2026-12-26
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Lots** look-up also returns the **Reason** signed when a lot was rejected, or cancelled as received in error, as the lot page shows it. A lot in quarantine has none. The reason signed with a release is not returned, because the lot page does not show it. The grounds of a rejection, the record in the quality system, the tests at the rejection, what stood in the way of release, and who signed and when are not returned either. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.

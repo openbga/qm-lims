@@ -428,7 +428,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expected_revision=old_point.revision,
         reason="Synthetic: the room was rebuilt",
     )
-    em_sample = log(em_people, em_point)
+    em_sample = log(em_people, em_point, note="Synthetic: media lot SYN-TSA-01")
     read(em_people, em_sample, {"viable-air": ("", "15")})
     em_investigation = monitoring.open_investigation(
         actor=em_people["quality3"],
@@ -1011,6 +1011,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "point_code": "SYN-EM-01",
             "state": "Awaiting review",
             "url": base + reverse("monitoring:sample_detail", args=[em_sample.pk]),
+            # The class of text that people wrote is on: as the page shows it.
+            "note": em_sample.note,
+            "no_reading_reason": None,
             # The results class is on.
             "readings": [
                 {
@@ -1025,6 +1028,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "next_page": None,
         }
         page.goto(monitoring_facts["url"])
+        expect(page.locator("dd").filter(has_text=em_sample.note).first).to_be_visible()
         reading_row = page.get_by_role("row").filter(has_text="Viable particles")
         expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["reading"])
         expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["judgement"])

@@ -329,6 +329,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("lots", lookups.WRITTEN_TEXT),
         ("investigations", lookups.WRITTEN_TEXT),
         ("certificates", lookups.WRITTEN_TEXT),
+        ("monitoring_samples", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
         ("impact_assessments", lookups.WRITTEN_TEXT),
         ("excursion_investigations", lookups.WRITTEN_TEXT),
@@ -394,6 +395,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["lots"], [results, text]) == [text]
     assert lookups.classes_in_use(["investigations"], [results, text]) == [text]
     assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
+    assert lookups.classes_in_use(["monitoring_samples"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["impact_assessments"], [results, text]) == [text]
     assert lookups.classes_in_use(["excursion_investigations"], [results, text]) == [text]
@@ -402,6 +404,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "lots",
         "investigations",
         "certificates",
+        "monitoring_samples",
         "monitoring_points",
         "impact_assessments",
         "excursion_investigations",
@@ -430,7 +433,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 11, "nine look-ups of written text, two of personnel records"
+    assert len(checked) == 12, "ten look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -465,6 +468,19 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "they do not say what the area is used for or how the point is sampled now.",
             "They are not its classification or limits, even if they mention them: those belong "
             "to the version in force.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the note of a monitoring sample and a reason for no reading do not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_monitoring_sample"].offered_definition(classes)[
+            "description"
+        ]
+        for caveat in (
+            "note is null when none was written, which does not say that nothing unusual happened.",
+            "it is not a reading or a judgement.",
+            "Samples logged in one round share one note",
+            "null does not say that the sample was read, and a reason does not say that it met its "
+            "limits.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons for an amendment and a withdrawal do not say.
