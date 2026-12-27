@@ -2317,8 +2317,8 @@ STUDY_TEXT_FIELDS = ClassFields(
         + " closing_reason is null while the state is Active. Never infer from it whether the "
         "results met their criteria, what the shelf life is or whether the lot may be used: it "
         "is not a result, an evaluation or a report. It can name lots, suppliers and people and "
-        "quote results. The reasons in the history of its pulls, who signed and when are not "
-        "returned."
+        "quote results. The reason the study was started, the reasons in the history of its "
+        "pulls, who signed and when are not returned."
     ),
     off=(
         "The reason it was completed or terminated is not returned, so the answer does not say "

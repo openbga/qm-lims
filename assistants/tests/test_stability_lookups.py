@@ -1053,7 +1053,9 @@ def test_the_closing_reason_is_not_read_while_the_class_is_off(client, users, en
         sign(users["admin"], classes=classes)
         with CaptureQueriesContext(db) as queries:
             answer(client, token, studies["STB-SYN-3"])
-        assert any("core_electronicsignature" in q["sql"] for q in queries.captured_queries) is read
+        # Neither the signature nor the audit event that holds the reason.
+        for table in ("core_electronicsignature", "core_auditevent"):
+            assert any(table in q["sql"] for q in queries.captured_queries) is read, table
 
 
 @pytest.mark.parametrize("role", sorted(ROLES))
@@ -1094,8 +1096,13 @@ def test_the_closing_reason_comes_without_the_signer_or_the_reasons_of_the_pulls
             "next_page",
         }
         text = json.dumps(facts | {"url": ""})
+        started = AuditEvent.objects.get(
+            action="study.started", object_type="stability.study", object_id=str(study.pk)
+        ).reason
+        assert started
         for withheld in (
             "Synthetic missed reason",
+            started,
             json.dumps(signer.username),
             signer.get_full_name() or json.dumps(signer.username),
             timezone.localtime(study.closed_at).date().isoformat(),
