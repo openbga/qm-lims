@@ -32,7 +32,9 @@ the suppliers and recipients class of fields and the reasons it was last amended
 only with the class of text that people wrote. The Stability studies group returns the
 identifier, state, protocol, lot number and staff link of a stability study named by its exact
 identifier, with the reviewed results of its time points and whether they conform only with the
-results class of fields, without its acceptance criteria, dates, trends, reports or people. The
+results class of fields and the reason it was completed or terminated only with the class of text
+that people wrote, without its acceptance criteria, trends or reports and without a date or person
+as a field of its own. The
 Equipment group returns the asset ID, fitness for use and staff link of an instrument named by its exact asset ID, and the Reagents and
 standards group the identifier, kind, state and staff link of a reagent, reference standard or
 prepared solution lot named by its exact identifier, without dates, calibrations, suppliers or

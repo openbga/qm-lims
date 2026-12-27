@@ -47,6 +47,7 @@ from quality.models import Lot, Sample
 from reporting.services import open_report
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
+from stability import services as stability_services
 from stability.models import Protocol, StorageLocation, Study
 from stability.tests import helpers as stability
 from suppliers.models import Supplier, SupplierQualification
@@ -332,7 +333,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         rule_basis="synthetic-assistant-journey v1 r1",
         created_by=admin,
     )
-    # A second study with a reviewed result at its first time point and none yet at its second.
+    # A second study with a reviewed result at its first time point and none at its second,
+    # terminated before that one was due.
     stability_people = {}
     for name, roles in laboratory.ROLES.items():
         person = django_user_model.objects.create_user(
@@ -347,6 +349,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         stability_people, stability.pulled(stability_people, tested_study, 30)
     )
     stability.reviewed(stability_people, stability_test, "100.2")
+    tested_study.refresh_from_db()
+    closing_reason = "Synthetic: development of this strength ended"
+    stability_services.close_study(
+        actor=stability_people["quality"],
+        pin=laboratory.PIN,
+        study=tested_study,
+        expected_revision=tested_study.revision,
+        outcome=Study.State.TERMINATED,
+        reason=closing_reason,
+    )
     # A balance never calibrated and a reagent lot awaiting release.
     balance = Equipment.objects.create(
         asset_id="BAL-TEST-001",
@@ -842,6 +854,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "protocol": "STAB-TEST v1",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("stability:study_detail", args=[study.pk]),
+            # The class of text that people wrote is on. Only a closed study has a reason.
+            "closing_reason": None,
             # The results class is on, and no pull of this study has tests of its own.
             "results": [],
             "page": 1,
@@ -868,7 +882,11 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             (r["time_point"], r["status"], [v["reportable_result"] for v in r["reported"]])
             for r in results["results"]
         ] == [("30 days", "Conforms", ["100.2 %"]), ("300 days", "Not pulled yet", [])]
+        assert (results["state"], results["closing_reason"]) == ("Terminated", closing_reason)
         page.goto(results["url"])
+        expect(
+            page.locator('[data-audit-action="signed.approved"]').get_by_text(closing_reason)
+        ).to_be_visible()
         shown = page.get_by_role("region", name="Results · Long-term")
         expect(shown.get_by_role("row").filter(has_text="30 days")).to_contain_text("100.2 %")
         expect(shown.get_by_role("row").filter(has_text="300 days")).to_contain_text(

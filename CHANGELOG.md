@@ -4,7 +4,7 @@
 
 What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by impact. The application shows the same list under **What's new**. Each change is a file in [changelog.d/](changelog.d/); entry types follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is pre-1.0 and does not yet promise a stable interface.
 
-## December 2026 (2026-12-01 to 2026-12-26)
+## December 2026 (2026-12-01 to 2026-12-27)
 
 ### High impact
 
@@ -900,6 +900,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - The reminders gain the kind `monitoring_trend` (**Monitoring trend alerts**).
 
 ### Medium impact
+
+- **Added**: A connected AI assistant can read why a stability study was completed or terminated · Account access · 2026-12-27
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Stability studies** look-up also returns the reason signed when the study was completed or terminated, as **History** on the study page shows it. An active study has none. Who signed and when, the reason the study was started and the reasons recorded on its pulls are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_stability_study` adds `closing_reason` to the structured result. It is null while the study is active. The output schema in `tools/list` always declares it as an optional property, and now also describes how to read `results`, `status` and `reported`. No migration.
 
 - **Added**: A connected AI assistant can read the description of a monitoring point · Account access · 2026-12-26
 

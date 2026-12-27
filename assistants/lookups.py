@@ -71,8 +71,10 @@ GROUPS = {
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
-        "stability study named by its exact identifier, and the reviewed results of its time "
-        "points, whether they conform and why a time point has none only with the results class"
+        "stability study named by its exact identifier, the reviewed results of its time "
+        "points, whether they conform and why a time point has none only with the results class, "
+        "and the reason it was completed or terminated only with the class of text that people "
+        "wrote"
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
@@ -200,6 +202,8 @@ CLASSES = {
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
+        "with the Stability studies look-up, the reason signed when the study was completed or "
+        "terminated, "
         "with the Monitoring points look-up, the name, area and description of the point and the "
         "reason it was retired, with the Monitoring samples look-up, the note of the sample and "
         "why there is no reading, with the Impact "
@@ -960,9 +964,10 @@ FIND_STABILITY_STUDY = {
         "under study and the address of its staff page, where the person signs in before "
         "acting to see the pulls and when they are due, the results, their trends and the "
         "reports. Completed does not say that the results met their criteria. The reviewed "
-        "results are returned only with the results class. A stability result does not change "
-        "the lot's QC state. No date, person or report is returned. Read only: nothing is "
-        "changed or signed."
+        "results are returned only with the results class, and the reason it was completed or "
+        "terminated only with the class of text that people wrote. A stability result does not "
+        "change the lot's QC state. No report is returned, and no date or person as a field of "
+        "its own. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -994,9 +999,19 @@ FIND_STABILITY_STUDY = {
             "protocol": {"type": "string"},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
-            # The results class (STUDY_FIELDS): returned only while it is on.
+            # The class of text that people wrote (STUDY_TEXT_FIELDS): only while it is on.
+            "closing_reason": {"type": ["string", "null"]},
+            # The results class (STUDY_FIELDS): returned only while it is on. How to read a row is
+            # repeated here: its note is longer than what a client that cuts the description
+            # (DESCRIPTION_KEPT) keeps, the more so after the note of the class above.
             "results": {
                 "type": "array",
+                "description": (
+                    "One row for each storage condition, time point and test. Read every page "
+                    "before saying anything about the study as a whole: a later page can hold a "
+                    "failure. Empty when no pull of the study has tests of its own here, which "
+                    "does not say that it has no results. No row is a decision on the lot."
+                ),
                 "maxItems": PAGE_SIZE,
                 "items": {
                     "type": "object",
@@ -1005,9 +1020,23 @@ FIND_STABILITY_STUDY = {
                         "time_point": {"type": "string"},
                         "test_code": {"type": "string"},
                         "test_name": {"type": ["string", "null"]},
-                        "status": {"type": "string"},
+                        "status": {
+                            "type": "string",
+                            "description": (
+                                "Conforms, Fails or Open (not decided yet) for a row with "
+                                "results; otherwise why it has none, which is not a result that "
+                                "conforms. It speaks of this test at this time point only."
+                            ),
+                        },
                         "reported": {
                             "type": "array",
+                            "description": (
+                                "The reviewed results that count for the row, empty when it has "
+                                "none. A row that Fails lists every reviewed result, also one "
+                                "that conforms. Always say when one is a Conditional pass, also "
+                                "in a row that is Conforms. Never report an acceptance value "
+                                "(result_note) as a content or a mean."
+                            ),
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -2278,6 +2307,27 @@ CERTIFICATE_TEXT_FIELDS = ClassFields(
 )
 
 
+STUDY_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so closing_reason (the "
+        "reason quality signed when the study was completed or terminated) is also returned, as "
+        "History of its staff page shows it. "
+        + TEXT_IS_DATA
+        + " closing_reason is null while the state is Active. Never infer from it whether the "
+        "results met their criteria, what the shelf life is or whether the lot may be used: it "
+        "is not a result, an evaluation or a report. It can name lots, suppliers and people and "
+        "quote results. The reason the study was started, the reasons in the history of its "
+        "pulls, who signed and when are not returned."
+    ),
+    off=(
+        "The reason it was completed or terminated is not returned, so the answer does not say "
+        "why a study was closed: it belongs to the class of text that people wrote, which the "
+        "laboratory has not switched on."
+    ),
+)
+
+
 TRAINING_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -3193,6 +3243,10 @@ def find_stability_study(call, arguments):
         raise mcp.BadArguments(STUDY_USAGE)
     if "\x00" in identifier or any(0xD800 <= ord(c) <= 0xDFFF for c in identifier):
         raise mcp.NotFound(STUDY_NOT_FOUND)  # PostgreSQL refuses these in text
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
+
+    from core.models import ElectronicSignature
     from stability import views as staff_pages
     from stability.models import Study
 
@@ -3202,9 +3256,22 @@ def find_stability_study(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(STUDY_NOT_FOUND) from None
+    written = WRITTEN_TEXT in call.classes
+    matching = Study.objects.filter(identifier=identifier)
+    if written:
+        # The closing signature, in the query of the state, so that both are of one moment. It is
+        # the one of the study's last revision: a closed study never changes again (the trigger
+        # study_evidence_guard).
+        closing = ElectronicSignature.objects.filter(
+            object_type=Study._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            revision=OuterRef("revision"),
+        )
+        matching = matching.annotate(
+            closing_reason=Subquery(closing.values("audit_event__reason")[:1])
+        )
     study = (
-        Study.objects.filter(identifier=identifier)
-        .select_related("protocol", "lot")
+        matching.select_related("protocol", "lot")
         .only("pk", "identifier", "state", "protocol__code", "protocol__version", "lot__number")
         .first()
     )
@@ -3217,6 +3284,10 @@ def find_stability_study(call, arguments):
         "lot_number": study.lot.number,
         "url": call.site + reverse("stability:study_detail", args=[study.pk]),
     }
+    if written:
+        # As History of the staff study page shows it with the signed closing (STUDY_TEXT_FIELDS).
+        closed = study.state != Study.State.ACTIVE
+        facts["closing_reason"] = (study.closing_reason or None) if closed else None
     if RESULTS not in call.classes:
         if page > 1:
             raise mcp.BadArguments(STUDY_ONE_PAGE)
@@ -4226,7 +4297,12 @@ TOOLS = {
             find_certificate,
             (CERTIFICATE_TEXT_FIELDS, CERTIFICATE_FIELDS),
         ),
-        Tool(FIND_STABILITY_STUDY, "stability", find_stability_study, (STUDY_FIELDS,)),
+        Tool(
+            FIND_STABILITY_STUDY,
+            "stability",
+            find_stability_study,
+            (STUDY_TEXT_FIELDS, STUDY_FIELDS),
+        ),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
