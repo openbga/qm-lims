@@ -667,7 +667,9 @@ def test_the_results_class_adds_the_results_and_off_removes_them(client, users, 
     said = declared["results"]["description"]
     assert "Read every page" in said and "No row is a decision on the lot." in said
     assert "not a result that conforms" in fields["properties"]["status"]["description"]
-    assert "Conditional pass" in fields["properties"]["reported"]["description"]
+    said = fields["properties"]["reported"]["description"]
+    assert "Conditional pass" in said and "also one that conforms" in said
+    assert "Never report an acceptance value (result_note) as a content or a mean." in said
 
     # Another class adds nothing here.
     others = [c for c in lookups.CLASSES if c not in (lookups.RESULTS, lookups.WRITTEN_TEXT)]
@@ -1105,28 +1107,26 @@ def test_only_the_signature_of_the_closing_of_this_study_is_read(
     client, users, people, enabled, studies
 ):
     """Object ids are plain numbers: a record of another kind can have the study's, and be signed
-    at the same revision with the same meaning, earlier."""
-    study = studies["STB-SYN-3"]
-    signature = ElectronicSignature.objects.get(
-        object_type="stability.study", object_id=str(study.pk)
-    )
-    assert signature.revision == study.revision
+    at the same revision with the same meaning. Each decoy differs from the closing signature in
+    one thing only and is stored before it, so that it would be found first."""
+    study = studies[ACTIVE]
+    closing_revision = study.revision + 1
     for object_type, object_id, revision in (
-        ("stability.protocol", str(study.pk), study.revision),
-        ("stability.study", str(studies["STB-SYN-2"].pk + 1000), study.revision),
-        ("stability.study", str(studies[ACTIVE].pk), studies[ACTIVE].revision),
+        ("stability.protocol", str(study.pk), closing_revision),
+        ("stability.study", str(study.pk + 1000), closing_revision),
+        ("stability.study", str(study.pk), study.revision),
     ):
         event = AuditEvent.objects.create(
             actor=people["quality"],
             action="signed.approved",
             object_type=object_type,
             object_id=object_id,
-            reason="Synthetic reason of another record",
+            reason="Synthetic reason of another signature",
         )
         ElectronicSignature.objects.create(
             signer=people["quality"],
             signer_name="Synthetic signer",
-            signed_at=signature.signed_at - timedelta(minutes=1),
+            signed_at=timezone.now(),
             meaning="approved",
             object_type=object_type,
             object_id=object_id,
@@ -1137,9 +1137,20 @@ def test_only_the_signature_of_the_closing_of_this_study_is_read(
         )
     sign(users["admin"], lookups=["stability"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
-    assert answer(client, token, study)["closing_reason"] == CLOSING_REASONS["STB-SYN-3"]
-    # An active study has none, whatever was signed.
-    assert answer(client, token, studies[ACTIVE])["closing_reason"] is None
+    # An active study has none, whatever was signed at its revision.
+    assert answer(client, token, study)["closing_reason"] is None
+
+    services.close_study(
+        actor=people["quality"],
+        pin=PIN,
+        study=study,
+        expected_revision=study.revision,
+        outcome=Study.State.TERMINATED,
+        reason="Synthetic genuine closing",
+    )
+    study.refresh_from_db()
+    assert study.revision == closing_revision
+    assert answer(client, token, study)["closing_reason"] == "Synthetic genuine closing"
 
 
 def test_a_refused_closing_leaves_no_reason(client, users, people, enabled, studies):

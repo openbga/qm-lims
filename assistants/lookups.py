@@ -1032,8 +1032,10 @@ FIND_STABILITY_STUDY = {
                             "type": "array",
                             "description": (
                                 "The reviewed results that count for the row, empty when it has "
-                                "none. Always say when one is a Conditional pass, also in a row "
-                                "that is Conforms."
+                                "none. A row that Fails lists every reviewed result, also one "
+                                "that conforms. Always say when one is a Conditional pass, also "
+                                "in a row that is Conforms. Never report an acceptance value "
+                                "(result_note) as a content or a mean."
                             ),
                             "items": {
                                 "type": "object",
