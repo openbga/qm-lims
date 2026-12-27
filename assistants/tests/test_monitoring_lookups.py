@@ -812,7 +812,8 @@ def test_the_results_class_adds_the_readings_and_off_removes_them(client, users,
     assert "Empty while the sample awaits readings, or when it was recorded that no" in said
     assert "Only the current reading of a corrected parameter." in said
     assert "not a result of zero" in item["properties"]["reading"]["description"]
-    assert "does not meet a limit" in item["properties"]["judgement"]["description"]
+    said = item["properties"]["judgement"]["description"]
+    assert "neither that a limit was met nor that it was exceeded" in said
 
     # Another class adds nothing to this look-up.
     sign(users["admin"], classes=[lookups.SPECIFICATIONS_METHODS, lookups.SUPPLIERS_RECIPIENTS])

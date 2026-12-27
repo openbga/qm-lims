@@ -1389,7 +1389,8 @@ FIND_MONITORING_SAMPLE = {
                         "judgement": {
                             "type": ["string", "null"],
                             "description": (
-                                "Null for a parameter not read, which does not meet a limit."
+                                "Null for a parameter not read: it says neither that a limit was "
+                                "met nor that it was exceeded."
                             ),
                         },
                     },
