@@ -1364,9 +1364,15 @@ FIND_MONITORING_SAMPLE = {
             # The class of text that people wrote (SAMPLE_TEXT_FIELDS): only while it is on.
             "note": {"type": ["string", "null"]},
             "no_reading_reason": {"type": ["string", "null"]},
-            # The results class (MONITORING_SAMPLE_FIELDS): returned only while it is on.
+            # The results class (MONITORING_SAMPLE_FIELDS): returned only while it is on. What
+            # an empty list and a null do not say is repeated here: with both classes on, a client
+            # that cuts the description (DESCRIPTION_KEPT) loses it there.
             "readings": {
                 "type": "array",
+                "description": (
+                    "Empty while the sample awaits readings, or when it was recorded that no "
+                    "reading could be made. Only the current reading of a corrected parameter."
+                ),
                 "maxItems": PAGE_SIZE,
                 "items": {
                     "type": "object",
@@ -1374,8 +1380,18 @@ FIND_MONITORING_SAMPLE = {
                         "code": {"type": "string"},
                         "name": {"type": "string"},
                         "applies_to": {"type": "string"},
-                        "reading": {"type": ["string", "null"]},
-                        "judgement": {"type": ["string", "null"]},
+                        "reading": {
+                            "type": ["string", "null"],
+                            "description": (
+                                "Null for a parameter not read, which is not a result of zero."
+                            ),
+                        },
+                        "judgement": {
+                            "type": ["string", "null"],
+                            "description": (
+                                "Null for a parameter not read, which does not meet a limit."
+                            ),
+                        },
                     },
                     "required": ["code", "name", "applies_to", "reading", "judgement"],
                     "additionalProperties": False,

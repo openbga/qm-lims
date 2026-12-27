@@ -50,7 +50,7 @@ recorded it. The Monitoring samples group returns the identifier, point code, st
 link of an environmental or utility monitoring sample named by its exact identifier, with its
 readings and how each stands against its limits only with the results class of fields and its note
 and why there is no reading only with the class of text that people wrote, without its
-limits, trend alerts, dates or people, and the Excursion investigations group the identifier,
+limits or trend alerts and without a date or person as a field of its own, and the Excursion investigations group the identifier,
 status (open or concluded) and staff link of an excursion investigation named by its exact
 identifier, without its excursions or references, and its findings and signed conclusion only with
 the class of text that people wrote. The Monitoring points group

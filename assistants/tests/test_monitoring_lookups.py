@@ -806,6 +806,13 @@ def test_the_results_class_adds_the_readings_and_off_removes_them(client, users,
     assert "switched the results class on" in on["description"]
     item = on["outputSchema"]["properties"]["readings"]["items"]
     assert set(facts["readings"][0]) == set(item["properties"]) == set(item["required"])
+    # What an empty list and a null do not say stays in the schema when a client cuts the
+    # description, which is longer with the class of text that people wrote on too.
+    said = on["outputSchema"]["properties"]["readings"]["description"]
+    assert "Empty while the sample awaits readings, or when it was recorded that no" in said
+    assert "Only the current reading of a corrected parameter." in said
+    assert "not a result of zero" in item["properties"]["reading"]["description"]
+    assert "does not meet a limit" in item["properties"]["judgement"]["description"]
 
     # Another class adds nothing to this look-up.
     sign(users["admin"], classes=[lookups.SPECIFICATIONS_METHODS, lookups.SUPPLIERS_RECIPIENTS])
@@ -1444,11 +1451,15 @@ def test_the_sample_text_is_returned_as_written_beside_the_readings_and_nothing_
         said = json.dumps(facts, ensure_ascii=False)
         for withheld in ("miscounted", "4 CFU", "synthetic_em_", POINT_NAME, AREA, "Grade B"):
             assert withheld not in said
-    # A page after the last is refused whichever of the two classes is on.
-    with_sample_text(users["admin"])
-    refused = find_sample(client, token, {"identifier": corrected.identifier, "page": 2}).json()
-    assert refused["result"]["isError"] is True
-    assert refused["result"]["content"][0]["text"] == lookups.MONITORING_SAMPLE_ONE_PAGE
+    # A page after the last is refused with both classes on and with this one alone.
+    for others, refusal in (
+        ([lookups.RESULTS], "find_monitoring_sample has 1 page of readings"),
+        ([], lookups.MONITORING_SAMPLE_ONE_PAGE),
+    ):
+        with_sample_text(users["admin"], *others)
+        refused = find_sample(client, token, {"identifier": corrected.identifier, "page": 2})
+        assert refused.json()["result"]["isError"] is True
+        assert refused.json()["result"]["content"][0]["text"].startswith(refusal)
 
 
 def test_with_the_text_class_a_sample_the_person_may_not_open_gives_no_text(
