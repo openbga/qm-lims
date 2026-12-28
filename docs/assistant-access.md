@@ -41,7 +41,8 @@ state and staff link of a reagent, reference standard or prepared solution lot n
 identifier, with the reason it was rejected only with the class of text that people wrote. Neither
 returns dates, calibrations, suppliers or certificates. The Suppliers group returns the code, best
 qualification state and staff link of a supplier named by its exact code, without its
-materials or lots, and its name and location only with the suppliers and recipients class. The Impact
+materials or lots, its name and location only with the suppliers and recipients class, and its
+revoked qualifications with the reason for each only with the class of text that people wrote. The Impact
 assessments group returns the identifier, cause, status and staff link of an impact assessment
 named by its exact identifier, without its nonconformance, and its title, what happened, the reason
 it was concluded or withdrawn and its records with the decision on each only with the class of text
