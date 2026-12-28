@@ -1186,7 +1186,9 @@ FIND_SUPPLIER = {
         "materials and tests each qualification covers, its dates and the lots received. No "
         "material, test, date, evidence or lot is returned as a field. Being in the "
         "register does not qualify a supplier, and a qualification lets a result be relied on "
-        "only for its own material and tests. Read only: nothing is changed or signed."
+        "only for its own material and tests. Whatever the state, supplier results can be on hold "
+        "under every qualification until a comparison is confirmed: the answer does not say so, "
+        "the staff page does. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -3670,8 +3672,8 @@ def find_supplier(call, arguments):
         if page > 1:
             raise mcp.BadArguments(SUPPLIER_ONE_PAGE)
         return facts
-    # The material and tests, dates, basis, evidence and people are never read
-    # (SUPPLIER_TEXT_FIELDS).
+    # The material and tests, basis, evidence and people are never read, and the dates only rank
+    # and order the qualifications (SUPPLIER_TEXT_FIELDS).
     revoked = [q for q in qualifications if q.state == SupplierQualification.State.REVOKED]
     last = max(1, -(-len(revoked) // PAGE_SIZE))
     if page > last:

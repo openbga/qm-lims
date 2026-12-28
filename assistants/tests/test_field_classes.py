@@ -543,6 +543,13 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "here can still be Released.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor that supplier results can be on hold whatever the state, with the class on or off.
+    for classes in (set(), {lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_supplier"].offered_definition(classes)["description"]
+        assert (
+            "Whatever the state, supplier results can be on hold under every qualification until a "
+            "comparison is confirmed: the answer does not say so, the staff page does."
+        ) in description[: lookups.DESCRIPTION_KEPT], classes
     # Nor what the revoked qualifications of a supplier do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_supplier"].offered_definition(classes)["description"]

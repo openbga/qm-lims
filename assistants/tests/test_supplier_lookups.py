@@ -645,6 +645,16 @@ def test_a_comparison_not_confirmed_gives_the_reason_signed_for_it(
     client.force_login(reader)
     page = client.get(facts["revoked_qualifications"][0]["url"]).content.decode()
     assert page_revocations(page) == [reason]
+    # The staff page holds supplier results under every qualification, which the answer does not
+    # give: the description of the look-up says so.
+    assert "Supplier results on hold" in client.get(facts["url"]).content.decode()
+    assert "hold" not in json.dumps(facts)
+    (tool,) = [
+        t
+        for t in call(client, token, "tools/list").json()["result"]["tools"]
+        if t["name"] == "find_supplier"
+    ]
+    assert "can be on hold under every qualification" in tool["description"]
 
 
 def test_the_revocations_come_first_revoked_first_in_pages(
@@ -723,8 +733,11 @@ def test_the_reasons_are_read_only_with_the_class_and_never_with_who_or_when(
     assert sum('"core_auditevent"' in s for s in statements) == len(suppliers)
     for s in found:
         assert 'FROM "core_auditevent"' in s
-        # Times only order the rows.
-        assert '"occurred_at" AS' not in s and 'SELECT U0."reason"' in s
+        # Only the reason is taken from the event, and of the dates only those the best state
+        # needs: the others order the rows.
+        columns, event = s.split("(SELECT ", 1)
+        assert event.startswith('U0."reason" ')
+        assert '"revoked_at"' not in columns and '"approved_at"' not in columns
         for withheld in (
             "actor_id",
             '"before"',

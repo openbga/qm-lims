@@ -425,12 +425,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         for evidence_ref in ("SQR-TEST-0", "SQR-TEST-1")
     )
     supplier_reason = "Synthetic: the site moved to another town"
+    quality = django_user_model.objects.get(username="quality.test")
     for service, reason in (
         (supplier_qualifications.approve_qualification, "Synthetic approval"),
         (supplier_qualifications.revoke_qualification, supplier_reason),
     ):
         supplier_revoked = service(
-            actor=person,
+            actor=quality,
             pin=PIN,
             qualification=supplier_revoked,
             expected_revision=supplier_revoked.revision,
