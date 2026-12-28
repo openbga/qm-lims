@@ -8,8 +8,8 @@ look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups a
 test_trend_lookups, the personnel records class with its look-ups in test_training_lookups, and
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
-test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups and
-test_lookups.
+test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups,
+test_supplier_lookups and test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -169,7 +169,8 @@ def test_switching_the_class_on_adds_its_fields_and_off_removes_them(
     assert NAME not in result["content"][0]["text"] and LOCATION not in result["content"][0]["text"]
     off = listed(client, token)["find_supplier"]
     # One schema fits both answers: the class's fields are declared but never required.
-    assert set(off["outputSchema"]["properties"]) == set(base) | {"name", "location"}
+    text = {"revoked_qualifications", "page", "next_page"}  # of the class of written text
+    assert set(off["outputSchema"]["properties"]) == set(base) | {"name", "location"} | text
     assert set(off["outputSchema"]["required"]) == set(base)
     assert off["outputSchema"]["additionalProperties"] is False
     assert "which the laboratory has not switched on" in off["description"]
@@ -335,6 +336,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("stability", lookups.WRITTEN_TEXT),
         ("equipment", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
+        ("suppliers", lookups.WRITTEN_TEXT),
         ("monitoring_samples", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
         ("impact_assessments", lookups.WRITTEN_TEXT),
@@ -404,6 +406,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["stability"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["equipment"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
+    assert lookups.classes_in_use(["suppliers"], [text, CLASS]) == [CLASS, text]
     assert lookups.classes_in_use(["monitoring_samples"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["impact_assessments"], [results, text]) == [text]
@@ -416,6 +419,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "stability",
         "equipment",
         "reagents",
+        "suppliers",
         "monitoring_samples",
         "monitoring_points",
         "impact_assessments",
@@ -445,7 +449,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 15, "thirteen look-ups of written text, two of personnel records"
+    assert len(checked) == 16, "fourteen look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -537,6 +541,17 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "affected",
             "A solution prepared from a rejected lot cannot be used either, although its own state "
             "here can still be Released.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the revoked qualifications of a supplier do not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_supplier"].offered_definition(classes)["description"]
+        for caveat in (
+            "a supplier with a revoked qualification can hold another in force, and an empty list "
+            "does not say that any is.",
+            "Never infer from a reason whether the supplier is qualified or which results are "
+            "affected",
+            "read every page (next_page is null after the last).",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the scope and the reason a qualification was revoked do not say.

@@ -921,6 +921,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_reagent_lot` adds `rejection_reason` to the structured result. It is null unless the state is Rejected. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read why a supplier's qualification was revoked · Account access · 2026-12-28
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Suppliers** look-up also returns each revoked qualification of the supplier with its identifier, its staff page and the reason quality signed, as **History** on the qualification page shows it. That includes a qualification revoked by a comparison that was not confirmed. A supplier with a revoked qualification can hold another one in force, and the state in the answer is still the best one. The material and tests it covered, who signed and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the revoked qualifications are returned from the next call without a new signature. The reasons can name people, suppliers and lots and quote results, also while the classes for those are off, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_supplier` adds `revoked_qualifications` (rows of `identifier`, `reason` and `url`, first revoked first, at most 50 to a page), `page` and `next_page` to the structured result, and takes an optional `page` argument. Without the class it has one page. The output schema in `tools/list` always declares them as optional properties. No migration.
+
 - **Added**: A connected AI assistant can read why an instrument is out of service · Account access · 2026-12-28
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Equipment** look-up also returns the reason an instrument was taken out of service, as **History** on the equipment page shows it. A person wrote it, or the application did after a failed calibration, check or device reading. An instrument in service has none. Who took it out and when, the reasons of earlier times and the assessment signed with a return to service are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.

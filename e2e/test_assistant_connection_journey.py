@@ -51,6 +51,7 @@ from sampling.services import create_plan
 from stability import services as stability_services
 from stability.models import Protocol, StorageLocation, Study
 from stability.tests import helpers as stability
+from suppliers import qualification as supplier_qualifications
 from suppliers.models import Supplier, SupplierQualification
 from trending import services as trending
 from trending.tests.conftest import make_trend, reviewed_lot
@@ -402,23 +403,39 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         ),
         reason=rejection_reason,
     )
-    # A supplier whose qualification evidence awaits its approval signature.
+    # A supplier whose qualification evidence awaits its approval signature, beside an earlier
+    # qualification revoked with a signed reason.
     supplier = Supplier.objects.create(
         code="sup-test-001",
         name="Synthetic Supply Company",
         location="Synthetic Town",
         created_by=admin,
     )
-    SupplierQualification.objects.create(
-        supplier=supplier,
-        material=material,
-        test_codes=["assay"],
-        basis="Synthetic comparison of three lots",
-        evidence_ref="SQR-TEST-1",
-        valid_from=timezone.localdate(),
-        valid_until=timezone.localdate() + timedelta(days=365),
-        recorded_by=admin,
+    supplier_revoked, _waiting = (
+        SupplierQualification.objects.create(
+            supplier=supplier,
+            material=material,
+            test_codes=["assay"],
+            basis="Synthetic comparison of three lots",
+            evidence_ref=evidence_ref,
+            valid_from=timezone.localdate(),
+            valid_until=timezone.localdate() + timedelta(days=365),
+            recorded_by=admin,
+        )
+        for evidence_ref in ("SQR-TEST-0", "SQR-TEST-1")
     )
+    supplier_reason = "Synthetic: the site moved to another town"
+    for service, reason in (
+        (supplier_qualifications.approve_qualification, "Synthetic approval"),
+        (supplier_qualifications.revoke_qualification, supplier_reason),
+    ):
+        supplier_revoked = service(
+            actor=person,
+            pin=PIN,
+            qualification=supplier_revoked,
+            expected_revision=supplier_revoked.revision,
+            reason=reason,
+        )
     # An open assessment of what the balance's failed check affected.
     assessment = Assessment.objects.create(
         cause="equipment",
@@ -1014,6 +1031,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # The suppliers and recipients class is on.
             "name": "Synthetic Supply Company",
             "location": "Synthetic Town",
+            # The class of text that people wrote is on.
+            "revoked_qualifications": [
+                {
+                    "identifier": supplier_revoked.label,
+                    "reason": supplier_reason,
+                    "url": base
+                    + reverse("suppliers:qualification_detail", args=[supplier_revoked.pk]),
+                }
+            ],
+            "page": 1,
+            "next_page": None,
         }
         page.goto(supplier_facts["url"])
         expect(page.get_by_role("heading", name="sup-test-001")).to_be_visible()
@@ -1021,6 +1049,12 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("Synthetic Town").first).to_be_visible()
         expect(page.get_by_text("Awaiting approval").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-supplier-page.png"), full_page=True)
+        # The revoked qualification comes with the reason its History shows.
+        page.goto(supplier_facts["revoked_qualifications"][0]["url"])
+        expect(
+            page.locator('[data-audit-action="signed.revoked"]').get_by_text(supplier_reason)
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-supplier-revoked-page.png"), full_page=True)
         page.goto(base + reverse("suppliers:list") + "?q=sup-test-001")
         row = page.get_by_role("row").filter(has_text="sup-test-001")
         expect(row.get_by_text("Awaiting approval")).to_be_visible()

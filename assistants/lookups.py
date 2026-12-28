@@ -89,8 +89,9 @@ GROUPS = {
     ),
     "suppliers": (
         "Suppliers: the code, qualification state and staff page of a supplier named by its "
-        "exact code, without its materials or lots, and its name and location only with the "
-        "suppliers and recipients class"
+        "exact code, without its materials or lots, its name and location only with the "
+        "suppliers and recipients class, and its revoked qualifications with the reason for each "
+        "only with the class of text that people wrote"
     ),
     "impact_assessments": (
         "Impact assessments: the identifier, cause, status and staff page of an impact "
@@ -209,6 +210,8 @@ CLASSES = {
         "with the Equipment look-up, why an instrument is out of service, as written by the "
         "person who took it out or by the application after a failed calibration or check, "
         "with the Reagents and standards look-up, the reason a lot was rejected, "
+        "with the Suppliers look-up, the revoked qualifications of the supplier, each with the "
+        "reason signed when it was revoked, "
         "with the Monitoring points look-up, the name, area and description of the point and the "
         "reason it was retired, with the Monitoring samples look-up, the note of the sample and "
         "why there is no reading, with the Impact "
@@ -313,6 +316,11 @@ REAGENT_NOT_FOUND = (
 )
 SUPPLIER_CODE_LENGTH = 60  # suppliers.Supplier.code
 SUPPLIER_NOT_FOUND = "Not found: no supplier you may open has this exact code."
+SUPPLIER_USAGE = (
+    "find_supplier takes code, the exact supplier code (1 to "
+    f"{SUPPLIER_CODE_LENGTH} characters), and optionally page, a whole number from 1"
+)
+SUPPLIER_ONE_PAGE = "find_supplier has 1 page for this supplier: ask for page 1 or leave page out"
 ASSESSMENT_PREFIX = "IA-"  # impact.Assessment.label
 # The prefix and a canonical record number (laboratory.ui.CANONICAL_ID: at most 18 digits).
 ASSESSMENT_IDENTIFIER_LENGTH = len(ASSESSMENT_PREFIX) + 18
@@ -1176,7 +1184,7 @@ FIND_SUPPLIER = {
         "qualification is recorded) and "
         "the address of its staff page, where the person signs in before acting to see the "
         "materials and tests each qualification covers, its dates and the lots received. No "
-        "material, test, date, evidence or lot is returned. Being in the "
+        "material, test, date, evidence or lot is returned as a field. Being in the "
         "register does not qualify a supplier, and a qualification lets a result be relied on "
         "only for its own material and tests. Read only: nothing is changed or signed."
     ),
@@ -1188,7 +1196,16 @@ FIND_SUPPLIER = {
                 "minLength": 1,
                 "maxLength": SUPPLIER_CODE_LENGTH,
                 "description": "The exact supplier code, as the supplier list shows it.",
-            }
+            },
+            "page": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": (
+                    "The page of the revoked qualifications of the supplier, from 1, returned "
+                    "only with the class of text that people wrote."
+                ),
+            },
         },
         "required": ["code"],
         "additionalProperties": False,
@@ -1202,6 +1219,23 @@ FIND_SUPPLIER = {
             # The suppliers and recipients class (SUPPLIER_FIELDS): returned only while it is on.
             "name": {"type": "string"},
             "location": {"type": "string"},
+            # The class of text that people wrote (SUPPLIER_TEXT_FIELDS): only while it is on.
+            "revoked_qualifications": {
+                "type": "array",
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "identifier": {"type": "string"},
+                        "reason": {"type": ["string", "null"]},
+                        "url": {"type": "string"},
+                    },
+                    "required": ["identifier", "reason", "url"],
+                    "additionalProperties": False,
+                },
+            },
+            "page": {"type": "integer"},
+            "next_page": {"type": ["integer", "null"]},
         },
         "required": ["code", "qualification", "url"],
         "additionalProperties": False,
@@ -2405,6 +2439,29 @@ REAGENT_TEXT_FIELDS = ClassFields(
 )
 
 
+SUPPLIER_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so revoked_qualifications "
+        "is also returned: the qualifications of the supplier that were revoked, first revoked "
+        "first, each with its identifier, the reason quality signed for it, as History of its "
+        "staff page shows it, and the address of that page. "
+        + TEXT_IS_DATA
+        + " qualification gives the best state only: a supplier with a revoked qualification can "
+        "hold another in force, and an empty list does not say that any is. Never infer from a "
+        "reason whether the supplier is qualified or which results are affected: results accepted "
+        f"before stay as signed. Pages hold at most {PAGE_SIZE}: read every page (next_page is "
+        "null after the last). A reason can name people, suppliers and lots and quote results. "
+        "Who signed and when are not returned."
+    ),
+    off=(
+        "Revoked qualifications and their reasons are not returned, so the answer does not say "
+        "whether or why one was revoked beside a better state: they belong to the class of text "
+        "that people wrote, which the laboratory has not switched on."
+    ),
+)
+
+
 TRAINING_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -3549,16 +3606,23 @@ def find_reagent_lot(call, arguments):
 
 
 def find_supplier(call, arguments):
-    code = exact(
-        arguments,
-        "find_supplier",
-        "code",
-        SUPPLIER_CODE_LENGTH,
-        "supplier code",
-        SUPPLIER_NOT_FOUND,
-    )
+    code = arguments.get("code")
+    page = arguments.get("page", 1)
+    if (
+        not set(arguments) <= {"code", "page"}
+        or not isinstance(code, str)
+        or not 1 <= len(code) <= SUPPLIER_CODE_LENGTH
+        or type(page) is not int  # not a bool, nor a float such as 1.0
+        or page < 1
+    ):
+        raise mcp.BadArguments(SUPPLIER_USAGE)
+    if "\x00" in code or any(0xD800 <= ord(c) <= 0xDFFF for c in code):
+        raise mcp.NotFound(SUPPLIER_NOT_FOUND)  # PostgreSQL refuses these in text
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
     from django.utils import timezone
 
+    from core.models import AuditEvent
     from suppliers import views as staff_pages
     from suppliers.models import Supplier, SupplierQualification
 
@@ -3571,10 +3635,27 @@ def find_supplier(call, arguments):
     supplier = Supplier.objects.filter(code=code).only("pk", "code", "name", "location").first()
     if supplier is None:
         raise mcp.NotFound(SUPPLIER_NOT_FOUND)
-    # As the Qualification column of the staff list ranks them that day.
+    written = WRITTEN_TEXT in call.classes
     qualifications = SupplierQualification.objects.filter(supplier=supplier).only(
         "pk", "state", "valid_from", "valid_until"
     )
+    if written:
+        # The audit event History of the qualification's staff page reads the reason from, in the
+        # query of the states, so that all are of one moment. A qualification is revoked once and
+        # for good, with the event in the same transaction: with a signature of its own
+        # (suppliers.qualification.revoke_qualification) or by the signature of a comparison
+        # that was not confirmed (suppliers.comparison.sign).
+        revocations = AuditEvent.objects.filter(
+            object_type=SupplierQualification._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            action__in=("signed.revoked", "supplier_qualification.revoked"),
+        )
+        # First revoked first, so that a later one moves none to another page.
+        qualifications = qualifications.annotate(
+            revocation_reason=Subquery(revocations.values("reason")[:1])
+        ).order_by("revoked_at", "pk")
+    qualifications = list(qualifications)
+    # As the Qualification column of the staff list ranks them that day.
     best = staff_pages.best_qualification(qualifications, timezone.localdate())
     facts = {
         "code": supplier.code,
@@ -3585,7 +3666,31 @@ def find_supplier(call, arguments):
         # As the staff supplier page shows them (SUPPLIER_FIELDS).
         facts["name"] = supplier.name
         facts["location"] = supplier.location
-    return facts
+    if not written:
+        if page > 1:
+            raise mcp.BadArguments(SUPPLIER_ONE_PAGE)
+        return facts
+    # The material and tests, dates, basis, evidence and people are never read
+    # (SUPPLIER_TEXT_FIELDS).
+    revoked = [q for q in qualifications if q.state == SupplierQualification.State.REVOKED]
+    last = max(1, -(-len(revoked) // PAGE_SIZE))
+    if page > last:
+        raise mcp.BadArguments(
+            f"find_supplier has {last} page{'s' if last > 1 else ''} of revoked qualifications for "
+            f"this supplier: ask for a page from 1 to {last}"
+        )
+    return facts | {
+        "revoked_qualifications": [
+            {
+                "identifier": q.label,
+                "reason": q.revocation_reason or None,
+                "url": call.site + reverse("suppliers:qualification_detail", args=[q.pk]),
+            }
+            for q in revoked[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        ],
+        "page": page,
+        "next_page": page + 1 if page < last else None,
+    }
 
 
 def find_impact_assessment(call, arguments):
@@ -4448,7 +4553,7 @@ TOOLS = {
         ),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment, (EQUIPMENT_TEXT_FIELDS,)),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot, (REAGENT_TEXT_FIELDS,)),
-        Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
+        Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS, SUPPLIER_TEXT_FIELDS)),
         Tool(
             FIND_IMPACT_ASSESSMENT,
             "impact_assessments",
