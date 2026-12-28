@@ -78,7 +78,8 @@ GROUPS = {
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
-        "exact asset ID, without its calibrations, checks or history"
+        "exact asset ID, without its calibrations, checks or uses, and the reason it was taken "
+        "out of service only with the class of text that people wrote"
     ),
     "reagents": (
         "Reagents and standards: the identifier, kind, state and staff page of a reagent, "
@@ -204,6 +205,8 @@ CLASSES = {
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
         "with the Stability studies look-up, the reason signed when the study was completed or "
         "terminated, "
+        "with the Equipment look-up, why an instrument is out of service, as written by the "
+        "person who took it out or by the application after a failed calibration or check, "
         "with the Monitoring points look-up, the name, area and description of the point and the "
         "reason it was retired, with the Monitoring samples look-up, the note of the sample and "
         "why there is no reading, with the Impact "
@@ -1087,7 +1090,7 @@ FIND_EQUIPMENT = {
         "service) and "
         "the address of its staff page, where the person signs in before acting to see the "
         "calibration due date, the calibrations, qualifications, checks, work and use. No date, "
-        "calibration, reading or history is returned. Read only: nothing is changed or signed."
+        "calibration, check, work or use is returned. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1108,6 +1111,8 @@ FIND_EQUIPMENT = {
             "asset_id": {"type": "string"},
             "fitness": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the class of text that people wrote is on (EQUIPMENT_TEXT_FIELDS).
+            "out_of_service_reason": {"type": ["string", "null"]},
         },
         "required": ["asset_id", "fitness", "url"],
         "additionalProperties": False,
@@ -2348,6 +2353,31 @@ STUDY_TEXT_FIELDS = ClassFields(
 )
 
 
+EQUIPMENT_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so out_of_service_reason "
+        "(why the instrument was taken out of service) is also returned, as History of its staff "
+        "page shows it. "
+        + TEXT_IS_DATA
+        + " out_of_service_reason is null unless the fitness is Out of service: null does not say "
+        "that the instrument is fit for use or was never out of service. Either a person wrote it, "
+        "or the application did when a calibration, check or device reading failed. It is not "
+        "signed and gives the problem as it was seen then: a failure, repair or calibration "
+        "recorded since is not in it. Never infer from it which results are affected, whether the "
+        "problem is solved or when the instrument may be used again: quality assesses that and "
+        "signs the return to service. It can name people, lots and suppliers and quote results. "
+        "Earlier reasons, the assessment signed with a return to service, who took it out of "
+        "service and when are not returned."
+    ),
+    off=(
+        "The reason it was taken out of service is not returned, so the answer does not say why an "
+        "instrument is out of service: it belongs to the class of text that people wrote, which "
+        "the laboratory has not switched on."
+    ),
+)
+
+
 TRAINING_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -3382,8 +3412,13 @@ def find_equipment(call, arguments):
     asset_id = exact(
         arguments, "find_equipment", "asset_id", ASSET_ID_LENGTH, "asset ID", EQUIPMENT_NOT_FOUND
     )
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
+
+    from core.models import AuditEvent
     from laboratory import views as staff_pages
     from laboratory.eligibility import equipment_queryset, equipment_status
+    from laboratory.models import Equipment
 
     try:
         # The rule of the staff equipment list and page (laboratory.views.equipment_list and
@@ -3391,21 +3426,42 @@ def find_equipment(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(EQUIPMENT_NOT_FOUND) from None
+    written = WRITTEN_TEXT in call.classes
     # The annotations the Fitness column and the page's status pill are computed from.
+    records = equipment_queryset()
+    if written:
+        # The audit event History and the Equipment log of the staff page read the reason from, in
+        # the query of the state, so that both are of one moment. Taking equipment out of service
+        # records one with the state (laboratory.services._set_state) and is refused while it is
+        # out, so until it is returned the last one says why it is out.
+        removals = AuditEvent.objects.filter(
+            object_type=Equipment._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            action="equipment.out_of_service",
+        )
+        records = records.annotate(
+            out_of_service_reason=Subquery(
+                removals.order_by("-occurred_at", "-id").values("reason")[:1]
+            )
+        )
     item = (
-        equipment_queryset()
-        .filter(asset_id=asset_id)
+        records.filter(asset_id=asset_id)
         .only("pk", "asset_id", "state", "requires_qualification")
         .first()
     )
     if item is None:
         raise mcp.NotFound(EQUIPMENT_NOT_FOUND)
     fitness, _tone, _key = equipment_status(item)
-    return {
+    facts = {
         "asset_id": item.asset_id,
         "fitness": fitness,
         "url": call.site + reverse("laboratory:equipment_detail", args=[item.pk]),
     }
+    if written:
+        # Null once it is back in service (EQUIPMENT_TEXT_FIELDS).
+        out = item.state == Equipment.State.OUT_OF_SERVICE
+        facts["out_of_service_reason"] = (item.out_of_service_reason or None) if out else None
+    return facts
 
 
 def find_reagent_lot(call, arguments):
@@ -4345,7 +4401,7 @@ TOOLS = {
             find_stability_study,
             (STUDY_TEXT_FIELDS, STUDY_FIELDS),
         ),
-        Tool(FIND_EQUIPMENT, "equipment", find_equipment),
+        Tool(FIND_EQUIPMENT, "equipment", find_equipment, (EQUIPMENT_TEXT_FIELDS,)),
         Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
         Tool(

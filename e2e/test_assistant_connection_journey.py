@@ -360,12 +360,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         outcome=Study.State.TERMINATED,
         reason=closing_reason,
     )
-    # A balance never calibrated and a reagent lot awaiting release.
+    # A balance never calibrated, another one taken out of service with a reason, and a reagent
+    # lot awaiting release.
     balance = Equipment.objects.create(
         asset_id="BAL-TEST-001",
         description="Synthetic balance",
         category="balance",
         created_by=admin,
+    )
+    service_reason = "Synthetic: the reading drifts after the move"
+    laboratory_services.take_out_of_service(
+        actor=analyst,
+        equipment=Equipment.objects.create(
+            asset_id="BAL-TEST-002",
+            description="Synthetic balance out of service",
+            category="balance",
+            created_by=admin,
+        ),
+        reason=service_reason,
     )
     reagent = ReagentLot.objects.create(
         identifier="RG-TEST-001",
@@ -914,6 +926,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "asset_id": "BAL-TEST-001",
             "fitness": "Not calibrated",
             "url": base + reverse("laboratory:equipment_detail", args=[balance.pk]),
+            "out_of_service_reason": None,
         }
         page.goto(instrument["url"])
         expect(page.get_by_role("heading", name="Synthetic balance")).to_be_visible()
@@ -922,6 +935,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(base + reverse("laboratory:equipment_list") + "?q=BAL-TEST-001")
         row = page.get_by_role("row").filter(has_text="BAL-TEST-001")
         expect(row.get_by_text("Not calibrated")).to_be_visible()
+        # The one out of service comes with the reason its History shows.
+        stopped = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_equipment", "arguments": {"asset_id": "BAL-TEST-002"}},
+        ).json()["result"]["structuredContent"]
+        assert (stopped["fitness"], stopped["out_of_service_reason"]) == (
+            "Out of service",
+            service_reason,
+        )
+        page.goto(stopped["url"])
+        expect(
+            page.locator('[data-audit-action="equipment.out_of_service"]').get_by_text(
+                service_reason
+            )
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-out-of-service-page.png"), full_page=True)
         reagent_facts = mcp(
             base,
             tokens["access_token"],

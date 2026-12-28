@@ -34,11 +34,11 @@ identifier, state, protocol, lot number and staff link of a stability study name
 identifier, with the reviewed results of its time points and whether they conform only with the
 results class of fields and the reason it was completed or terminated only with the class of text
 that people wrote, without its acceptance criteria, trends or reports and without a date or person
-as a field of its own. The
-Equipment group returns the asset ID, fitness for use and staff link of an instrument named by its exact asset ID, and the Reagents and
-standards group the identifier, kind, state and staff link of a reagent, reference standard or
-prepared solution lot named by its exact identifier, without dates, calibrations, suppliers or
-certificates. The Suppliers group returns the code, best qualification state and staff link of a
+as a field of its own. The Equipment group returns the asset ID, fitness for use and staff link of
+an instrument named by its exact asset ID, with the reason it was taken out of service only with
+the class of text that people wrote, and the Reagents and standards group the identifier, kind,
+state and staff link of a reagent, reference standard or prepared solution lot named by its exact
+identifier, without dates, calibrations, suppliers or certificates. The Suppliers group returns the code, best qualification state and staff link of a
 supplier named by its exact code, without its materials or lots, and its name and location only
 with the suppliers and recipients class. The Impact
 assessments group returns the identifier, cause, status and staff link of an impact assessment

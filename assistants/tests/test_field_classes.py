@@ -8,7 +8,8 @@ look-ups in test_test_lookups, test_stability_lookups, test_monitoring_lookups a
 test_trend_lookups, the personnel records class with its look-ups in test_training_lookups, and
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
-test_investigation_lookups, test_certificate_lookups and test_lookups.
+test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups and
+test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -199,6 +200,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
         "find_stability_study": lookups.FIND_STABILITY_STUDY,
+        "find_equipment": lookups.FIND_EQUIPMENT,
         "find_impact_assessment": lookups.FIND_IMPACT_ASSESSMENT,
         "find_monitoring_sample": lookups.FIND_MONITORING_SAMPLE,
         "find_excursion_investigation": lookups.FIND_EXCURSION_INVESTIGATION,
@@ -330,6 +332,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("investigations", lookups.WRITTEN_TEXT),
         ("certificates", lookups.WRITTEN_TEXT),
         ("stability", lookups.WRITTEN_TEXT),
+        ("equipment", lookups.WRITTEN_TEXT),
         ("monitoring_samples", lookups.WRITTEN_TEXT),
         ("monitoring_points", lookups.WRITTEN_TEXT),
         ("impact_assessments", lookups.WRITTEN_TEXT),
@@ -397,6 +400,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["investigations"], [results, text]) == [text]
     assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
     assert lookups.classes_in_use(["stability"], [text, results]) == [results, text]
+    assert lookups.classes_in_use(["equipment"], [results, text]) == [text]
     assert lookups.classes_in_use(["monitoring_samples"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["monitoring_points"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["impact_assessments"], [results, text]) == [text]
@@ -407,6 +411,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "investigations",
         "certificates",
         "stability",
+        "equipment",
         "monitoring_samples",
         "monitoring_points",
         "impact_assessments",
@@ -436,7 +441,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 13, "eleven look-ups of written text, two of personnel records"
+    assert len(checked) == 14, "twelve look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -504,6 +509,17 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "closing_reason is null while the state is Active.",
             "Never infer from it whether the results met their criteria, what the shelf life is "
             "or whether the lot may be used",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the reason an instrument was taken out of service does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_equipment"].offered_definition(classes)["description"]
+        for caveat in (
+            "out_of_service_reason is null unless the fitness is Out of service: null does not say "
+            "that the instrument is fit for use or was never out of service.",
+            "a failure, repair or calibration recorded since is not in it.",
+            "Never infer from it which results are affected, whether the problem is solved or when "
+            "the instrument may be used again",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the scope and the reason a qualification was revoked do not say.
