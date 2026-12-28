@@ -2364,11 +2364,11 @@ EQUIPMENT_TEXT_FIELDS = ClassFields(
         "that the instrument is fit for use or was never out of service. Either a person wrote it, "
         "or the application did when a calibration, check or device reading failed. It is not "
         "signed and gives the problem as it was seen then: a failure, repair or calibration "
-        "recorded since is not in it. Never infer from it which results are affected, whether the problem is solved "
-        "or when the instrument may be used again: quality assesses that and signs the return to "
-        "service. It can name people, lots and suppliers and quote results. Earlier reasons, the "
-        "assessment signed with a return to service, who took it out of service and when are not "
-        "returned."
+        "recorded since is not in it. Never infer from it which results are affected, whether the "
+        "problem is solved or when the instrument may be used again: quality assesses that and "
+        "signs the return to service. It can name people, lots and suppliers and quote results. "
+        "Earlier reasons, the assessment signed with a return to service, who took it out of "
+        "service and when are not returned."
     ),
     off=(
         "The reason it was taken out of service is not returned, so the answer does not say why an "
