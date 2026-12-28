@@ -38,7 +38,8 @@ GROUPS = {
     ),
     "preparations": (
         "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
-        "and staff page of a sample preparation named by its exact identifier"
+        "and staff page of a sample preparation named by its exact identifier, and the record "
+        "that withdraws it with the reason only with the class of text that people wrote"
     ),
     "tests": (
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
@@ -198,7 +199,9 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected, or cancelled as received in error, with the Training records look-up, the "
+        "rejected, or cancelled as received in error, with the Preparations look-up, the record "
+        "that withdraws a sample preparation and the reason written in it, with the Training "
+        "records look-up, the "
         "activity or method, the procedure or course and the trainer or assessor of the "
         "training, with the Qualifications look-up, the activity or method and the scope of the "
         "qualification and the reason signed when it was revoked, "
@@ -604,6 +607,17 @@ FIND_PREPARATION = {
             "aliquot_identifier": {"type": ["string", "null"]},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the class of text that people wrote is on (PREPARATION_TEXT_FIELDS).
+            "withdrawal": {
+                "type": ["object", "null"],
+                "properties": {
+                    "identifier": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "url": {"type": "string"},
+                },
+                "required": ["identifier", "reason", "url"],
+                "additionalProperties": False,
+            },
         },
         "required": [
             "identifier",
@@ -2351,6 +2365,31 @@ LOT_TEXT_FIELDS = ClassFields(
 )
 
 
+PREPARATION_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so withdrawal (the record "
+        "that withdraws the preparation: its identifier, the reason written in it and the address "
+        "of its staff page, which shows it as Reason) is also returned. "
+        + TEXT_IS_DATA
+        + " A preparation that was withdrawn has the status Superseded and withdrawal names the "
+        "record that followed it; under Withdrawn, withdrawal is the record itself. withdrawal is "
+        "null under Current, and under Superseded when a correction followed: that correction can "
+        "have been withdrawn since, which its own answer says, so null does not say that the work "
+        "stands. The reason is not signed. Never infer from it whether the work was done, which "
+        "results are affected or whether the sample may be used. It can name people, lots and "
+        "suppliers and quote results. The reasons of the first record and of corrections, the "
+        "procedure, the work, who withdrew it and when are not returned."
+    ),
+    off=(
+        "Whether a correction or a withdrawal followed a Superseded record and the reason for a "
+        "withdrawal are not returned, so the answer does not say why a preparation was withdrawn: "
+        "they belong to the class of text that people wrote, which the laboratory has not "
+        "switched on."
+    ),
+)
+
+
 CERTIFICATE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -2880,7 +2919,7 @@ def find_preparation(call, arguments):
         "preparation identifier",
         PREPARATION_NOT_FOUND,
     )
-    from django.db.models import Exists, OuterRef
+    from django.db.models import Exists, OuterRef, Q, Subquery
 
     from catalog import web as staff_pages
     from laboratory.ui import CANONICAL_ID
@@ -2895,9 +2934,21 @@ def find_preparation(call, arguments):
     number = identifier.removeprefix(PREPARATION_PREFIX)
     if number == identifier or not CANONICAL_ID.fullmatch(number):
         raise mcp.NotFound(PREPARATION_NOT_FOUND)  # not an identifier a preparation can have
+    written = WRITTEN_TEXT in call.classes
+    records = SamplePreparation.objects.filter(pk=int(number))
+    if written:
+        # The record itself or the one that follows it, whichever withdraws, in the query of the
+        # status, so that all are of one moment. At most one does: nothing follows a withdrawal
+        # (sampling.preparations.change_refusal). The reason of a correction is never read.
+        withdrawal = SamplePreparation.objects.filter(
+            Q(pk=OuterRef("pk")) | Q(corrects=OuterRef("pk")), withdrawn=True
+        )
+        records = records.annotate(
+            withdrawal_pk=Subquery(withdrawal.values("pk")[:1]),
+            withdrawal_reason=Subquery(withdrawal.values("reason")[:1]),
+        )
     item = (
-        SamplePreparation.objects.filter(pk=int(number))
-        .select_related("sample__lot", "aliquot")
+        records.select_related("sample__lot", "aliquot")
         .only("pk", "withdrawn", "sample__reference", "sample__lot__number", "aliquot__identifier")
         .annotate(superseded=Exists(SamplePreparation.objects.filter(corrects=OuterRef("pk"))))
         .first()
@@ -2910,14 +2961,26 @@ def find_preparation(call, arguments):
         state = PREPARATION_SUPERSEDED
     else:
         state = PREPARATION_CURRENT
-    return {
+
+    def page(pk):
+        return call.site + reverse("sampling:preparation_detail", args=[pk])
+
+    facts = {
         "identifier": item.identifier,
         "status": state,
         "sample_reference": item.sample.reference,
         "aliquot_identifier": item.aliquot.identifier if item.aliquot else None,
         "lot_number": item.sample.lot.number,
-        "url": call.site + reverse("sampling:preparation_detail", args=[item.pk]),
+        "url": page(item.pk),
     }
+    if written:
+        # Withdraws or Withdrawn by, and Reason of the withdrawal (PREPARATION_TEXT_FIELDS).
+        facts["withdrawal"] = item.withdrawal_pk and {
+            "identifier": f"{PREPARATION_PREFIX}{item.withdrawal_pk}",
+            "reason": item.withdrawal_reason,
+            "url": page(item.withdrawal_pk),
+        }
+    return facts
 
 
 def find_test(call, arguments):
@@ -4531,7 +4594,12 @@ TOOLS = {
         Tool(FIND_SAMPLE, "samples", find_sample),
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
-        Tool(FIND_PREPARATION, "preparations", find_preparation),
+        Tool(
+            FIND_PREPARATION,
+            "preparations",
+            find_preparation,
+            (PREPARATION_TEXT_FIELDS,),
+        ),
         Tool(FIND_TEST, "tests", find_test, (TEST_FIELDS,)),
         Tool(
             FIND_INVESTIGATION,
