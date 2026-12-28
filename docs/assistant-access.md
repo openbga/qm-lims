@@ -12,7 +12,8 @@ the identifier, handling state, sample reference, lot number and staff link of a
 named by its exact identifier. The Sampling plans group returns the code, material code, stage,
 approval status, whether a draft is pending and staff link of a sampling plan named by its exact
 code. The Preparations group returns the identifier, status, sample reference, aliquot
-identifier, lot number and staff link of a sample preparation named by its exact identifier.
+identifier, lot number and staff link of a sample preparation named by its exact identifier,
+and the record that withdraws it with the reason only with the class of text that people wrote.
 The Tests group returns the identifier, test code, kind, state, lot number and staff link of an
 analytical test named by its exact identifier, and its reportable result, conformity and
 statement of conformity only with the results class of fields. The Investigations group

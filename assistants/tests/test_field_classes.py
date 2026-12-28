@@ -198,6 +198,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_investigation": lookups.FIND_INVESTIGATION,
         "find_specification": lookups.FIND_SPECIFICATION,
         "find_method": lookups.FIND_METHOD,
+        "find_preparation": lookups.FIND_PREPARATION,
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
         "find_stability_study": lookups.FIND_STABILITY_STUDY,
@@ -335,6 +336,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("certificates", lookups.WRITTEN_TEXT),
         ("stability", lookups.WRITTEN_TEXT),
         ("equipment", lookups.WRITTEN_TEXT),
+        ("preparations", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
         ("suppliers", lookups.WRITTEN_TEXT),
         ("monitoring_samples", lookups.WRITTEN_TEXT),
@@ -405,6 +407,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
     assert lookups.classes_in_use(["stability"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["equipment"], [results, text]) == [text]
+    assert lookups.classes_in_use(["preparations"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
     assert lookups.classes_in_use(["suppliers"], [text, CLASS]) == [CLASS, text]
     assert lookups.classes_in_use(["monitoring_samples"], [text, results]) == [results, text]
@@ -418,6 +421,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "certificates",
         "stability",
         "equipment",
+        "preparations",
         "reagents",
         "suppliers",
         "monitoring_samples",
@@ -449,7 +453,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 16, "fourteen look-ups of written text, two of personnel records"
+    assert len(checked) == 17, "fifteen look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -528,6 +532,17 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "a failure, repair or calibration recorded since is not in it.",
             "Never infer from it which results are affected, whether the problem is solved or when "
             "the instrument may be used again",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the withdrawal of a sample preparation does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_preparation"].offered_definition(classes)["description"]
+        for caveat in (
+            "A preparation that was withdrawn has the status Superseded",
+            "That correction, whose identifier is not returned, can have been corrected again or "
+            "withdrawn since, so null does not say that the work stands",
+            "The reason is not signed.",
+            "Never infer from it whether the work was done, which results are affected",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reason a reagent lot was rejected does not say.

@@ -215,6 +215,32 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         recorded_by=admin,
         reason="Synthetic browser journey",
     )
+    # A second preparation, withdrawn with a reason.
+    withdrawn_preparation = SamplePreparation.objects.create(
+        sample=portioned,
+        aliquot=aliquot,
+        procedure="SYN-PROC-GRIND",
+        procedure_version="2",
+        work="Synthetic grinding recorded twice.",
+        prepared_at=aliquot.taken_at,
+        prepared_by=admin,
+        recorded_by=admin,
+        reason="Synthetic browser journey",
+    )
+    preparation_reason = "Synthetic: recorded twice by mistake"
+    preparation_withdrawal = SamplePreparation.objects.create(
+        sample=portioned,
+        aliquot=aliquot,
+        procedure="SYN-PROC-GRIND",
+        procedure_version="2",
+        work="Synthetic grinding recorded twice.",
+        prepared_at=aliquot.taken_at,
+        prepared_by=admin,
+        recorded_by=admin,
+        reason=preparation_reason,
+        corrects=withdrawn_preparation,
+        withdrawn=True,
+    )
     payload = requirement_payload("assay")
     test = AnalyticalTest.objects.create(
         lot=lot,
@@ -713,6 +739,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "aliquot_identifier": "SMP-TEST-002-A1",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:preparation_detail", args=[preparation.pk]),
+            "withdrawal": None,
         }
         page.goto(prepared["url"])
         expect(page.get_by_role("heading", name="Sample preparation")).to_be_visible()
@@ -720,6 +747,30 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("Current", exact=True).first).to_be_visible()
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
+        # The withdrawn one names the record that withdraws it, whose page shows the reason.
+        superseded = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {
+                "name": "find_preparation",
+                "arguments": {"identifier": withdrawn_preparation.identifier},
+            },
+        ).json()["result"]["structuredContent"]
+        assert superseded["status"] == "Superseded"
+        assert superseded["withdrawal"] == {
+            "identifier": preparation_withdrawal.identifier,
+            "reason": preparation_reason,
+            "url": base + reverse("sampling:preparation_detail", args=[preparation_withdrawal.pk]),
+        }
+        page.goto(superseded["url"])
+        page.get_by_role("link", name=preparation_withdrawal.identifier).first.click()
+        expect(page).to_have_url(superseded["withdrawal"]["url"])
+        expect(page.get_by_text("Withdrawn", exact=True).first).to_be_visible()
+        expect(page.get_by_text(preparation_reason).first).to_be_visible()
+        page.screenshot(
+            path=str(artifacts / "assistant-preparation-withdrawal-page.png"), full_page=True
+        )
         tested = mcp(
             base,
             tokens["access_token"],
