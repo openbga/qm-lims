@@ -144,8 +144,8 @@ GROUPS = {
         "Qualifications: the identifier, type (person or equipment), what it qualifies for, "
         "state and staff page of a qualification named by its exact identifier, without the "
         "evidence; the person or instrument qualified and the days it is valid come only with the "
-        "personnel records class, and its activity and scope only with the class of text that "
-        "people wrote"
+        "personnel records class, and its activity and scope and the reason it was revoked only "
+        "with the class of text that people wrote"
     ),
 }
 
@@ -198,7 +198,7 @@ CLASSES = {
         "rejected, or cancelled as received in error, with the Training records look-up, the "
         "activity or method, the procedure or course and the trainer or assessor of the "
         "training, with the Qualifications look-up, the activity or method and the scope of the "
-        "qualification, "
+        "qualification and the reason signed when it was revoked, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
@@ -1803,16 +1803,16 @@ FIND_QUALIFICATION = {
     "title": "Find a qualification",
     "description": (
         "Look up one qualification by its exact identifier (QUAL- and a number) and return the "
-        "identifier, its type (Person, or Equipment for an instrument qualified for its intended "
-        "use), what it qualifies for (Performing the work, Reviewing results, Release decisions, "
-        "Issuing certificates, or Intended use for an instrument), its state today "
+        "identifier, its type (Person or Equipment), what it qualifies for (Performing the work, "
+        "Reviewing results, Release decisions, Issuing certificates, or Intended use for an "
+        "instrument), its state today "
         '("Approved", "Expiring soon", "Approved, starts later", "Awaiting approval", "Expired" '
         'or "Revoked") and the address of its staff page, where the person signs in before acting '
         "to see the rest. The evidence, the training it relies on and the decisions signed in "
         "reliance on it are not returned. Never say from the answer that someone may do a piece of "
-        "work: the application checks qualifications where the laboratory requires them, and a "
-        "person must read the scope. Training records are found with "
-        "find_training_record. Read only: nothing is changed or signed."
+        "work: the application checks qualifications where required, and a person must read the "
+        "scope. Training records are found with find_training_record. Read only: nothing is "
+        "changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1841,7 +1841,27 @@ FIND_QUALIFICATION = {
             "valid_until": {"type": "string", "format": "date"},
             # Only while the class of text that people wrote is on (QUALIFICATION_TEXT_FIELDS).
             "activity": {"type": "string"},
-            "scope": {"type": ["string", "null"]},
+            # What the scope and the reason do not say is said here: with every class on, the
+            # description has no room for it within what a client that cuts it keeps
+            # (DESCRIPTION_KEPT).
+            "scope": {
+                "type": ["string", "null"],
+                "description": (
+                    "What the qualification is limited to, null when none was written, which does "
+                    "not say that there is no limit."
+                ),
+            },
+            "revocation_reason": {
+                "type": ["string", "null"],
+                "description": (
+                    "The reason quality signed when the qualification was revoked, null unless "
+                    "the state is Revoked. A revocation blocks work after its signature: it does "
+                    "not say that work or decisions before it are wrong, and the reason is not a "
+                    "finding about them. It can name people, instruments, suppliers and lots and "
+                    "quote results. The reasons it was recorded and approved, who revoked it and "
+                    "when are not returned."
+                ),
+            },
         },
         "required": ["identifier", "type", "qualified_for", "state", "url"],
         "additionalProperties": False,
@@ -2235,15 +2255,15 @@ QUALIFICATION_FIELDS = ClassFields(
     on=(
         "The laboratory switched the personnel records class on. When the type is Person, the "
         "answer is information about a named person: give it only as far as the question needs. "
-        "The subject and the first and last day of validity are also returned, as Subject, Valid "
-        "from and Valid until (inclusive) of its staff page show them. Read the days with the "
-        "state: only Approved and Expiring soon are in force today, and a revoked one is not valid "
-        "although its last day may be to come. A qualification in force does not say that an "
-        "instrument is fit for use: its calibration, checks and service state also count, and "
-        "find_equipment gives its fitness. The days of a qualification awaiting approval are those "
-        "proposed. The subject is the username of the person qualified (find_training_record gives "
-        "the trainee's name where one is recorded), or the asset ID of the instrument when the "
-        "type is Equipment. The days are calendar dates (YYYY-MM-DD) and the last one is included. "
+        "The subject and the first and last day of validity are also returned, as its staff page "
+        "shows them. Read the days with the state: only Approved and Expiring soon are in force "
+        "today, and a revoked one is not valid although its last day may be to come. A "
+        "qualification in force does not say that an instrument is fit for use: its calibration, "
+        "checks and service state also count, and find_equipment gives its fitness. The days of a "
+        "qualification awaiting approval are those proposed. The subject is the username of the "
+        "person qualified (find_training_record gives the trainee's name where one is recorded), "
+        "or the asset ID of the instrument when the type is Equipment. The days are calendar dates "
+        "(YYYY-MM-DD) and the last one is included. "
         "Who recorded, approved or revoked it and when are not returned."
     ),
     off=(
@@ -2350,15 +2370,19 @@ QUALIFICATION_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so the activity (the "
-        "method, activity or qualification stage, such as IQ/OQ/PQ, that the qualification is "
-        "for) and the scope are also returned, as the title and Scope of its staff page show "
-        "them. The scope can limit the qualification: give it whenever you give the activity. It "
-        "is null when none was written, which does not say that there is no limit. " + TEXT_IS_DATA
+        "method, activity or stage, such as IQ/OQ/PQ, it is for), the scope and revocation_reason "
+        "(the reason quality signed when it was revoked) are also returned, as the title, Scope "
+        "and History of its staff page show them. The scope can limit the qualification: give it "
+        "with the activity. A null scope does not say that there is no limit. "
+        + TEXT_IS_DATA
+        + " revocation_reason is null unless the state is Revoked. Never infer from it whether "
+        "someone is competent or earlier work stands."
     ),
     off=(
-        "The activity and scope are not returned, so the answer does not say for which method or "
-        "activity the qualification is: they belong to the class of text that people wrote, "
-        "which the laboratory has not switched on."
+        "The activity, the scope and the reason it was revoked are not returned, so the answer "
+        "does not say for which method or activity the qualification is or why one was revoked: "
+        "they belong to the class of text that people wrote, which the laboratory has not "
+        "switched on."
     ),
 )
 
@@ -4221,6 +4245,10 @@ def find_qualification(call, arguments):
         "qualification identifier",
         QUALIFICATION_NOT_FOUND,
     )
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
+
+    from core.models import ElectronicSignature
     from laboratory import views as staff_pages
     from laboratory.models import Qualification
     from laboratory.ui import CANONICAL_ID
@@ -4241,6 +4269,18 @@ def find_qualification(call, arguments):
     records = Qualification.objects.all()
     if written:
         fields += ["activity", "scope_note"]
+        # The signature of the revocation, in the query of the state, so that both are of one
+        # moment. It is the one of the last revision: a revoked qualification never changes again
+        # (the trigger qualification_evidence_guard).
+        revocation = ElectronicSignature.objects.filter(
+            object_type=Qualification._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            revision=OuterRef("revision"),
+            meaning="revoked",
+        )
+        records = records.annotate(
+            revocation_reason=Subquery(revocation.values("audit_event__reason")[:1])
+        )
     if personnel:
         records = records.select_related("user", "equipment")
         fields += ["user__username", "equipment__asset_id"]
@@ -4267,9 +4307,11 @@ def find_qualification(call, arguments):
         facts["valid_from"] = qualification.valid_from.isoformat()
         facts["valid_until"] = qualification.valid_until.isoformat()
     if written:
-        # As the title and Scope of the staff page show them (QUALIFICATION_TEXT_FIELDS).
+        # As the title and Scope of the staff page show them, and its History with the signed
+        # revocation (QUALIFICATION_TEXT_FIELDS).
         facts["activity"] = qualification.activity
         facts["scope"] = qualification.scope_note or None
+        facts["revocation_reason"] = qualification.revocation_reason or None
     return facts
 
 

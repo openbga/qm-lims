@@ -36,6 +36,7 @@ from catalog.services import create_material, create_method, create_specificatio
 from core.models import RuleSet
 from core.services import set_pin
 from impact.models import Assessment, Item
+from laboratory import services as laboratory_services
 from laboratory.models import Equipment, ReagentLot
 from laboratory.tests import helpers as laboratory
 from monitoring import services as monitoring
@@ -486,6 +487,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         lab_people[name] = member
     training = laboratory.record_training(lab_people, lab_people["analyst"], "HPLC-TEST")
     qualification = laboratory.qualify_analyst(lab_people, lab_people["analyst"], "HPLC-TEST")
+    # Another one, revoked with a signed reason.
+    revoked = laboratory.qualify_analyst(lab_people, lab_people["analyst"], "KF-TEST")
+    revocation_reason = "Synthetic: the method changed and retraining is due"
+    laboratory_services.revoke_qualification(
+        actor=lab_people["quality"],
+        pin=laboratory.PIN,
+        qualification=revoked,
+        expected_revision=revoked.revision,
+        reason=revocation_reason,
+    )
     base = live_server.url
     resource = f"{base}/assistant/mcp"
     verifier = secrets.token_urlsafe(48)
@@ -1277,6 +1288,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # So is the class of text that people wrote.
             "activity": "HPLC-TEST",
             "scope": qualification.scope_note or None,
+            "revocation_reason": None,
         }
         page.goto(qualification_facts["url"])
         expect(page.locator("dd").filter(has_text="lab.analyst.test").first).to_be_visible()
@@ -1286,6 +1298,22 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(base + reverse("laboratory:qualification_list") + "?status=approved")
         detail = reverse("laboratory:qualification_detail", args=[qualification.pk])
         expect(page.locator(f'tr:has(a[href="{detail}"])')).to_be_visible()
+        # The revoked one comes with the reason its History shows.
+        revoked_facts = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_qualification", "arguments": {"identifier": f"QUAL-{revoked.pk}"}},
+        ).json()["result"]["structuredContent"]
+        assert (revoked_facts["state"], revoked_facts["revocation_reason"]) == (
+            "Revoked",
+            revocation_reason,
+        )
+        page.goto(revoked_facts["url"])
+        expect(
+            page.locator('[data-audit-action="signed.revoked"]').get_by_text(revocation_reason)
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-revoked-page.png"), full_page=True)
 
         page.goto(f"{base}/accounts/access/")
         panel = page.get_by_role("region", name=re.compile("Assistant connections"))

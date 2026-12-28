@@ -506,6 +506,15 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "or whether the lot may be used",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the scope and the reason a qualification was revoked do not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_qualification"].offered_definition(classes)["description"]
+        for caveat in (
+            "A null scope does not say that there is no limit.",
+            "revocation_reason is null unless the state is Revoked.",
+            "Never infer from it whether someone is competent or earlier work stands.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the decision on each record of an impact assessment does not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_impact_assessment"].offered_definition(classes)[
