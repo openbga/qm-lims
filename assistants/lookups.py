@@ -30,7 +30,8 @@ GROUPS = {
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
-        "of a sample aliquot named by its exact identifier"
+        "of a sample aliquot named by its exact identifier, and the reason it was withdrawn as "
+        "recorded in error only with the class of text that people wrote"
     ),
     "sampling_plans": (
         "Sampling plans: the code, material code, stage, approval status, whether a draft is "
@@ -199,7 +200,8 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected, or cancelled as received in error, with the Preparations look-up, the record "
+        "rejected, or cancelled as received in error, with the Aliquots look-up, the reason an "
+        "aliquot was withdrawn as recorded in error, with the Preparations look-up, the record "
         "that withdraws a sample preparation and the reason written in it, with the Training "
         "records look-up, the "
         "activity or method, the procedure or course and the trainer or assessor of the "
@@ -523,6 +525,8 @@ FIND_ALIQUOT = {
             "sample_reference": {"type": "string"},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the class of text that people wrote is on (ALIQUOT_TEXT_FIELDS).
+            "withdrawal_reason": {"type": ["string", "null"]},
         },
         "required": ["identifier", "state", "sample_reference", "lot_number", "url"],
         "additionalProperties": False,
@@ -2365,6 +2369,28 @@ LOT_TEXT_FIELDS = ClassFields(
 )
 
 
+ALIQUOT_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so withdrawal_reason (why "
+        "the aliquot was withdrawn as recorded in error, which its staff page shows under Custody "
+        "and History) is also returned. "
+        + TEXT_IS_DATA
+        + " withdrawal_reason is null unless the state is Withdrawn: under Used up and Disposed of "
+        "the staff page shows a reason that is not returned. The reason is not signed. Never infer "
+        "from it whether material was taken from the sample, which aliquot replaced this one or "
+        "whether the sample may be used. It can name people, lots and suppliers and quote results. "
+        "What the aliquot is for, its quantity, its container, the reasons it was moved, who "
+        "withdrew it and when are not returned."
+    ),
+    off=(
+        "The reason for a withdrawal is not returned, so the answer does not say why an aliquot "
+        "was withdrawn: it belongs to the class of text that people wrote, which the laboratory "
+        "has not switched on."
+    ),
+)
+
+
 PREPARATION_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -2846,9 +2872,11 @@ def find_aliquot(call, arguments):
         "aliquot identifier",
         ALIQUOT_NOT_FOUND,
     )
+    from django.db.models import OuterRef, Subquery
+
     from catalog import web as staff_pages
     from sampling import aliquots
-    from sampling.models import SampleAliquot
+    from sampling.models import AliquotCustody, SampleAliquot
 
     try:
         # The rule of the staff aliquot page (sampling.aliquot_views.aliquot_detail), given the
@@ -2856,22 +2884,32 @@ def find_aliquot(call, arguments):
         staff_pages.read_access(call)
     except PermissionDenied:
         raise mcp.NotFound(ALIQUOT_NOT_FOUND) from None
-    aliquot = (
-        SampleAliquot.objects.filter(identifier=identifier)
-        .select_related("sample__lot")
-        .only("pk", "identifier", "sample__reference", "sample__lot__number")
-        .first()
-    )
+    written = WRITTEN_TEXT in call.classes
+    records = aliquots.with_state(SampleAliquot.objects.filter(identifier=identifier))
+    fields = ["pk", "identifier", "handling", "sample__reference", "sample__lot__number"]
+    if written:
+        # In the query of the state, so that both are of one moment. An aliquot ends once
+        # (aliquot_ended_once). The reason of any other custody step is never read.
+        withdrawal = AliquotCustody.objects.filter(
+            aliquot=OuterRef("pk"), kind=AliquotCustody.Kind.WITHDRAWN
+        )
+        records = records.annotate(withdrawal_reason=Subquery(withdrawal.values("reason")[:1]))
+        fields.append("withdrawal_reason")
+    aliquot = records.values(*fields).first()
     if aliquot is None:
         raise mcp.NotFound(ALIQUOT_NOT_FOUND)
-    label, _tone = aliquots.State.LABELS[aliquots.state(aliquot)]
-    return {
-        "identifier": aliquot.identifier,
+    label, _tone = aliquots.State.LABELS[aliquot["handling"]]
+    facts = {
+        "identifier": aliquot["identifier"],
         "state": label,
-        "sample_reference": aliquot.sample.reference,
-        "lot_number": aliquot.sample.lot.number,
-        "url": call.site + reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+        "sample_reference": aliquot["sample__reference"],
+        "lot_number": aliquot["sample__lot__number"],
+        "url": call.site + reverse("sampling:aliquot_detail", args=[aliquot["pk"]]),
     }
+    if written:
+        # As Custody and History show it, for a withdrawal only (ALIQUOT_TEXT_FIELDS).
+        facts["withdrawal_reason"] = aliquot["withdrawal_reason"]
+    return facts
 
 
 def find_sampling_plan(call, arguments):
@@ -4593,7 +4631,7 @@ TOOLS = {
         Tool(mcp.WHO_AM_I, "", who_am_i),
         Tool(FIND_LOT, "lots", find_lot, (LOT_TEXT_FIELDS,)),
         Tool(FIND_SAMPLE, "samples", find_sample),
-        Tool(FIND_ALIQUOT, "aliquots", find_aliquot),
+        Tool(FIND_ALIQUOT, "aliquots", find_aliquot, (ALIQUOT_TEXT_FIELDS,)),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(
             FIND_PREPARATION,
