@@ -198,6 +198,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_investigation": lookups.FIND_INVESTIGATION,
         "find_specification": lookups.FIND_SPECIFICATION,
         "find_method": lookups.FIND_METHOD,
+        "find_sample": lookups.FIND_SAMPLE,
         "find_aliquot": lookups.FIND_ALIQUOT,
         "find_preparation": lookups.FIND_PREPARATION,
         "find_supplier": lookups.FIND_SUPPLIER,
@@ -337,6 +338,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("certificates", lookups.WRITTEN_TEXT),
         ("stability", lookups.WRITTEN_TEXT),
         ("equipment", lookups.WRITTEN_TEXT),
+        ("samples", lookups.WRITTEN_TEXT),
         ("aliquots", lookups.WRITTEN_TEXT),
         ("preparations", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
@@ -360,7 +362,7 @@ def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_
         page = client.get(reverse("assistants:authorize"), params).content.decode()
         return lookups.CLASSES[name] in page
 
-    sign(users["admin"], lookups=["samples", "tests"], classes=[name])
+    sign(users["admin"], lookups=["sampling_plans", "tests"], classes=[name])
     assert not shown()
     sign(users["admin"], lookups=[group])
     assert shown()
@@ -409,6 +411,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["certificates"], [CLASS, text]) == [CLASS, text]
     assert lookups.classes_in_use(["stability"], [text, results]) == [results, text]
     assert lookups.classes_in_use(["equipment"], [results, text]) == [text]
+    assert lookups.classes_in_use(["samples"], [results, text]) == [text]
     assert lookups.classes_in_use(["aliquots"], [results, text]) == [text]
     assert lookups.classes_in_use(["preparations"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
@@ -424,6 +427,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "certificates",
         "stability",
         "equipment",
+        "samples",
         "aliquots",
         "preparations",
         "reagents",
@@ -457,7 +461,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 18, "sixteen look-ups of written text, two of personnel records"
+    assert len(checked) == 19, "seventeen look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -536,6 +540,16 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "a failure, repair or calibration recorded since is not in it.",
             "Never infer from it which results are affected, whether the problem is solved or when "
             "the instrument may be used again",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the reason a lot sample was disposed of does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_sample"].offered_definition(classes)["description"]
+        for caveat in (
+            "disposal_reason is null unless the state is Disposed of.",
+            "The reason is not signed.",
+            "never infer from the state or the reason whether the sample was accepted on receipt, "
+            "how its lot was decided, what its tests found or whether aliquots of it remain.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reason an aliquot was withdrawn does not say.

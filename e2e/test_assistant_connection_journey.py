@@ -46,7 +46,7 @@ from nonconformances.models import Nonconformance
 from quality import rejection
 from quality.models import Lot, Sample
 from reporting.services import open_report
-from sampling import aliquots
+from sampling import aliquots, receipts
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability import services as stability_services
@@ -219,6 +219,35 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     aliquot_reason = "Synthetic: portion recorded twice"
     aliquots.withdraw_aliquot(actor=person, aliquot=withdrawn_aliquot, reason=aliquot_reason)
+    # A sample rejected on receipt, then disposed of with a reason.
+    refused_sample = Sample.objects.create(
+        lot=lot,
+        reference="SMP-TEST-003",
+        collected_at=portioned.collected_at,
+        created_by=admin,
+    )
+    SampleReceipt.objects.create(
+        sample=refused_sample,
+        received_at=timezone.now() - timedelta(minutes=2),
+        received_by=admin,
+        quantity=Decimal("50"),
+        quantity_unit="g",
+        identity_ok=True,
+        container_ok=False,
+        quantity_ok=True,
+        condition="kept",
+        observations="Synthetic: cap loose",
+        location=fridge,
+        status=ReceiptStatus.PENDING,
+    )
+    # Only an assessment decides a pending receipt.
+    SampleReceipt.objects.filter(sample=refused_sample).update(
+        status=ReceiptStatus.REJECTED, revision=2, decided_by=person, decided_at=timezone.now()
+    )
+    sample_reason = "Synthetic: container leaked, nothing left to test"
+    receipts.dispose_sample(
+        actor=person, sample=refused_sample, method="Synthetic incineration", reason=sample_reason
+    )
     preparation = SamplePreparation.objects.create(
         sample=portioned,
         aliquot=aliquot,
@@ -698,10 +727,25 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "state": "Not received",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
+            "disposal_reason": None,
         }
         page.goto(held["url"])
         expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
         expect(page.get_by_text("Not received").first).to_be_visible()
+        # The one disposed of gives the reason its page shows. In this window Custody has no room
+        # for its Reason column; History shows it.
+        gone = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_sample", "arguments": {"reference": refused_sample.reference}},
+        ).json()["result"]["structuredContent"]
+        assert (gone["state"], gone["disposal_reason"]) == ("Disposed of", sample_reason)
+        page.goto(gone["url"])
+        expect(page.get_by_text("Disposed of", exact=True).first).to_be_visible()
+        step = page.locator("[data-audit-action='sample.disposed']")
+        expect(step.get_by_text(sample_reason)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
         portion = mcp(
             base,
             tokens["access_token"],
