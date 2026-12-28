@@ -1841,9 +1841,16 @@ FIND_QUALIFICATION = {
             "valid_until": {"type": "string", "format": "date"},
             # Only while the class of text that people wrote is on (QUALIFICATION_TEXT_FIELDS).
             "activity": {"type": "string"},
-            "scope": {"type": ["string", "null"]},
-            # What the reason does not say is said here: with every class on, the description has
-            # no room for it within what a client that cuts it keeps (DESCRIPTION_KEPT).
+            # What the scope and the reason do not say is said here: with every class on, the
+            # description has no room for it within what a client that cuts it keeps
+            # (DESCRIPTION_KEPT).
+            "scope": {
+                "type": ["string", "null"],
+                "description": (
+                    "What the qualification is limited to, null when none was written, which does "
+                    "not say that there is no limit."
+                ),
+            },
             "revocation_reason": {
                 "type": ["string", "null"],
                 "description": (

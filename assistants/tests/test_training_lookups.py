@@ -1211,15 +1211,29 @@ def test_with_the_text_class_the_look_ups_only_read_and_never_read_the_person(
 def test_the_reason_is_that_of_the_revocation_and_never_of_another_step(
     client, users, enabled, people
 ):
-    """Recording and approving a qualification have reasons too, and another record with the same
-    number has its own: only the reason signed with this revocation is returned, from the
-    revocation on."""
+    """Recording and approving a qualification have reasons too, and so have another revoked
+    qualification and another kind of record with the same number: only the reason signed with
+    this revocation is returned, from the revocation on."""
     sign(users["admin"], lookups=["qualifications"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
+
+    def revoked_as(user, reason):
+        other = approve(people, recorded_qualification(people, user))
+        return services.revoke_qualification(
+            actor=people["quality2"],
+            pin=PIN,
+            qualification=other,
+            expected_revision=other.revision,
+            reason=reason,
+        )
+
+    # One revoked before and one after, both at the revision this one reaches.
+    before = revoked_as(people["analyst2"], "Synthetic reason of the first")
     qualification = recorded_qualification(people, people["analyst"])
+    after = revoked_as(people["analyst2"], "Synthetic reason of the last")
     identifier = qualification_id(qualification)
 
-    def reason():
+    def reason(identifier=identifier):
         return answer(find_qualification, client, token, identifier)["revocation_reason"]
 
     assert reason() is None
@@ -1261,11 +1275,16 @@ def test_the_reason_is_that_of_the_revocation_and_never_of_another_step(
         reason=REVOCATION,
     )
     assert reason() == REVOCATION
+    assert reason(qualification_id(before)) == "Synthetic reason of the first"
+    assert reason(qualification_id(after)) == "Synthetic reason of the last"
+    assert fresh(before).revision == fresh(qualification).revision == fresh(after).revision
 
 
-def test_the_revocation_reason_says_what_it_does_not_mean():
+def test_the_schema_says_what_the_scope_and_revocation_reason_do_not_mean():
     """The output schema holds what the description has no room for."""
-    said = lookups.FIND_QUALIFICATION["outputSchema"]["properties"]["revocation_reason"]
+    fields = lookups.FIND_QUALIFICATION["outputSchema"]["properties"]
+    assert "null when none was written" in fields["scope"]["description"]
+    said = fields["revocation_reason"]
     assert said["type"] == ["string", "null"]
     for caveat in (
         "null unless the state is Revoked",

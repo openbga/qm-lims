@@ -10,4 +10,4 @@ While **Text that people wrote** is allowed under **Assistant access**, the **Qu
 
 ## Technical notes
 
-- With the class `written_text` on, `find_qualification` adds `revocation_reason` to the structured result. It is null unless the state is Revoked. The output schema in `tools/list` always declares it as an optional property and describes what it does not say. Parts of the tool's description are shorter, with the same meaning. No migration.
+- With the class `written_text` on, `find_qualification` adds `revocation_reason` to the structured result. It is null unless the state is Revoked. The output schema in `tools/list` always declares it as an optional property and describes what it does not say, and now also describes `scope`. Parts of the tool's description are shorter. No migration.
