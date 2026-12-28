@@ -255,6 +255,8 @@ def aliquot_detail(request, pk):
         )
         if ending.method:
             facts.append(("How", ending.method))
+        # Custody drops its Reason column where the table is too wide for the window.
+        facts.append(("Reason", cell(ending.reason, wrap=True)))
     notice = None
     if key == State.WITHDRAWN:
         notice = {

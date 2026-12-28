@@ -731,7 +731,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         expect(page.get_by_text("Stored", exact=True).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-aliquot-page.png"), full_page=True)
-        # The withdrawn one gives the reason its page shows under Custody.
+        # The withdrawn one gives the reason its page shows, also where Custody has no room for it.
         ended = mcp(
             base,
             tokens["access_token"],

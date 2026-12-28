@@ -1,12 +1,15 @@
 """The pages of aliquots: taken from the sample's record, their own record, their moves and how
 they end, and where they show elsewhere (storage location, sample list, excursions, labels)."""
 
+import re
 from datetime import timedelta
 from decimal import Decimal
+from functools import partial
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from sampling import aliquots
 from sampling.models import AliquotCustody, SampleAliquot
@@ -180,6 +183,40 @@ def test_disposal_waits_for_the_lot_and_is_recorded_once_decided(client, people,
     assert client.get(url).status_code == 200
     done = client.post(url, {"method": "Chemical waste", "reason": "Lot rejected"})
     assert done.status_code == 302 and aliquots.state(aliquot) == aliquots.State.DISPOSED
+
+
+@pytest.mark.parametrize("ending", ["used_up", "disposed", "withdrawn"])
+def test_the_details_show_why_an_aliquot_ended(client, people, received, ending):
+    """Not only the Custody column, which gives way in a narrow window."""
+    from .test_aliquots import reject
+
+    aliquot = aliquots.take_aliquot(
+        actor=people["analyst"],
+        sample=received["sample"],
+        quantity=Decimal("5"),
+        quantity_unit="g",
+        taken_at=timezone.now(),
+        purpose="Assay (synthetic)",
+        location=received["at"],
+    )
+
+    def labels():
+        client.force_login(people["auditor"])
+        body = client.get(reverse("sampling:aliquot_detail", args=[aliquot.pk])).content.decode()
+        return re.findall(r"<dt[^>]*>\s*([^<]*?)\s*</dt>", body), body
+
+    assert "Reason" not in labels()[0]
+    if ending == "disposed":
+        reject(people, received["lot"])
+    act = {
+        "used_up": aliquots.use_up_aliquot,
+        "disposed": partial(aliquots.dispose_aliquot, method="Chemical waste"),
+        "withdrawn": aliquots.withdraw_aliquot,
+    }[ending]
+    act(actor=people["analyst"], aliquot=aliquot, reason="Synthetic <why> it ended")
+    found, body = labels()
+    assert found.count("Reason") == 1
+    assert body.count(escape("Synthetic <why> it ended")) == 2  # the details and Custody
 
 
 def test_aliquots_show_on_their_location_the_sample_list_and_the_scan(client, people, received):

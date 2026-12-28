@@ -516,7 +516,9 @@ def test_the_text_class_only_reads_the_reason_of_a_withdrawal_and_keeps_no_conte
         for s in found:
             for withheld in ("purpose", "quantity", "container", "location", "taken_", "method"):
                 assert withheld not in s, withheld
-            assert "recorded_" not in s
+            assert "recorded_by" not in s
+            # When a step was recorded only orders the steps, as the model does.
+            assert "recorded_at" not in re.sub(r"ORDER BY .*? LIMIT 1", "", s), s
         return found
 
     assert not any('"reason"' in s for s in reads()), "read without the class"
