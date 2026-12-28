@@ -26,7 +26,7 @@ from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
-from laboratory import services
+from laboratory import equipment_work, instrument_checks, services
 from laboratory.models import Calibration, Equipment, ReagentLot
 from laboratory.tests.conftest import people as people  # noqa: F401
 from laboratory.tests.helpers import (
@@ -40,6 +40,8 @@ from laboratory.tests.helpers import (
 from laboratory.tests.test_growth_promotion import FAILING
 from laboratory.tests.test_instrument_checks import READ, approve, draft
 from laboratory.tests.test_instrument_checks import record as record_check
+from tests.test_instrument_readings import connect as connect_device
+from tests.test_instrument_readings import encoded, sics
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -629,13 +631,6 @@ def test_the_reason_is_that_of_this_time_out_of_service(client, users, enabled, 
             impact_assessment="Synthetic assessment of the return",
         )
 
-    AuditEvent.objects.create(
-        actor=people["quality"],
-        action="equipment.out_of_service",
-        object_type="laboratory.reagentlot",
-        object_id=str(item.pk),
-        reason="Synthetic reason of another record",
-    )
     with pytest.raises(PermissionDenied):
         services.take_out_of_service(
             actor=people["auditor"], equipment=item, reason="Synthetic refused removal"
@@ -648,6 +643,27 @@ def test_the_reason_is_that_of_this_time_out_of_service(client, users, enabled, 
     assert reason() == "Synthetic first reason"
     # A failure recorded while it is out changes nothing: it was already out.
     accept_new_calibration(people, item, outcome="fail", accept=False)
+    assert reason() == "Synthetic first reason"
+    # Nor does a later step of the same equipment with a reason of its own.
+    item.refresh_from_db()
+    equipment_work.change_identity(
+        actor=people["quality"],
+        equipment=item,
+        expected_revision=item.revision,
+        manufacturer="Synthetic maker",
+        model="",
+        serial_number="",
+        reason="Synthetic reason of another step",
+    )
+    assert reason() == "Synthetic first reason"
+    # Nor a later event of the same kind on another kind of record with the same number.
+    AuditEvent.objects.create(
+        actor=people["quality"],
+        action="equipment.out_of_service",
+        object_type="laboratory.reagentlot",
+        object_id=str(item.pk),
+        reason="Synthetic reason of another record",
+    )
     assert reason() == "Synthetic first reason"
 
     back_in_service()
@@ -667,15 +683,26 @@ def test_the_reason_is_that_of_this_time_out_of_service(client, users, enabled, 
     assert page_reasons(page) == ["Synthetic first reason", written]
 
 
-def test_a_failed_instrument_check_gives_the_reason_the_application_wrote(
-    client, users, enabled, people
+@pytest.mark.parametrize("failing", ["check", "device reading"])
+def test_a_failed_check_or_reading_gives_the_reason_the_application_wrote(
+    client, users, enabled, people, failing
 ):
     sign(users["admin"], lookups=["equipment"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
     item = make_equipment(people, "EQ-SYN-C")
     plan = approve(people, draft(people, item))
     assert equipment_facts(client, token, "EQ-SYN-C")["fitness"] == "Check required"
-    failure = record_check(people, plan, readings=[READ | {"value": "99.98"}])
+    if failing == "check":
+        failure = str(record_check(people, plan, readings=[READ | {"value": "99.98"}]))
+    else:
+        reading = instrument_checks.take_reading(
+            actor=people["analyst"],
+            plan=plan,
+            position=1,
+            connection_id=connect_device(people["quality"], item).pk,
+            response=encoded(sics("S S   100.011 g")),
+        )
+        failure = f"Device reading {reading.pk}"
     facts = equipment_facts(client, token, "EQ-SYN-C")
     assert (facts["fitness"], facts["out_of_service_reason"]) == (
         "Out of service",
