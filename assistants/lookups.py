@@ -26,7 +26,8 @@ GROUPS = {
     ),
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
-        "named by its exact reference"
+        "named by its exact reference, and the reason it was disposed of only with the class of "
+        "text that people wrote"
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
@@ -200,7 +201,8 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected, or cancelled as received in error, with the Aliquots look-up, the reason an "
+        "rejected, or cancelled as received in error, with the Samples look-up, the reason a lot "
+        "sample was disposed of, with the Aliquots look-up, the reason an "
         "aliquot was withdrawn as recorded in error, with the Preparations look-up, the record "
         "that withdraws a sample preparation and the reason written in it, with the Training "
         "records look-up, the "
@@ -486,6 +488,8 @@ FIND_SAMPLE = {
             "state": {"type": "string"},
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the class of text that people wrote is on (LOT_SAMPLE_TEXT_FIELDS).
+            "disposal_reason": {"type": ["string", "null"]},
         },
         "required": ["reference", "state", "lot_number", "url"],
         "additionalProperties": False,
@@ -2369,6 +2373,29 @@ LOT_TEXT_FIELDS = ClassFields(
 )
 
 
+LOT_SAMPLE_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so disposal_reason (why "
+        "the sample was disposed of, which its staff page shows under Custody and History) is also "
+        "returned. "
+        + TEXT_IS_DATA
+        + " disposal_reason is null unless the state is Disposed of. The reason is not signed. A "
+        "sample rejected on receipt can be disposed of too, and its state is then Disposed of: "
+        "never infer from the state or the reason whether the sample was accepted on receipt, how "
+        "its lot was decided, what its tests found or whether aliquots of it remain. It can name "
+        "people, lots and suppliers and quote results. How it was disposed of, what the checks on "
+        "receipt found, its quantity, the reasons it was moved, who disposed of it and when are "
+        "not returned."
+    ),
+    off=(
+        "The reason for a disposal is not returned, so the answer does not say why a sample was "
+        "disposed of: it belongs to the class of text that people wrote, which the laboratory has "
+        "not switched on."
+    ),
+)
+
+
 ALIQUOT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -2836,9 +2863,12 @@ def find_sample(call, arguments):
         "sample reference",
         SAMPLE_NOT_FOUND,
     )
+    from django.db.models import OuterRef, Subquery
+
     from catalog import web as staff_pages
     from quality.models import Sample
     from sampling import receipts
+    from sampling.models import SampleCustody
 
     try:
         # The rule of the staff sample page, given the call in place of a request: it reads
@@ -2846,21 +2876,31 @@ def find_sample(call, arguments):
         staff_pages.read_access(call)
     except PermissionDenied:
         raise mcp.NotFound(SAMPLE_NOT_FOUND) from None
-    sample = (
-        Sample.objects.filter(reference=reference)
-        .select_related("lot")
-        .only("pk", "reference", "lot__number")
-        .first()
-    )
+    written = WRITTEN_TEXT in call.classes
+    records = receipts.with_handling(Sample.objects.filter(reference=reference))
+    fields = ["pk", "reference", "handling", "lot__number"]
+    if written:
+        # In the query of the state, so that both are of one moment. A sample is disposed of once
+        # (sample_disposed_once). The reason of a move is never read.
+        disposal = SampleCustody.objects.filter(
+            sample=OuterRef("pk"), kind=SampleCustody.Kind.DISPOSED
+        )
+        records = records.annotate(disposal_reason=Subquery(disposal.values("reason")[:1]))
+        fields.append("disposal_reason")
+    sample = records.values(*fields).first()
     if sample is None:
         raise mcp.NotFound(SAMPLE_NOT_FOUND)
-    label, _tone = receipts.State.LABELS[receipts.state(sample)]
-    return {
-        "reference": sample.reference,
+    label, _tone = receipts.State.LABELS[sample["handling"]]
+    facts = {
+        "reference": sample["reference"],
         "state": label,
-        "lot_number": sample.lot.number,
-        "url": call.site + reverse("sampling:sample_detail", args=[sample.pk]),
+        "lot_number": sample["lot__number"],
+        "url": call.site + reverse("sampling:sample_detail", args=[sample["pk"]]),
     }
+    if written:
+        # As Custody and History show it (LOT_SAMPLE_TEXT_FIELDS).
+        facts["disposal_reason"] = sample["disposal_reason"]
+    return facts
 
 
 def find_aliquot(call, arguments):
@@ -4630,7 +4670,7 @@ TOOLS = {
     for tool in (
         Tool(mcp.WHO_AM_I, "", who_am_i),
         Tool(FIND_LOT, "lots", find_lot, (LOT_TEXT_FIELDS,)),
-        Tool(FIND_SAMPLE, "samples", find_sample),
+        Tool(FIND_SAMPLE, "samples", find_sample, (LOT_SAMPLE_TEXT_FIELDS,)),
         Tool(FIND_ALIQUOT, "aliquots", find_aliquot, (ALIQUOT_TEXT_FIELDS,)),
         Tool(FIND_SAMPLING_PLAN, "sampling_plans", find_sampling_plan),
         Tool(
