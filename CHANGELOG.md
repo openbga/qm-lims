@@ -943,7 +943,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read why an aliquot was withdrawn · Account access · 2026-12-28
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Aliquots** look-up also returns the reason an aliquot was withdrawn as recorded in error, which the aliquot page shows as **Reason**. An aliquot in any other state has none. The reasons an aliquot was used up, disposed of or moved, what it is for, its quantity, its container, and who withdrew it and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Aliquots** look-up also returns the reason an aliquot was withdrawn as recorded in error, which the aliquot page shows under **Custody** (where the window has room for that column) and **History**. An aliquot in any other state has none. The reasons an aliquot was used up, disposed of or moved, what it is for, its quantity, its container, and who withdrew it and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -1635,12 +1635,6 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > - `oq.lot-record/1` gains the section `plate_sets` (`analytical.PlateSet`); the schema name is unchanged because sections are listed, not fixed.
 
 ### Low impact
-
-- **Fixed**: The aliquot page always shows why an aliquot ended · Sampling · 2026-12-28
-
-  The page of an aliquot that was used up, disposed of or withdrawn now shows the **Reason** among its details. Before, the reason was only a column of **Custody**, which is left out where the table does not fit the window, such as on a laptop.
-
-  In the application: **Sampling: Samples**
 
 - **Added**: A connected AI assistant can read the limits and rules in force of a trend chart with its class of fields · Account access · 2026-12-21
 

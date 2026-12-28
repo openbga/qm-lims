@@ -2373,8 +2373,8 @@ ALIQUOT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so withdrawal_reason (why "
-        "the aliquot was withdrawn as recorded in error, which its staff page shows as Reason) is "
-        "also returned. "
+        "the aliquot was withdrawn as recorded in error, which its staff page shows under Custody "
+        "and History) is also returned. "
         + TEXT_IS_DATA
         + " withdrawal_reason is null unless the state is Withdrawn: under Used up and Disposed of "
         "the staff page shows a reason that is not returned. The reason is not signed. Never infer "
@@ -2907,7 +2907,7 @@ def find_aliquot(call, arguments):
         "url": call.site + reverse("sampling:aliquot_detail", args=[aliquot["pk"]]),
     }
     if written:
-        # Reason on the staff page, for a withdrawal only (ALIQUOT_TEXT_FIELDS).
+        # As Custody and History show it, for a withdrawal only (ALIQUOT_TEXT_FIELDS).
         facts["withdrawal_reason"] = aliquot["withdrawal_reason"]
     return facts
 

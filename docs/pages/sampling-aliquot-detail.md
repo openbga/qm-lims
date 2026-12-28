@@ -4,7 +4,7 @@ urls: sampling:aliquot_detail
 views: sampling.aliquot_views.aliquot_detail
 templates: ops/record.html
 models: sampling.SamplePreparation, sampling.SampleAliquot, sampling.AliquotCustody, quality.Sample, stability.StorageLocation, stability.StorageExcursion, core.AuditEvent
-reviewed: 2026-12-28
+reviewed: 2026-12-14
 summary: One aliquot of a lot sample: how much, when and for what, where it is stored, its custody from taking to its end, and storage excursions that touched it.
 ---
 
@@ -45,8 +45,8 @@ Show the handling of one aliquot from taking to its end, and give access to its 
 
 - **Header**: breadcrumbs (Samples, the sample, the aliquots it descends from, the aliquot), title "Aliquot of <what it was taken from>" (the sample reference, or the identifier of the aliquot it was taken from), the identifier, the status (Stored, Used up, Disposed of or Withdrawn) and the actions.
 - **Notice** (withdrawn only): "Withdrawn. This aliquot was recorded in error. Its quantity counts as left of sample <ref> (or aliquot <id>, when it was taken from an aliquot) again; the record stays."
-- **Details**: Sample (link), Taken from (link; only for an aliquot taken from another aliquot), Lot (link), Material, Quantity taken, Left after aliquots and tests (while Stored or Used up), Taken (time and person), What it is for, Container, Stored in (link; blank once ended), and once ended the step (Used up, Disposed of or Withdrawn, with time and person), for a disposal How, and the Reason written for that step.
-- **Custody**: Recorded, Step, From, To or how, Reason (left out where the table does not fit the window), By. The first row is "Taken" with the purpose; then each move and the ending in order.
+- **Details**: Sample (link), Taken from (link; only for an aliquot taken from another aliquot), Lot (link), Material, Quantity taken, Left after aliquots and tests (while Stored or Used up), Taken (time and person), What it is for, Container, Stored in (link; blank once ended), and once ended the step (Used up, Disposed of or Withdrawn, with time and person) and, for a disposal, How.
+- **Custody**: Recorded, Step, From, To or how, Reason, By. The first row is "Taken" with the purpose; then each move and the ending in order.
 - **Aliquots** (always, under Custody): the aliquots taken from this one, with Aliquot (link), Quantity, What it is for, Status, Stored in and Taken. Empty state: "No aliquot was taken from this aliquot."
 - **Preparations** appears when there is a record for this aliquot. It lists Preparation (link), Status, Source, Procedure with version and Prepared with time and preparer. Newest entries come first, including corrections and withdrawals.
 - **Used by tests** (always, under Custody): Test (T-n link with its code), Quantity, Used (time and person), Status (Used, or Withdrawn for a use recorded in error) and Note. Empty state: "No test recorded a quantity used from this aliquot."
@@ -80,7 +80,7 @@ Show the handling of one aliquot from taking to its end, and give access to its 
 | Taken from | `SampleAliquot.parent` | Link | — | The aliquot it was taken from; shown only when it was taken from an aliquot |
 | Preparations | `SamplePreparation.id`, `.withdrawn`, `.corrected_by`, `.sample`, `.aliquot`, `.procedure`, `.procedure_version`, `.prepared_at`, `.prepared_by` | Links, state, source, text, time, user | — | Each entry shows Current, Superseded or Withdrawn |
 | Left after aliquots and tests | `SampleAliquot.quantity` | Decimal with unit | — | Quantity taken less the aliquots taken from it and the uses by tests that stand, in the unit taken; withdrawn ones left out; shown while Stored or Used up |
-| Ending, How and Reason | `AliquotCustody.kind`, `.recorded_at`, `.method`, `.reason` | Step, time, text | — | Shown once ended; How only for a disposal |
+| Ending and How | `AliquotCustody.kind`, `.recorded_at`, `.method` | Step, time, text | — | Shown once ended |
 
 ## Rules and hidden logic
 

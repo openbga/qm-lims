@@ -46,13 +46,8 @@ from nonconformances.models import Nonconformance
 from quality import rejection
 from quality.models import Lot, Sample
 from reporting.services import open_report
-from sampling.models import (
-    AliquotCustody,
-    ReceiptStatus,
-    SampleAliquot,
-    SamplePreparation,
-    SampleReceipt,
-)
+from sampling import aliquots
+from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import create_plan
 from stability import services as stability_services
 from stability.models import Protocol, StorageLocation, Study
@@ -223,13 +218,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         taken_by=admin,
     )
     aliquot_reason = "Synthetic: portion recorded twice"
-    AliquotCustody.objects.create(
-        aliquot=withdrawn_aliquot,
-        kind=AliquotCustody.Kind.WITHDRAWN,
-        from_location=fridge,
-        reason=aliquot_reason,
-        recorded_by=admin,
-    )
+    aliquots.withdraw_aliquot(actor=person, aliquot=withdrawn_aliquot, reason=aliquot_reason)
     preparation = SamplePreparation.objects.create(
         sample=portioned,
         aliquot=aliquot,
@@ -731,7 +720,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         expect(page.get_by_text("Stored", exact=True).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-aliquot-page.png"), full_page=True)
-        # The withdrawn one gives the reason its page shows, also where Custody has no room for it.
+        # The withdrawn one gives the reason its page shows. In this window Custody has no room for
+        # its Reason column; History shows it.
         ended = mcp(
             base,
             tokens["access_token"],
@@ -741,7 +731,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         assert (ended["state"], ended["withdrawal_reason"]) == ("Withdrawn", aliquot_reason)
         page.goto(ended["url"])
         expect(page.get_by_text("Withdrawn", exact=True).first).to_be_visible()
-        expect(page.get_by_text(aliquot_reason).first).to_be_visible()
+        step = page.locator("[data-audit-action='aliquot.withdrawn']")
+        expect(step.get_by_text(aliquot_reason)).to_be_visible()
         page.screenshot(
             path=str(artifacts / "assistant-aliquot-withdrawal-page.png"), full_page=True
         )
