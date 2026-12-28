@@ -539,8 +539,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         description = lookups.TOOLS["find_preparation"].offered_definition(classes)["description"]
         for caveat in (
             "A preparation that was withdrawn has the status Superseded",
-            "that correction can have been withdrawn since, which its own answer says, so null "
-            "does not say that the work stands.",
+            "That correction, whose identifier is not returned, can have been corrected again or "
+            "withdrawn since, so null does not say that the work stands",
             "The reason is not signed.",
             "Never infer from it whether the work was done, which results are affected",
         ):

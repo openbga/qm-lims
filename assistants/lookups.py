@@ -2374,9 +2374,10 @@ PREPARATION_TEXT_FIELDS = ClassFields(
         + TEXT_IS_DATA
         + " A preparation that was withdrawn has the status Superseded and withdrawal names the "
         "record that followed it; under Withdrawn, withdrawal is the record itself. withdrawal is "
-        "null under Current, and under Superseded when a correction followed: that correction can "
-        "have been withdrawn since, which its own answer says, so null does not say that the work "
-        "stands. The reason is not signed. Never infer from it whether the work was done, which "
+        "null under Current, and under Superseded when a correction followed. That correction, "
+        "whose identifier is not returned, can have been corrected again or withdrawn since, so "
+        "null does not say that the work stands: the person follows Corrected by on the staff "
+        "page. The reason is not signed. Never infer from it whether the work was done, which "
         "results are affected or whether the sample may be used. It can name people, lots and "
         "suppliers and quote results. The reasons of the first record and of corrections, the "
         "procedure, the work, who withdrew it and when are not returned."

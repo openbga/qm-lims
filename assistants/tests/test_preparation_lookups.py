@@ -492,12 +492,23 @@ def test_with_the_text_class_each_role_reads_the_withdrawal_its_pages_show(
 def test_the_withdrawal_follows_the_records_as_the_laboratory_makes_them(
     client, users, preparation_lookups, preparations
 ):
-    """None before a withdrawal and after a refused one. A correction withdrawn since is told by
-    its own answer, not by that of the record it corrected."""
+    """None before a withdrawal and after a refused one. When a second correction is withdrawn,
+    neither the first record nor the first correction names the withdrawal, as on their pages."""
     sign(users["admin"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
-    first, correction = preparations["corrected"], preparations["the correction"]
+    first, second = preparations["corrected"], preparations["the correction"]
     lot = Lot.objects.get(number=LOT_NUMBER)
+    correction = services.correct(
+        actor=users["analyst"],
+        preparation=second,
+        expected_revision=lot.revision,
+        procedure=second.procedure,
+        procedure_version="4",
+        work=second.work,
+        prepared_at=second.prepared_at,
+        reason=OTHER_REASON,
+    )
+    lot.refresh_from_db()
 
     def answer(item):
         facts = facts_of(client, token, item)
@@ -518,7 +529,7 @@ def test_the_withdrawal_follows_the_records_as_the_laboratory_makes_them(
     told = expected_withdrawal(withdrawal, "Synthetic: wrong portion")
     assert answer(correction) == ("Superseded", told)
     assert answer(withdrawal) == ("Withdrawn", told)
-    assert answer(first) == ("Superseded", None)
+    assert answer(first) == answer(second) == ("Superseded", None)
     # The other withdrawal of the lot keeps its own.
     assert answer(preparations["withdrawn"])[1] == expected_withdrawal(
         preparations["the withdrawal"]
