@@ -445,6 +445,12 @@ def test_the_reason_follows_the_disposal_as_the_laboratory_records_it(
 
     dispose("analyst", rejected, "Synthetic: leaking container")
     assert answer(rejected) == ("Disposed of", "Synthetic: leaking container")
+    # The page shows it twice: under Custody, and under History from the audit event.
+    client.force_login(users["quality"])
+    page = client.get(facts_of(client, token, rejected)["url"]).content.decode()
+    history = page[page.index('data-audit-action="sample.disposed"') :]
+    assert "Synthetic: leaking container" in history[: history.index("</li>")]
+    assert page.count("Synthetic: leaking container") == 2
     # The other disposal of the lot keeps its own.
     assert answer(samples["Disposed of"]) == ("Disposed of", DISPOSAL)
 
