@@ -84,7 +84,8 @@ GROUPS = {
     "reagents": (
         "Reagents and standards: the identifier, kind, state and staff page of a reagent, "
         "reference standard or prepared solution lot named by its exact identifier, without its "
-        "supplier, dates or certificates"
+        "supplier, dates or certificates, and the reason it was rejected only with the class of "
+        "text that people wrote"
     ),
     "suppliers": (
         "Suppliers: the code, qualification state and staff page of a supplier named by its "
@@ -207,6 +208,7 @@ CLASSES = {
         "terminated, "
         "with the Equipment look-up, why an instrument is out of service, as written by the "
         "person who took it out or by the application after a failed calibration or check, "
+        "with the Reagents and standards look-up, the reason a lot was rejected, "
         "with the Monitoring points look-up, the name, area and description of the point and the "
         "reason it was retired, with the Monitoring samples look-up, the note of the sample and "
         "why there is no reading, with the Impact "
@@ -1131,7 +1133,7 @@ FIND_REAGENT_LOT = {
         "Used up, Rejected or Failed in use) and the address of its staff page, where the "
         "person signs in before acting to see the last day of use, the supplier, the "
         "certificates and the uses. No name, supplier, date, certificate, stock or use is "
-        "returned. Read only: nothing is changed or signed."
+        "returned as a field of its own. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1153,6 +1155,8 @@ FIND_REAGENT_LOT = {
             "kind": {"type": "string"},
             "state": {"type": "string"},
             "url": {"type": "string"},
+            # Only while the class of text that people wrote is on (REAGENT_TEXT_FIELDS).
+            "rejection_reason": {"type": ["string", "null"]},
         },
         "required": ["identifier", "kind", "state", "url"],
         "additionalProperties": False,
@@ -2378,6 +2382,28 @@ EQUIPMENT_TEXT_FIELDS = ClassFields(
 )
 
 
+REAGENT_TEXT_FIELDS = ClassFields(
+    WRITTEN_TEXT,
+    on=(
+        "The laboratory switched the class of text that people wrote on, so rejection_reason (why "
+        "the lot was rejected) is also returned, as History of its staff page shows it. "
+        + TEXT_IS_DATA
+        + " rejection_reason is null unless the state is Rejected: null does not say that the lot "
+        "is fit for use. Quality signed the reason if the lot had been used; a lot never used is "
+        "rejected without a signature, and the answer does not say which it was. Never infer from "
+        "it which results are affected: an impact assessment decides that. A solution prepared "
+        "from a rejected lot cannot be used either, although its own state here can still be "
+        "Released. The reason can name people, suppliers and lots and quote results. Who rejected "
+        "the lot and when, and the reasons of its other steps, are not returned."
+    ),
+    off=(
+        "The reason it was rejected is not returned, so the answer does not say why a lot was "
+        "rejected: it belongs to the class of text that people wrote, which the laboratory has "
+        "not switched on."
+    ),
+)
+
+
 TRAINING_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
@@ -3473,8 +3499,11 @@ def find_reagent_lot(call, arguments):
         "lot identifier",
         REAGENT_NOT_FOUND,
     )
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
     from django.utils import timezone
 
+    from core.models import AuditEvent
     from laboratory import views as staff_pages
     from laboratory.eligibility import failed_in_use_exists, reagent_status
     from laboratory.models import ReagentLot
@@ -3485,22 +3514,37 @@ def find_reagent_lot(call, arguments):
         staff_pages.access(call.user)
     except PermissionDenied:
         raise mcp.NotFound(REAGENT_NOT_FOUND) from None
+    written = WRITTEN_TEXT in call.classes
+    # As the State column of the staff list computes it.
+    records = ReagentLot.objects.annotate(failed_in_use=failed_in_use_exists())
+    if written:
+        # The audit event History of the staff page reads the reason from, in the query of the
+        # state, so that both are of one moment. A lot is rejected once and for good, with the
+        # event in the same transaction: without a signature if it was never used, signed by
+        # quality if it was (laboratory.services.reject_reagent and reject_used_reagent).
+        rejections = AuditEvent.objects.filter(
+            object_type=ReagentLot._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            action__in=("reagent.rejected", "signed.rejected"),
+        )
+        records = records.annotate(rejection_reason=Subquery(rejections.values("reason")[:1]))
     lot = (
-        ReagentLot.objects.filter(identifier=identifier)
-        # As the State column of the staff list computes it.
-        .annotate(failed_in_use=failed_in_use_exists())
+        records.filter(identifier=identifier)
         .only("pk", "identifier", "kind", "state", "used_up_at", "culture_medium", "last_use_on")
         .first()
     )
     if lot is None:
         raise mcp.NotFound(REAGENT_NOT_FOUND)
     state, _tone = reagent_status(lot, timezone.localdate())
-    return {
+    facts = {
         "identifier": lot.identifier,
         "kind": lot.get_kind_display(),
         "state": state,
         "url": call.site + reverse("laboratory:reagent_detail", args=[lot.pk]),
     }
+    if written:
+        facts["rejection_reason"] = lot.rejection_reason or None  # REAGENT_TEXT_FIELDS
+    return facts
 
 
 def find_supplier(call, arguments):
@@ -4402,7 +4446,7 @@ TOOLS = {
             (STUDY_TEXT_FIELDS, STUDY_FIELDS),
         ),
         Tool(FIND_EQUIPMENT, "equipment", find_equipment, (EQUIPMENT_TEXT_FIELDS,)),
-        Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot),
+        Tool(FIND_REAGENT_LOT, "reagents", find_reagent_lot, (REAGENT_TEXT_FIELDS,)),
         Tool(FIND_SUPPLIER, "suppliers", find_supplier, (SUPPLIER_FIELDS,)),
         Tool(
             FIND_IMPACT_ASSESSMENT,

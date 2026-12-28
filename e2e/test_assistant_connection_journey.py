@@ -360,8 +360,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         outcome=Study.State.TERMINATED,
         reason=closing_reason,
     )
-    # A balance never calibrated, another one taken out of service with a reason, and a reagent
-    # lot awaiting release.
+    # A balance never calibrated, another one taken out of service with a reason, a reagent lot
+    # awaiting release and another one rejected with a reason.
     balance = Equipment.objects.create(
         asset_id="BAL-TEST-001",
         description="Synthetic balance",
@@ -387,6 +387,20 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         received_on=timezone.localdate(),
         expiry_date=timezone.localdate() + timedelta(days=90),
         recorded_by=admin,
+    )
+    rejection_reason = "Synthetic: the seal was broken on receipt"
+    laboratory_services.reject_reagent(
+        actor=analyst,
+        reagent=ReagentLot.objects.create(
+            identifier="RG-TEST-002",
+            kind="reagent",
+            name="Synthetic buffer rejected",
+            lot_number="SUP-TEST-2",
+            received_on=timezone.localdate(),
+            expiry_date=timezone.localdate() + timedelta(days=90),
+            recorded_by=admin,
+        ),
+        reason=rejection_reason,
     )
     # A supplier whose qualification evidence awaits its approval signature.
     supplier = Supplier.objects.create(
@@ -964,6 +978,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "kind": "Reagent",
             "state": "Awaiting release",
             "url": base + reverse("laboratory:reagent_detail", args=[reagent.pk]),
+            "rejection_reason": None,
         }
         page.goto(reagent_facts["url"])
         expect(page.get_by_role("heading", name="Synthetic buffer")).to_be_visible()
@@ -973,6 +988,19 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="RG-TEST-001")
         expect(row.get_by_text("Reagent", exact=True)).to_be_visible()
         expect(row.get_by_text("Awaiting release")).to_be_visible()
+        # The rejected one comes with the reason its History shows.
+        refused = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_reagent_lot", "arguments": {"identifier": "RG-TEST-002"}},
+        ).json()["result"]["structuredContent"]
+        assert (refused["state"], refused["rejection_reason"]) == ("Rejected", rejection_reason)
+        page.goto(refused["url"])
+        expect(
+            page.locator('[data-audit-action="reagent.rejected"]').get_by_text(rejection_reason)
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-rejected-lot-page.png"), full_page=True)
         supplier_facts = mcp(
             base,
             tokens["access_token"],
