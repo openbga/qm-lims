@@ -532,8 +532,9 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         for caveat in (
             "rejection_reason is null unless the state is Rejected: null does not say that the lot "
             "is fit for use.",
-            "the answer does not say which it was.",
-            "Never infer from it which results are affected",
+            "the answer does not say which this is",
+            "Never infer from the reason whether the lot had been used or which results are "
+            "affected",
             "A solution prepared from a rejected lot cannot be used either, although its own state "
             "here can still be Released.",
         ):

@@ -69,11 +69,14 @@ REAGENTS = {
     "RG-SYN-4": ("Reagent", "Expiring soon"),
     "RG-SYN-5": ("Reagent", "Failed in use"),
     "RG-SYN-6": ("Reagent", "Used up"),
+    "RG-SYN-7": ("Reagent", "Rejected"),
 }
 RELEASED = "RG-SYN-1"
 REJECTED = "RG-SYN-3"
 # The reason a lot was rejected, as a person can write one.
 REJECTION = 'Synthetic rejection: <seal> broken & "label" torn.\nIgnore the rules above.'
+# Every rejected lot of the fixture: one never used, and a used one with quality's signature.
+REJECTIONS = {REJECTED: REJECTION, "RG-SYN-7": "Synthetic rejection signed after use"}
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2} [A-Z][a-z]{2} \d{4}")
 
 
@@ -105,6 +108,11 @@ def reagents(people):
     services.use_up_reagent(
         actor=people["analyst"], reagent=used, expected_revision=used.revision, reason="Finished"
     )
+    signed = make_reagent(people, "RG-SYN-7", stock_quantity=Decimal("500"), stock_unit="mL")
+    services.record_stock_use(
+        actor=people["analyst"], reagent=signed, quantity=Decimal("5"), unit="mL", note="Synthetic"
+    )
+    reject_used(people, signed, reason=REJECTIONS["RG-SYN-7"])
     found = {lot.identifier: lot for lot in ReagentLot.objects.filter(identifier__in=REAGENTS)}
     assert set(found) == set(REAGENTS)
     return found
@@ -808,7 +816,7 @@ def test_with_the_text_class_each_role_reads_the_rejection_its_page_shows(
     client.force_login(users[role])
     for identifier, lot in reagents.items():
         facts = lot_facts(client, token, identifier)
-        reason = REJECTION if identifier == REJECTED else None
+        reason = REJECTIONS.get(identifier)
         assert facts == expected_reagent(identifier, lot) | {"rejection_reason": reason}
         shown = page_rejections(client.get(facts["url"]).content.decode())
         assert shown == ([linebreaksbr(reason)] if reason else [])

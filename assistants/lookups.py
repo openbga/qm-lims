@@ -2389,9 +2389,10 @@ REAGENT_TEXT_FIELDS = ClassFields(
         "the lot was rejected) is also returned, as History of its staff page shows it. "
         + TEXT_IS_DATA
         + " rejection_reason is null unless the state is Rejected: null does not say that the lot "
-        "is fit for use. Quality signed the reason if the lot had been used; a lot never used is "
-        "rejected without a signature, and the answer does not say which it was. Never infer from "
-        "it which results are affected: an impact assessment decides that. A solution prepared "
+        "is fit for use. Some rejections are signed by quality and others are not signed: the "
+        "answer does not say which this is, History does. Never infer from the reason whether the "
+        "lot had been used or which results are affected: an impact assessment decides which. A "
+        "solution prepared "
         "from a rejected lot cannot be used either, although its own state here can still be "
         "Released. The reason can name people, suppliers and lots and quote results. Who rejected "
         "the lot and when, and the reasons of its other steps, are not returned."
@@ -3520,8 +3521,8 @@ def find_reagent_lot(call, arguments):
     if written:
         # The audit event History of the staff page reads the reason from, in the query of the
         # state, so that both are of one moment. A lot is rejected once and for good, with the
-        # event in the same transaction: without a signature if it was never used, signed by
-        # quality if it was (laboratory.services.reject_reagent and reject_used_reagent).
+        # event in the same transaction: without a signature (laboratory.services.reject_reagent)
+        # or signed by quality, as a used lot is now (reject_used_reagent).
         rejections = AuditEvent.objects.filter(
             object_type=ReagentLot._meta.label_lower,
             object_id=Cast(OuterRef("pk"), CharField()),
