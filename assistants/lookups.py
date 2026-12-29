@@ -31,9 +31,9 @@ GROUPS = {
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
-        "of a sample aliquot named by its exact identifier, and the reason it was used up, "
-        "disposed of or withdrawn as recorded in error only with the class of text that people "
-        "wrote"
+        "of a sample aliquot named by its exact identifier, and the reasons it was last moved "
+        "and was used up, disposed of or withdrawn as recorded in error only with the class of "
+        "text that people wrote"
     ),
     "sampling_plans": (
         "Sampling plans: the code, material code, stage, approval status, whether a draft is "
@@ -204,8 +204,9 @@ CLASSES = {
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
         "rejected, or cancelled as received in error, with the Samples look-up, the reason a lot "
-        "sample was disposed of, with the Aliquots look-up, the reason an "
-        "aliquot was used up, disposed of or withdrawn as recorded in error, with the "
+        "sample was disposed of, with the Aliquots look-up, the reasons an "
+        "aliquot was last moved and was used up, disposed of or withdrawn as recorded in error, "
+        "with the "
         "Preparations look-up, the record "
         "that withdraws a sample preparation and the reason written in it, with the Training "
         "records look-up, the "
@@ -537,6 +538,7 @@ FIND_ALIQUOT = {
             "used_up_reason": {"type": ["string", "null"]},
             "disposal_reason": {"type": ["string", "null"]},
             "withdrawal_reason": {"type": ["string", "null"]},
+            "last_move_reason": {"type": ["string", "null"]},
         },
         "required": ["identifier", "state", "sample_reference", "lot_number", "url"],
         "additionalProperties": False,
@@ -2423,22 +2425,25 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
 ALIQUOT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so the reason the aliquot "
-        "ended is also returned, as its staff page shows it under Custody and History: "
-        "used_up_reason, disposal_reason or withdrawal_reason (withdrawn as recorded in error). "
+        "The laboratory switched the class of text that people wrote on, so the reasons the "
+        "aliquot ended and was last moved to another storage location are also returned, as its "
+        "staff page shows them under Custody and History: used_up_reason, disposal_reason or "
+        "withdrawal_reason (withdrawn as recorded in error), and last_move_reason. "
         + TEXT_IS_DATA
-        + " Each is null unless the state is Used up, Disposed of or Withdrawn, in that order. The "
-        "reason is not signed. Never infer from it which tests used the aliquot or what they "
-        "found, how the lot was decided, whether material was taken from the sample, which "
-        "aliquot replaced this one or whether the sample may be used. It can name people, lots "
-        "and suppliers and quote results. What the aliquot is for, its quantity, its container, "
-        "how it was disposed of, the reasons it was moved, who recorded the end and when are not "
-        "returned."
+        + " The first three are null unless the state is Used up, Disposed of or Withdrawn, in "
+        "that order. last_move_reason is null when no move is recorded and stays when the aliquot "
+        "ends later: it is not why it ended. No reason is signed. Never infer from them where the "
+        "aliquot is, whether it was kept as it should be, which tests used it or what they found, "
+        "how the lot was decided, whether material was taken from the sample, which aliquot "
+        "replaced this one or whether the sample may be used. They can name people, lots and "
+        "suppliers and quote results. The storage locations, the reasons of earlier moves, what "
+        "the aliquot is for, its quantity, its container, how it was disposed of, who recorded a "
+        "step and when are not returned."
     ),
     off=(
-        "The reason an aliquot ended is not returned, so the answer does not say why an aliquot "
-        "was used up, disposed of or withdrawn: it belongs to the class of text that people "
-        "wrote, which the laboratory has not switched on."
+        "The reasons an aliquot ended and was last moved are not returned, so the answer does not "
+        "say why an aliquot was used up, disposed of or withdrawn, or whether it was moved: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2953,11 +2958,17 @@ def find_aliquot(call, arguments):
     records = aliquots.with_state(SampleAliquot.objects.filter(identifier=identifier))
     fields = ["pk", "identifier", "handling", "sample__reference", "sample__lot__number"]
     if written:
-        # In the query of the state, so that both are of one moment. An aliquot ends once
-        # (aliquot_ended_once). The reason of a move is never read.
-        ending = AliquotCustody.objects.filter(aliquot=OuterRef("pk"), kind__in=aliquots.ENDINGS)
-        records = records.annotate(ending_reason=Subquery(ending.values("reason")[:1]))
-        fields.append("ending_reason")
+        # In the query of the state, so that all are of one moment. An aliquot ends once
+        # (aliquot_ended_once) and can be moved many times: the last move is the one that
+        # aliquots.current_location follows.
+        steps = AliquotCustody.objects.filter(aliquot=OuterRef("pk"))
+        ending = steps.filter(kind__in=aliquots.ENDINGS)
+        moves = steps.filter(kind=AliquotCustody.Kind.MOVED).order_by("-pk")
+        records = records.annotate(
+            ending_reason=Subquery(ending.values("reason")[:1]),
+            last_move_reason=Subquery(moves.values("reason")[:1]),
+        )
+        fields += ["ending_reason", "last_move_reason"]
     aliquot = records.values(*fields).first()
     if aliquot is None:
         raise mcp.NotFound(ALIQUOT_NOT_FOUND)
@@ -2977,6 +2988,7 @@ def find_aliquot(call, arguments):
             ("withdrawal_reason", aliquots.State.WITHDRAWN),
         ):
             facts[name] = aliquot["ending_reason"] if aliquot["handling"] == ended else None
+        facts["last_move_reason"] = aliquot["last_move_reason"]
     return facts
 
 

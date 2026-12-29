@@ -219,7 +219,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     aliquot_reason = "Synthetic: portion recorded twice"
     aliquots.withdraw_aliquot(actor=person, aliquot=withdrawn_aliquot, reason=aliquot_reason)
-    # A third, used up with a reason.
+    # A third, moved and then used up, each with a reason.
     used_aliquot = SampleAliquot.objects.create(
         sample=portioned,
         number=3,
@@ -231,6 +231,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         taken_at=aliquot.taken_at,
         taken_by=admin,
     )
+    shelf = StorageLocation.objects.create(
+        code="SYN-SHELF-B",
+        name="Synthetic shelf",
+        condition="15–25 °C",
+        created_by=admin,
+    )
+    move_reason = "Synthetic: brought to the bench shelf"
+    aliquots.move_aliquot(actor=person, aliquot=used_aliquot, to_location=shelf, reason=move_reason)
     used_reason = "Synthetic: all of it went into the assay"
     aliquots.use_up_aliquot(actor=person, aliquot=used_aliquot, reason=used_reason)
     # A sample rejected on receipt, then disposed of with a reason.
@@ -785,6 +793,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "used_up_reason": None,
             "disposal_reason": None,
             "withdrawal_reason": None,
+            "last_move_reason": None,
         }
         page.goto(portion["url"])
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
@@ -806,7 +815,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.screenshot(
             path=str(artifacts / "assistant-aliquot-withdrawal-page.png"), full_page=True
         )
-        # So does the one used up, under the name of that end.
+        # So does the one used up, under the name of that end, with the reason it was moved before.
         spent = mcp(
             base,
             tokens["access_token"],
@@ -815,10 +824,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         ).json()["result"]["structuredContent"]
         assert (spent["state"], spent["used_up_reason"]) == ("Used up", used_reason)
         assert (spent["disposal_reason"], spent["withdrawal_reason"]) == (None, None)
+        assert spent["last_move_reason"] == move_reason
         page.goto(spent["url"])
         expect(page.get_by_text("Used up", exact=True).first).to_be_visible()
         step = page.locator("[data-audit-action='aliquot.used_up']")
         expect(step.get_by_text(used_reason)).to_be_visible()
+        step = page.locator("[data-audit-action='aliquot.moved']")
+        expect(step.get_by_text(move_reason)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-aliquot-used-up-page.png"), full_page=True)
         planned = mcp(
             base,
