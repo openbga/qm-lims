@@ -63,16 +63,16 @@ SIDEWAYS = """() => [...document.querySelectorAll('.vr-main .vr-table-wrap')]
     `${w.scrollWidth}px in ${w.clientWidth}px`)"""
 
 
-def test_lists_fit_beside_the_open_help_drawer(live_server, integrated):
-    """At 1440 with the help drawer open, low-priority columns give way: no table scrolls
-    sideways."""
+@pytest.mark.parametrize("width", [1280, 1440])
+def test_lists_fit_beside_the_open_help_drawer(live_server, integrated, width):
+    """Even with Help at its widest, low-priority columns give way so lists fit."""
     lot = integrated["lot"]
     problems = []
-    with browser_page({"width": 1440, "height": 900}) as page:
+    with browser_page({"width": width, "height": 900}) as page:
         login(page, live_server, integrated["people"]["analyst"])
         page.goto(live_server.url + reverse("quality:lot_list"))
         page.locator(".vr-topbar [data-pagedocs-toggle]").click()
-        page.locator("[data-pagedocs-panel]").wait_for()
+        page.locator("[data-pagedocs-splitter]").press("End")
         for name, with_lot in PAGES:
             if name in FORM_SURFACES:  # a form opens in the dialog, over its list
                 continue

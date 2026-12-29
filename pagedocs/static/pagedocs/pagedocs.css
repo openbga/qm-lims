@@ -4,12 +4,20 @@
  * narrow screens it covers the page. One edge only: the drawer is set off by its surface and a
  * soft shadow, never a border; the resize grip is a short pill shown on hover or focus.
  * Readable sans throughout. Colours, type and shape come from the --vr-* tokens in
- * static/css/app.css, so both themes apply unchanged. pagedocs-init.js sets html.pagedocs-open
- * and --pagedocs-width before the first paint.
+ * static/css/app.css, so both themes apply unchanged. The shell restores html.pagedocs-open
+ * and pagedocs-init.js sets --pagedocs-width before the first paint.
  */
 
 :root {
   --pagedocs-width: 400px;
+  /* Leave a form's width between the page insets when space permits. Keep Help
+     readable on small desktops and stop widening once the article fits. */
+  --pagedocs-max-width: clamp(
+    var(--vr-help-compact-width),
+    100vw - var(--vr-sidenav-width) - var(--vr-form-width) - 2 * var(--vr-content-pad-x),
+    var(--vr-help-measure) + 2 * var(--vr-space-6)
+  );
+  --pagedocs-reserved: min(var(--pagedocs-width), var(--pagedocs-max-width));
   --pagedocs-step-size: var(--vr-space-6);
 }
 
@@ -78,7 +86,7 @@
 
 /* The document: a comfortable reading measure. */
 .pagedocs-doc > * {
-  max-width: 36rem;
+  max-width: var(--vr-help-measure);
 }
 
 .pagedocs-doc :is(p, li, h2, h3, h4) {
@@ -536,16 +544,20 @@ mark.pagedocs-hit {
    docked in it makes room too, so no field or action hides behind the drawer (Bootstrap writes
    the modal's padding inline, hence the override). */
 @media (min-width: 992px) {
+  .pagedocs-panel {
+    max-width: var(--pagedocs-max-width);
+  }
+
   .pagedocs-open .vr-shell {
-    margin-inline-end: var(--pagedocs-width);
+    margin-inline-end: var(--pagedocs-reserved);
   }
 
   .pagedocs-open .modal:has(> .pagedocs-panel:not([dir="rtl"])) {
-    padding-right: var(--pagedocs-width) !important;
+    padding-right: var(--pagedocs-reserved) !important;
   }
 
   .pagedocs-open .modal:has(> .pagedocs-panel[dir="rtl"]) {
-    padding-left: var(--pagedocs-width) !important;
+    padding-left: var(--pagedocs-reserved) !important;
   }
 
   .pagedocs-open .modal:has(> .pagedocs-panel) .modal-fullscreen {

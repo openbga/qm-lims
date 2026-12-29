@@ -8,7 +8,7 @@ import time
 
 import pytest
 from django.contrib.auth.models import Group
-from helpers import db_call, home_url
+from helpers import browser_page, db_call, home_url, login
 from playwright.sync_api import expect, sync_playwright
 
 from core.models import UserPreference
@@ -28,6 +28,70 @@ def saved(user, key, expected, timeout=5.0):
         if value == expected or time.monotonic() > deadline:
             return value
         time.sleep(0.1)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.before_page_scripts
+def test_wide_saved_panel_leaves_room_for_the_page(live_server, django_user_model):
+    password = "Synthetic-wide-help-2026!"
+    user = django_user_model.objects.create_user(username="synthetic_wide_help", password=password)
+    user.groups.add(Group.objects.get_or_create(name="quality")[0])
+    UserPreference.objects.create(user=user, key="pagedocs.open", value=True)
+    UserPreference.objects.create(user=user, key="pagedocs.width", value=960)
+
+    with browser_page({"width": 1600, "height": 900}) as page:
+        login(page, live_server, user, password)
+        # The saved width is restored in the head. Check the layout before the deferred
+        # script runs, so a flash of a full-width drawer also fails this test.
+        held = []
+        script = "**/pagedocs/pagedocs.js"
+        page.route(script, lambda route: held.append(route), times=1)
+        with page.expect_request(script):
+            page.goto(live_server.url + "/lots/", wait_until="commit")
+        panel = page.locator("[data-pagedocs-panel]")
+        expect(panel).to_be_visible()
+        wide = panel.bounding_box()["width"]
+        assert page.locator(".vr-shell").bounding_box()["width"] + wide == 1600
+        held.pop().continue_()
+
+        splitter = panel.get_by_role("separator", name="Resize page documentation")
+        article = panel.get_by_role("article")
+        summary = article.locator("[data-pagedocs-summary]")
+        expect(summary).to_be_visible()
+        # No unused column beside the text, even with the old maximum saved.
+        assert panel.bounding_box()["width"] == wide
+        assert summary.bounding_box()["width"] == article.bounding_box()["width"]
+        expect(splitter).to_have_attribute("aria-valuenow", str(int(wide)))
+        expect(splitter).to_have_attribute("aria-valuemax", str(int(wide)))
+
+        page.set_viewport_size({"width": 1010, "height": 900})
+        expect(splitter).to_have_attribute("aria-valuemax", "308")
+        expect(splitter).to_have_attribute("aria-valuenow", "308")
+        assert panel.bounding_box()["width"] == 308
+        main = page.locator("#main").bounding_box()
+        assert main["width"] > panel.bounding_box()["width"]
+        assert main["x"] + main["width"] == panel.bounding_box()["x"]
+        # A narrower window and a click without dragging keep the user's preference.
+        splitter.click()
+        page.set_viewport_size({"width": 1600, "height": 900})
+        expect(splitter).to_have_attribute("aria-valuenow", str(int(wide)))
+        assert page.evaluate("vrPreferences.get('pagedocs.width')") == 960
+        splitter.press("Home")
+        expect(panel).to_have_css("width", "280px")
+        assert panel.locator("[data-pagedocs-body]").evaluate(
+            "body => body.scrollWidth <= body.clientWidth"
+        )
+        splitter.press("End")
+        assert panel.bounding_box()["width"] == wide
+        assert saved(user, "pagedocs.width", wide) == wide
+
+        # Reset at the desktop breakpoint, where even the default is slightly constrained.
+        page.set_viewport_size({"width": 992, "height": 900})
+        expect(splitter).to_have_attribute("aria-valuenow", "308")
+        splitter.dblclick()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        expect(panel).to_have_css("width", "400px")
+        assert saved(user, "pagedocs.width", None) is None
 
 
 @pytest.mark.django_db(transaction=True)
