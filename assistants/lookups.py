@@ -2451,8 +2451,8 @@ ALIQUOT_TEXT_FIELDS = ClassFields(
         "used it or what they found, how the lot was decided, whether material was taken from the "
         "sample, which aliquot replaced this one or whether the sample may be used. They can name "
         "people, lots and suppliers and quote results. The storage locations, the reasons of "
-        "earlier moves, its quantity, its container, how it was disposed of, who took it or "
-        "recorded a step and when are not returned."
+        "earlier moves, the aliquot's quantity and container, how it was disposed of, who took it "
+        "or recorded a step and when are not returned."
     ),
     off=(
         "What an aliquot is for and the reasons it ended and was last moved are not returned, so "

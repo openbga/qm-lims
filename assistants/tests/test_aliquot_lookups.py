@@ -13,6 +13,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import DatabaseError, transaction
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -573,6 +574,10 @@ def test_what_it_is_for_is_the_text_the_laboratory_recorded_and_never_changes(
     services.use_up_aliquot(actor=users["analyst"], aliquot=part, reason="Synthetic: kept here")
     assert answer(part) == ("Used up", "Synthetic: sent to a second laboratory")
     services.use_up_aliquot(actor=users["analyst"], aliquot=portion, reason="Synthetic: all gone")
+    assert answer(portion) == ("Used up", written)
+    # Nor can it be written over: the database refuses it.
+    with pytest.raises(DatabaseError, match="fixed once recorded"), transaction.atomic():
+        SampleAliquot.objects.filter(pk=portion.pk).update(purpose="Synthetic: changed")
     assert answer(portion) == ("Used up", written)
 
 
