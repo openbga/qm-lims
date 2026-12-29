@@ -10,9 +10,9 @@ cancelled, only with the class of text that people wrote. The Samples group retu
 number and staff link of a lot sample named by its exact reference, and the reason it was
 disposed of only with the class of text that people wrote. The Aliquots group returns
 the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
-named by its exact identifier, and the reason it was withdrawn as recorded in error only with the
-class of text that people wrote. The Sampling plans group returns the code, material code, stage,
-approval status, whether a draft is pending and staff link of a sampling plan named by its exact
+named by its exact identifier, and the reason it was used up, disposed of or withdrawn as
+recorded in error only with the class of text that people wrote. The Sampling plans group
+returns the code, material code, stage, approval status, whether a draft is pending and staff link of a sampling plan named by its exact
 code. The Preparations group returns the identifier, status, sample reference, aliquot
 identifier, lot number and staff link of a sample preparation named by its exact identifier,
 and the record that withdraws it with the reason only with the class of text that people wrote.

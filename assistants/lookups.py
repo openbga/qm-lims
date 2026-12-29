@@ -31,8 +31,9 @@ GROUPS = {
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
-        "of a sample aliquot named by its exact identifier, and the reason it was withdrawn as "
-        "recorded in error only with the class of text that people wrote"
+        "of a sample aliquot named by its exact identifier, and the reason it was used up, "
+        "disposed of or withdrawn as recorded in error only with the class of text that people "
+        "wrote"
     ),
     "sampling_plans": (
         "Sampling plans: the code, material code, stage, approval status, whether a draft is "
@@ -203,7 +204,8 @@ CLASSES = {
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
         "rejected, or cancelled as received in error, with the Samples look-up, the reason a lot "
         "sample was disposed of, with the Aliquots look-up, the reason an "
-        "aliquot was withdrawn as recorded in error, with the Preparations look-up, the record "
+        "aliquot was used up, disposed of or withdrawn as recorded in error, with the "
+        "Preparations look-up, the record "
         "that withdraws a sample preparation and the reason written in it, with the Training "
         "records look-up, the "
         "activity or method, the procedure or course and the trainer or assessor of the "
@@ -530,6 +532,8 @@ FIND_ALIQUOT = {
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
             # Only while the class of text that people wrote is on (ALIQUOT_TEXT_FIELDS).
+            "used_up_reason": {"type": ["string", "null"]},
+            "disposal_reason": {"type": ["string", "null"]},
             "withdrawal_reason": {"type": ["string", "null"]},
         },
         "required": ["identifier", "state", "sample_reference", "lot_number", "url"],
@@ -2399,21 +2403,22 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
 ALIQUOT_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so withdrawal_reason (why "
-        "the aliquot was withdrawn as recorded in error, which its staff page shows under Custody "
-        "and History) is also returned. "
+        "The laboratory switched the class of text that people wrote on, so the reason the aliquot "
+        "ended is also returned, as its staff page shows it under Custody and History: "
+        "used_up_reason, disposal_reason or withdrawal_reason (withdrawn as recorded in error). "
         + TEXT_IS_DATA
-        + " withdrawal_reason is null unless the state is Withdrawn: under Used up and Disposed of "
-        "the staff page shows a reason that is not returned. The reason is not signed. Never infer "
-        "from it whether material was taken from the sample, which aliquot replaced this one or "
-        "whether the sample may be used. It can name people, lots and suppliers and quote results. "
-        "What the aliquot is for, its quantity, its container, the reasons it was moved, who "
-        "withdrew it and when are not returned."
+        + " Each is null unless the state is Used up, Disposed of or Withdrawn, in that order. The "
+        "reason is not signed. Never infer from it which tests used the aliquot or what they "
+        "found, how the lot was decided, whether material was taken from the sample, which "
+        "aliquot replaced this one or whether the sample may be used. It can name people, lots "
+        "and suppliers and quote results. What the aliquot is for, its quantity, its container, "
+        "how it was disposed of, the reasons it was moved, who recorded the end and when are not "
+        "returned."
     ),
     off=(
-        "The reason for a withdrawal is not returned, so the answer does not say why an aliquot "
-        "was withdrawn: it belongs to the class of text that people wrote, which the laboratory "
-        "has not switched on."
+        "The reason an aliquot ended is not returned, so the answer does not say why an aliquot "
+        "was used up, disposed of or withdrawn: it belongs to the class of text that people "
+        "wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2929,12 +2934,10 @@ def find_aliquot(call, arguments):
     fields = ["pk", "identifier", "handling", "sample__reference", "sample__lot__number"]
     if written:
         # In the query of the state, so that both are of one moment. An aliquot ends once
-        # (aliquot_ended_once). The reason of any other custody step is never read.
-        withdrawal = AliquotCustody.objects.filter(
-            aliquot=OuterRef("pk"), kind=AliquotCustody.Kind.WITHDRAWN
-        )
-        records = records.annotate(withdrawal_reason=Subquery(withdrawal.values("reason")[:1]))
-        fields.append("withdrawal_reason")
+        # (aliquot_ended_once). The reason of a move is never read.
+        ending = AliquotCustody.objects.filter(aliquot=OuterRef("pk"), kind__in=aliquots.ENDINGS)
+        records = records.annotate(ending_reason=Subquery(ending.values("reason")[:1]))
+        fields.append("ending_reason")
     aliquot = records.values(*fields).first()
     if aliquot is None:
         raise mcp.NotFound(ALIQUOT_NOT_FOUND)
@@ -2947,8 +2950,13 @@ def find_aliquot(call, arguments):
         "url": call.site + reverse("sampling:aliquot_detail", args=[aliquot["pk"]]),
     }
     if written:
-        # As Custody and History show it, for a withdrawal only (ALIQUOT_TEXT_FIELDS).
-        facts["withdrawal_reason"] = aliquot["withdrawal_reason"]
+        # As Custody and History show it, under the name of how it ended (ALIQUOT_TEXT_FIELDS).
+        for name, ended in (
+            ("used_up_reason", aliquots.State.USED_UP),
+            ("disposal_reason", aliquots.State.DISPOSED),
+            ("withdrawal_reason", aliquots.State.WITHDRAWN),
+        ):
+            facts[name] = aliquot["ending_reason"] if aliquot["handling"] == ended else None
     return facts
 
 

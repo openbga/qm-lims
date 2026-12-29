@@ -219,6 +219,20 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     aliquot_reason = "Synthetic: portion recorded twice"
     aliquots.withdraw_aliquot(actor=person, aliquot=withdrawn_aliquot, reason=aliquot_reason)
+    # A third, used up with a reason.
+    used_aliquot = SampleAliquot.objects.create(
+        sample=portioned,
+        number=3,
+        identifier="SMP-TEST-002-A3",
+        quantity=Decimal("5"),
+        quantity_unit="g",
+        purpose="Synthetic assay portion",
+        location=fridge,
+        taken_at=aliquot.taken_at,
+        taken_by=admin,
+    )
+    used_reason = "Synthetic: all of it went into the assay"
+    aliquots.use_up_aliquot(actor=person, aliquot=used_aliquot, reason=used_reason)
     # A sample rejected on receipt, then disposed of with a reason.
     refused_sample = Sample.objects.create(
         lot=lot,
@@ -758,6 +772,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "sample_reference": "SMP-TEST-002",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+            "used_up_reason": None,
+            "disposal_reason": None,
             "withdrawal_reason": None,
         }
         page.goto(portion["url"])
@@ -780,6 +796,20 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.screenshot(
             path=str(artifacts / "assistant-aliquot-withdrawal-page.png"), full_page=True
         )
+        # So does the one used up, under the name of that end.
+        spent = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_aliquot", "arguments": {"identifier": used_aliquot.identifier}},
+        ).json()["result"]["structuredContent"]
+        assert (spent["state"], spent["used_up_reason"]) == ("Used up", used_reason)
+        assert (spent["disposal_reason"], spent["withdrawal_reason"]) == (None, None)
+        page.goto(spent["url"])
+        expect(page.get_by_text("Used up", exact=True).first).to_be_visible()
+        step = page.locator("[data-audit-action='aliquot.used_up']")
+        expect(step.get_by_text(used_reason)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-aliquot-used-up-page.png"), full_page=True)
         planned = mcp(
             base,
             tokens["access_token"],
