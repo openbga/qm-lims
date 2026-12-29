@@ -212,7 +212,12 @@ def test_an_administrator_signs_each_group_on(client, users, enabled, group):
         f'name="lookups" value="{group}"'
         in client.get(reverse("assistants:access_change")).content.decode()
     )
-    assert lookups.GROUPS[group] in client.get(reverse("assistants:access")).content.decode()
+    page = client.get(reverse("assistants:access")).content.decode()
+    assert lookups.GROUPS[group] in page
+    if group == "monitoring_samples":  # both signed texts name the field that needs two classes
+        assert "and why a reading was corrected only with both classes" in page
+        written = lookups.CLASSES[lookups.WRITTEN_TEXT]
+        assert "while the results class is also on, the reason a reading was last" in written
 
 
 def test_each_group_offers_only_its_own_look_up(client, users, enabled):
@@ -990,6 +995,11 @@ def test_the_readings_come_in_pages(client, users, enabled, em_people, records):
     assert "has 1 page of readings" in refusal(records["samples"]["reviewed"], 2)
     for key in ("logged", "no_reading"):
         assert refusal(records["samples"][key], 2) == lookups.MONITORING_SAMPLE_ONE_PAGE
+    # With both classes on, the reason for a correction comes on the page of its reading.
+    correct(em_people, sample, "p-50", "49", MISCOUNTED)
+    sign(users["admin"], classes=[TEXT, lookups.RESULTS])
+    assert set(reasons(answer(client, token, sample)).values()) == {None}
+    assert reasons(answer(client, token, sample, page=2)) == {"p-50": MISCOUNTED}
     sign(users["admin"], classes=[])
     assert refusal(sample, 2) == lookups.MONITORING_SAMPLE_ONE_PAGE
     assert "readings" not in answer(client, token, sample, page=1)
@@ -1451,9 +1461,8 @@ def test_the_sample_text_is_returned_as_written_beside_the_readings_and_nothing_
         facts = answer(client, token, sample)
         assert facts == expected_sample("read", sample) | text | {"readings": readings} | paged
         said = json.dumps(facts, ensure_ascii=False)
-        for withheld in (
-            *("miscounted", "4 CFU", "3 CFU", "synthetic_em_", POINT_NAME, AREA, "Grade B"),
-        ):
+        earlier = ("miscounted", "4 CFU", "3 CFU")
+        for withheld in (*earlier, "synthetic_em_", POINT_NAME, AREA, "Grade B"):
             assert withheld not in said
     # A page after the last is refused with both classes on and with this one alone.
     for others, refusal in (

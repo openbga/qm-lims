@@ -112,7 +112,8 @@ GROUPS = {
         "Monitoring samples: the identifier, point code, state and staff page of an "
         "environmental or utility monitoring sample named by its exact identifier, its "
         "readings and how each stands against its limits only with the results class, and its "
-        "note and why there is no reading only with the class of text that people wrote"
+        "note and why there is no reading only with the class of text that people wrote, and why "
+        "a reading was corrected only with both classes"
     ),
     "excursion_investigations": (
         "Excursion investigations: the identifier, status (open or concluded) and staff page of "
