@@ -276,7 +276,8 @@ def test_an_unknown_or_inexact_identifier_answers_as_not_found(
 def test_a_preparation_the_person_may_not_open_answers_exactly_as_not_found(
     client, users, preparation_lookups, preparations, monkeypatch, classes
 ):
-    sign(users["admin"], classes=classes)
+    if classes:  # none are on at the start
+        sign(users["admin"], classes=classes)
     token = connect(client, users["quality"])["access_token"]
     unknown = find_preparation(client, token, {"identifier": "PREP-999999"}).json()["result"]
 
