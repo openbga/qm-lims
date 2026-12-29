@@ -559,12 +559,13 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_sample"].offered_definition(classes)["description"]
         for caveat in (
-            "receipt_observations is null when no receipt is recorded or nothing was written; it "
-            "was written before any quality assessment and does not say that a check failed.",
+            "receipt_observations is null when no receipt is recorded or nothing was written. "
+            "It was written before any quality assessment, can be there when every check was as "
+            "expected and is not why quality accepted or rejected the sample.",
             "disposal_reason is null unless the state is Disposed of.",
             "last_move_reason is null when no move is recorded and stays when the sample is "
             "disposed of later: it is not why it was disposed of.",
-            "None of them is signed.",
+            "Nobody signed these texts when writing them.",
             "never infer from the state or these texts whether the sample was accepted on receipt, "
             "where it is, whether it was kept as it should be, how its lot was decided, what its "
             "tests found or whether aliquots of it remain.",

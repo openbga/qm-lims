@@ -786,7 +786,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(step.get_by_text(sample_reason)).to_be_visible()
         step = page.locator("[data-audit-action='sample.moved']")
         expect(step.get_by_text(sample_move)).to_be_visible()
-        expect(page.get_by_text("Synthetic: cap loose").first).to_be_visible()
+        expect(page.get_by_text("Synthetic: cap loose")).to_have_count(1)
+        expect(page.get_by_text("Synthetic: cap loose")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
         portion = mcp(
             base,

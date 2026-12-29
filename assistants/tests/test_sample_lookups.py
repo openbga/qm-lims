@@ -561,8 +561,9 @@ def test_the_observations_follow_the_receipt_as_the_laboratory_records_it(
     sign(users["admin"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
     receipt_cases.assign(people, ready)
-    held, plain, noted = (
-        receipt_cases.sample(people, ready, reference=f"SYN-SMP-0043-{end}").sample for end in "ABC"
+    held, plain, noted, used = (
+        receipt_cases.sample(people, ready, reference=f"SYN-SMP-0043-{end}").sample
+        for end in "ABCD"
     )
     fridge = receipt_cases.place(people)
     shelf = receipt_cases.place(people, "SYN-SHELF-1", "15–25 °C")
@@ -606,6 +607,11 @@ def test_the_observations_follow_the_receipt_as_the_laboratory_records_it(
     # The reason signed with the assessment is on the page and not in the answer.
     assert decision in client.get(staff_link(held)).content.decode()
     assert decision not in facts_of(client, token, held).values()
+    # Accepted with its deviation: the state no longer says that a check failed, the text can.
+    accepted = receipt_cases.deviating(people, used, fridge)
+    receipt_cases.assess(people, accepted, accept=True)
+    assert answer(used) == ("Received", accepted.observations)
+    assert "Cap loose" in accepted.observations
     services.move_sample(
         actor=people["analyst"], sample=held, to_location=shelf, reason="Synthetic: set apart"
     )
