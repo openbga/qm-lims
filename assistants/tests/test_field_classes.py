@@ -565,15 +565,19 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "how its lot was decided, what its tests found or whether aliquots of it remain.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # Nor what the reason an aliquot ended does not say.
+    # Nor what the reasons an aliquot ended and was last moved do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_aliquot"].offered_definition(classes)["description"]
         for caveat in (
-            "Each is null unless the state is Used up, Disposed of or Withdrawn, in that order.",
-            "The reason is not signed.",
-            "Never infer from it which tests used the aliquot or what they found, how the lot was "
-            "decided, whether material was taken from the sample, which aliquot replaced this one "
-            "or whether the sample may be used.",
+            "The first three are null unless the state is Used up, Disposed of or Withdrawn, in "
+            "that order.",
+            "last_move_reason is null when no move is recorded and stays when the aliquot ends "
+            "later: it is not why it ended.",
+            "No reason is signed.",
+            "Never infer from them where the aliquot is, whether it was kept as it should be, "
+            "which tests used it or what they found, how the lot was decided, whether material was "
+            "taken from the sample, which aliquot replaced this one or whether the sample may be "
+            "used.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the withdrawal of a sample preparation does not say.

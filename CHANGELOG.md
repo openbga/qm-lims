@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the classes `results` and `written_text` both on, `find_monitoring_sample` adds `correction_reason` (text, or null for a reading never corrected and a parameter not read) to each entry of `readings` in the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read why an aliquot was last moved · Account access · 2026-12-29
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Aliquots** look-up also returns the reason an aliquot was last moved to another storage location. The aliquot page shows it under **Custody** (where the window has room for that column) and **History**. The storage locations and the reasons of earlier moves are not returned. If the class is already on in your laboratory, this reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_aliquot` adds `last_move_reason` (text, or null when no move is recorded) to the structured result. It keeps its value after the aliquot ends. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read why a lot sample was disposed of · Account access · 2026-12-28
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the reason a lot sample was disposed of, which the sample page shows under **Custody** (where the window has room for that column) and **History**. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
@@ -973,7 +983,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read why an aliquot was withdrawn · Account access · 2026-12-28
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Aliquots** look-up also returns the reason an aliquot was withdrawn as recorded in error, which the aliquot page shows under **Custody** (where the window has room for that column) and **History**. The reasons an aliquot was moved, what it is for, its quantity, its container, and who withdrew it and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Aliquots** look-up also returns the reason an aliquot was withdrawn as recorded in error, which the aliquot page shows under **Custody** (where the window has room for that column) and **History**. What the aliquot is for, its quantity, its container, and who withdrew it and when are not returned. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
