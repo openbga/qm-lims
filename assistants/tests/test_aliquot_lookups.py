@@ -533,7 +533,7 @@ def test_the_reason_follows_the_custody_as_the_laboratory_records_it(
     use_up("analyst", moved, "Synthetic: all of it dissolved")
     assert answer(moved) == ("Used up", "Synthetic: all of it dissolved", None, None)
     # An aliquot ends once: a refused second end leaves the reason of the first.
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="was used up"):
         dispose("analyst", moved, "Synthetic refused second end")
     assert answer(moved) == ("Used up", "Synthetic: all of it dissolved", None, None)
     # The other aliquots of the sample keep their own.
