@@ -11,8 +11,9 @@ number and staff link of a lot sample named by its exact reference, and the obse
 written on its receipt and the reasons it was last moved and was disposed of only with the class
 of text that people wrote. The Aliquots group returns
 the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
-named by its exact identifier, and the reasons it was last moved and was used up, disposed of
-or withdrawn as recorded in error only with the class of text that people wrote. The Sampling plans group
+named by its exact identifier, and what it is for and the reasons it was last moved and was
+used up, disposed of or withdrawn as recorded in error only with the class of text that people
+wrote. The Sampling plans group
 returns the code, material code, stage, approval status, whether a draft is pending and staff link of a sampling plan named by its exact
 code. The Preparations group returns the identifier, status, sample reference, aliquot
 identifier, lot number and staff link of a sample preparation named by its exact identifier,

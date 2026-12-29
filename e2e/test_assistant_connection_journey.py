@@ -200,7 +200,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         identifier="SMP-TEST-002-A1",
         quantity=Decimal("5"),
         quantity_unit="g",
-        purpose="Synthetic assay portion",
+        purpose="Synthetic: for the assay, in duplicate",
         location=fridge,
         taken_at=timezone.now() - timedelta(minutes=1),
         taken_by=admin,
@@ -801,6 +801,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "sample_reference": "SMP-TEST-002",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:aliquot_detail", args=[aliquot.pk]),
+            "purpose": "Synthetic: for the assay, in duplicate",
             "used_up_reason": None,
             "disposal_reason": None,
             "withdrawal_reason": None,
@@ -809,6 +810,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.goto(portion["url"])
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         expect(page.get_by_text("Stored", exact=True).first).to_be_visible()
+        # What it is for, as Details of the page shows it.
+        fact = page.locator("dl.vr-facts > div").filter(has=page.get_by_text("What it is for"))
+        expect(fact.locator("dd")).to_have_text(portion["purpose"])
         page.screenshot(path=str(artifacts / "assistant-aliquot-page.png"), full_page=True)
         # The withdrawn one gives the reason its page shows. In this window Custody has no room for
         # its Reason column; History shows it.
