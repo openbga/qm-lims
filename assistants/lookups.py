@@ -2411,7 +2411,7 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
         + " disposal_reason is null unless the state is Disposed of. last_move_reason is null when "
         "no move is recorded and stays when the sample is disposed of later: it is not why it was "
         "disposed of. Neither reason is signed. A sample awaiting quality assessment or rejected "
-        "on receipt can be moved too, and one rejected can be disposed of, when its state is "
+        "on receipt can be moved too, and one rejected can be disposed of, and its state is then "
         "Disposed of: never infer from the state or the reasons whether the sample was accepted on "
         "receipt, where it is, whether it was kept as it should be, how its lot was decided, what "
         "its tests found or whether aliquots of it remain. They can name people, lots and "

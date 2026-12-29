@@ -531,7 +531,10 @@ def test_the_reason_of_the_last_move_follows_the_moves_as_the_laboratory_records
     assert answer() == gone
     # The other samples of the lot keep their own.
     assert answer(samples["Received"]) == ("Received", None, MOVE_REASON)
-    assert answer(samples["Awaiting quality assessment"])[1:] == (None, None)
+    pending = samples["Awaiting quality assessment"]
+    assert answer(pending) == ("Awaiting quality assessment", None, None)
+    move("analyst", shelf, "Synthetic: kept apart", pending)
+    assert answer(pending) == ("Awaiting quality assessment", None, "Synthetic: kept apart")
 
 
 def test_the_text_class_only_reads_the_reasons_returned_and_keeps_no_content(
