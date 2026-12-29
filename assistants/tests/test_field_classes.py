@@ -555,14 +555,17 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "the instrument may be used again",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # Nor what the reason a lot sample was disposed of does not say.
+    # Nor what the reasons a lot sample was last moved and was disposed of do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_sample"].offered_definition(classes)["description"]
         for caveat in (
             "disposal_reason is null unless the state is Disposed of.",
-            "The reason is not signed.",
-            "never infer from the state or the reason whether the sample was accepted on receipt, "
-            "how its lot was decided, what its tests found or whether aliquots of it remain.",
+            "last_move_reason is null when no move is recorded and stays when the sample is "
+            "disposed of later: it is not why it was disposed of.",
+            "Neither reason is signed.",
+            "never infer from the state or the reasons whether the sample was accepted on receipt, "
+            "where it is, whether it was kept as it should be, how its lot was decided, what its "
+            "tests found or whether aliquots of it remain.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons an aliquot ended and was last moved do not say.

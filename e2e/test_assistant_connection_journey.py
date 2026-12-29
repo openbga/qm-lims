@@ -241,7 +241,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     aliquots.move_aliquot(actor=person, aliquot=used_aliquot, to_location=shelf, reason=move_reason)
     used_reason = "Synthetic: all of it went into the assay"
     aliquots.use_up_aliquot(actor=person, aliquot=used_aliquot, reason=used_reason)
-    # A sample rejected on receipt, then disposed of with a reason.
+    # A sample rejected on receipt, then moved and disposed of, each with a reason.
     refused_sample = Sample.objects.create(
         lot=lot,
         reference="SMP-TEST-003",
@@ -266,6 +266,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     SampleReceipt.objects.filter(sample=refused_sample).update(
         status=ReceiptStatus.REJECTED, revision=2, decided_by=person, decided_at=timezone.now()
     )
+    sample_move = "Synthetic: put with the rejected samples"
+    receipts.move_sample(actor=person, sample=refused_sample, to_location=shelf, reason=sample_move)
     sample_reason = "Synthetic: container leaked, nothing left to test"
     receipts.dispose_sample(
         actor=person, sample=refused_sample, method="Synthetic incineration", reason=sample_reason
@@ -760,12 +762,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
             "disposal_reason": None,
+            "last_move_reason": None,
         }
         page.goto(held["url"])
         expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
         expect(page.get_by_text("Not received").first).to_be_visible()
-        # The one disposed of gives the reason its page shows. In this window Custody has no room
-        # for its Reason column; History shows it.
+        # The one disposed of gives the reasons its page shows, also of its move before. In this
+        # window Custody has no room for its Reason column; History shows them.
         gone = mcp(
             base,
             tokens["access_token"],
@@ -773,10 +776,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             {"name": "find_sample", "arguments": {"reference": refused_sample.reference}},
         ).json()["result"]["structuredContent"]
         assert (gone["state"], gone["disposal_reason"]) == ("Disposed of", sample_reason)
+        assert gone["last_move_reason"] == sample_move
         page.goto(gone["url"])
         expect(page.get_by_text("Disposed of", exact=True).first).to_be_visible()
         step = page.locator("[data-audit-action='sample.disposed']")
         expect(step.get_by_text(sample_reason)).to_be_visible()
+        step = page.locator("[data-audit-action='sample.moved']")
+        expect(step.get_by_text(sample_move)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
         portion = mcp(
             base,

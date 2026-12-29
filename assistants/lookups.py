@@ -26,8 +26,8 @@ GROUPS = {
     ),
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
-        "named by its exact reference, and the reason it was disposed of only with the class of "
-        "text that people wrote"
+        "named by its exact reference, and the reasons it was last moved and was disposed of "
+        "only with the class of text that people wrote"
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
@@ -203,8 +203,8 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected, or cancelled as received in error, with the Samples look-up, the reason a lot "
-        "sample was disposed of, with the Aliquots look-up, the reasons an "
+        "rejected, or cancelled as received in error, with the Samples look-up, the reasons a lot "
+        "sample was last moved and was disposed of, with the Aliquots look-up, the reasons an "
         "aliquot was last moved and was used up, disposed of or withdrawn as recorded in error, "
         "with the "
         "Preparations look-up, the record "
@@ -495,6 +495,7 @@ FIND_SAMPLE = {
             "url": {"type": "string"},
             # Only while the class of text that people wrote is on (LOT_SAMPLE_TEXT_FIELDS).
             "disposal_reason": {"type": ["string", "null"]},
+            "last_move_reason": {"type": ["string", "null"]},
         },
         "required": ["reference", "state", "lot_number", "url"],
         "additionalProperties": False,
@@ -2403,21 +2404,25 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so disposal_reason (why "
-        "the sample was disposed of, which its staff page shows under Custody and History) is also "
-        "returned. "
+        "the sample was disposed of) and last_move_reason (why it was last moved to another "
+        "storage location) are also returned, as its staff page shows them under Custody and "
+        "History. "
         + TEXT_IS_DATA
-        + " disposal_reason is null unless the state is Disposed of. The reason is not signed. A "
-        "sample rejected on receipt can be disposed of too, and its state is then Disposed of: "
-        "never infer from the state or the reason whether the sample was accepted on receipt, how "
-        "its lot was decided, what its tests found or whether aliquots of it remain. It can name "
-        "people, lots and suppliers and quote results. How it was disposed of, what the checks on "
-        "receipt found, its quantity, the reasons it was moved, who disposed of it and when are "
-        "not returned."
+        + " disposal_reason is null unless the state is Disposed of. last_move_reason is null when "
+        "no move is recorded and stays when the sample is disposed of later: it is not why it was "
+        "disposed of. Neither reason is signed. A sample awaiting quality assessment or rejected "
+        "on receipt can be moved too, and one rejected can be disposed of, when its state is "
+        "Disposed of: never infer from the state or the reasons whether the sample was accepted on "
+        "receipt, where it is, whether it was kept as it should be, how its lot was decided, what "
+        "its tests found or whether aliquots of it remain. They can name people, lots and "
+        "suppliers and quote results. The storage locations, the reasons of earlier moves, how it "
+        "was disposed of, what the checks on receipt found, its quantity, who recorded a step and "
+        "when are not returned."
     ),
     off=(
-        "The reason for a disposal is not returned, so the answer does not say why a sample was "
-        "disposed of: it belongs to the class of text that people wrote, which the laboratory has "
-        "not switched on."
+        "The reasons a sample was disposed of and last moved are not returned, so the answer does "
+        "not say why a sample was disposed of, or whether it was moved: they belong to the class "
+        "of text that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2910,13 +2915,17 @@ def find_sample(call, arguments):
     records = receipts.with_handling(Sample.objects.filter(reference=reference))
     fields = ["pk", "reference", "handling", "lot__number"]
     if written:
-        # In the query of the state, so that both are of one moment. A sample is disposed of once
-        # (sample_disposed_once). The reason of a move is never read.
-        disposal = SampleCustody.objects.filter(
-            sample=OuterRef("pk"), kind=SampleCustody.Kind.DISPOSED
+        # In the query of the state, so that all are of one moment. A sample is disposed of once
+        # (sample_disposed_once) and can be moved many times: the last move is the one that
+        # receipts.latest_move finds.
+        steps = SampleCustody.objects.filter(sample=OuterRef("pk"))
+        disposal = steps.filter(kind=SampleCustody.Kind.DISPOSED)
+        moves = steps.filter(kind=SampleCustody.Kind.MOVED).order_by("-pk")
+        records = records.annotate(
+            disposal_reason=Subquery(disposal.values("reason")[:1]),
+            last_move_reason=Subquery(moves.values("reason")[:1]),
         )
-        records = records.annotate(disposal_reason=Subquery(disposal.values("reason")[:1]))
-        fields.append("disposal_reason")
+        fields += ["disposal_reason", "last_move_reason"]
     sample = records.values(*fields).first()
     if sample is None:
         raise mcp.NotFound(SAMPLE_NOT_FOUND)
@@ -2928,8 +2937,9 @@ def find_sample(call, arguments):
         "url": call.site + reverse("sampling:sample_detail", args=[sample["pk"]]),
     }
     if written:
-        # As Custody and History show it (LOT_SAMPLE_TEXT_FIELDS).
+        # As Custody and History show them (LOT_SAMPLE_TEXT_FIELDS).
         facts["disposal_reason"] = sample["disposal_reason"]
+        facts["last_move_reason"] = sample["last_move_reason"]
     return facts
 
 
