@@ -2478,8 +2478,9 @@ PREPARATION_TEXT_FIELDS = ClassFields(
         "Current, and under Superseded when a correction followed. That correction, whose "
         "identifier is not returned, can have been corrected again or withdrawn since, so null "
         "does not say that the work stands: the person follows Corrected by on the staff page. "
-        "Neither text is signed. Never infer from them whether the procedure was followed, which "
-        "tests used the material, which results are affected or whether the sample may be used. "
+        "Neither text is signed. Never infer from them whether the work was done or the procedure "
+        "followed, which tests used the material, which results are affected or whether the "
+        "sample may be used. "
         "They can name people, lots and suppliers and quote results. The procedure, the reasons "
         "of the first record and of corrections, the people and the times are not returned."
     ),

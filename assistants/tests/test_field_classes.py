@@ -598,8 +598,9 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "That correction, whose identifier is not returned, can have been corrected again or "
             "withdrawn since, so null does not say that the work stands",
             "Neither text is signed.",
-            "Never infer from them whether the procedure was followed, which tests used the "
-            "material, which results are affected or whether the sample may be used.",
+            "Never infer from them whether the work was done or the procedure followed, which "
+            "tests used the material, which results are affected or whether the sample may be "
+            "used.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reason a reagent lot was rejected does not say.
