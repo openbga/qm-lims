@@ -570,10 +570,20 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         reason="Synthetic: the room was rebuilt",
     )
     em_sample = log(em_people, em_point, note="Synthetic: media lot SYN-TSA-01")
-    read(em_people, em_sample, {"viable-air": ("", "15")})
+    read(em_people, em_sample, {"viable-air": ("", "51")})
+    em_sample.refresh_from_db()
+    correction_reason = "Synthetic: the digits were swapped"
+    monitoring.correct_reading(
+        actor=em_people["analyst"],
+        reading=Reading.objects.get(sample=em_sample),
+        expected_revision=em_sample.revision,
+        qualifier="",
+        value=Decimal("15"),
+        reason=correction_reason,
+    )
     em_investigation = monitoring.open_investigation(
         actor=em_people["quality3"],
-        readings=[Reading.objects.get(sample=em_sample).pk],
+        readings=[Reading.objects.get(sample=em_sample, replaced_by__isnull=True).pk],
         reason="Synthetic excursion",
     )
     monitoring.record_findings(
@@ -1302,6 +1312,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
                     "applies_to": "Taken at any time",
                     "reading": "15 CFU/m³",
                     "judgement": "Beyond the action limit",
+                    # Both classes are on.
+                    "correction_reason": correction_reason,
                 }
             ],
             "page": 1,
@@ -1309,7 +1321,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         }
         page.goto(monitoring_facts["url"])
         expect(page.locator("dd").filter(has_text=em_sample.note).first).to_be_visible()
-        reading_row = page.get_by_role("row").filter(has_text="Viable particles")
+        # The row of the correction; the original stays on the page, marked as corrected.
+        reading_row = page.get_by_role("row").filter(has_text=correction_reason)
+        expect(page.get_by_role("row").filter(has_text="51 CFU/m³")).to_contain_text("Corrected")
         expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["reading"])
         expect(reading_row).to_contain_text(monitoring_facts["readings"][0]["judgement"])
         expect(
