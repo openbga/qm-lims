@@ -4,7 +4,7 @@ urls: quality:lot_list
 views: quality.views.lot_list
 templates: quality/lot_list.html
 models: quality.QualityEventLink, quality.Lot, quality.LotReceipt, quality.LotDates, quality.Reassessment, suppliers.Supplier, core.RuleSet
-reviewed: 2026-12-19
+reviewed: 2026-12-29
 summary: Every material lot in one list. Find a lot, see its status and open its record, or start a new lot in quarantine.
 ---
 
@@ -70,6 +70,7 @@ Lists every manufacturing material lot so you can find a lot, open its record an
 
 | Action | Shown when | Who | Result |
 |---|---|---|---|
+| **Page documentation** | Always | Any viewer | Opens or closes **Help**. On desktop, drag its inner edge to resize it or double-click to reset. Help fits the window without changing your saved width. On narrow screens it covers the page. |
 | **Manufacturing batches** | Always | Any viewer | Opens the list of batches, material links and outgoing shipment counts |
 | **New material lot** | Analyst role | Analyst | Opens the New material lot form |
 | **Source code** | Always | Any viewer | Opens the configured source repository |

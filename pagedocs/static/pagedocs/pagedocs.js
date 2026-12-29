@@ -12,11 +12,10 @@
   var MIN = 280;
   var LIMIT = 960;
   var DEFAULT = 400;
-  var KEEP_MAIN = 360; // the page keeps at least this much room beside the panel
+  var maxWidth = LIMIT;
   var STEP = 16;
   var BIG_STEP = 64;
   var root = document.documentElement;
-  var narrow = window.matchMedia("(max-width: 991.98px)"); // matches pagedocs.css
   var panel, body, splitter, fullLink, loadedPath, request;
   var formDialog, home; // the shared form dialog (static/js/form-dialog.js) and the panel's place
 
@@ -63,24 +62,28 @@
     return root.classList.contains("pagedocs-open");
   }
 
-  function maxWidth() {
-    return Math.max(MIN, Math.min(LIMIT, window.innerWidth - KEEP_MAIN));
+  function fitPanel() {
+    if (!isOpen()) {
+      return;
+    }
+    // Read the CSS limit once for the splitter, outside the drag handler. Only an
+    // explicit resize should change the preference when a narrower window clamps it.
+    var limit = parseInt(getComputedStyle(panel).maxWidth, 10);
+    maxWidth = isNaN(limit) ? LIMIT : Math.min(LIMIT, limit);
+    syncCovered();
+    setWidth(preferredWidth(), false);
   }
 
-  function currentWidth() {
+  function preferredWidth() {
     var width = saved("pagedocs.width");
-    return clamp(typeof width === "number" ? width : DEFAULT);
-  }
-
-  function clamp(width) {
-    return Math.round(Math.min(maxWidth(), Math.max(MIN, width)));
+    return typeof width === "number" ? width : DEFAULT;
   }
 
   function setWidth(width, persist) {
-    width = clamp(width);
+    width = Math.round(Math.min(maxWidth, Math.max(MIN, width)));
     root.style.setProperty("--pagedocs-width", width + "px");
     splitter.setAttribute("aria-valuemin", String(MIN));
-    splitter.setAttribute("aria-valuemax", String(maxWidth()));
+    splitter.setAttribute("aria-valuemax", String(maxWidth));
     splitter.setAttribute("aria-valuenow", String(width));
     var label = splitter.getAttribute("data-pagedocs-width-label");
     splitter.setAttribute("aria-valuetext", label.replace("{width}", String(width)));
@@ -246,9 +249,13 @@
     if (docked()) {
       return; // the form dialog keeps the page behind it inert
     }
-    var covered = isOpen() && narrow.matches;
+    // Use the layout that actually rendered. Scrollbars can put the CSS breakpoint
+    // and a separate matchMedia query on opposite sides of the threshold.
+    var covered = isOpen() && getComputedStyle(splitter).display === "none";
     document.querySelectorAll(".vr-skip, .vr-shell > :not(#vr-nav)").forEach(function (element) {
-      element.inert = covered;
+      if (element.inert !== covered) {
+        element.inert = covered;
+      }
     });
   }
 
@@ -260,8 +267,7 @@
   function open(focusAfter) {
     root.classList.add("pagedocs-open");
     save("pagedocs.open", true);
-    setWidth(currentWidth(), false);
-    syncCovered();
+    fitPanel();
     load(focusAfter);
   }
 
@@ -298,6 +304,7 @@
     event.preventDefault();
     splitter.setPointerCapture(event.pointerId);
     root.classList.add("pagedocs-resizing");
+    var initial = splitter.getAttribute("aria-valuenow");
     function move(moveEvent) {
       setWidth(panel.dir === "rtl" ? moveEvent.clientX : window.innerWidth - moveEvent.clientX, false);
     }
@@ -306,7 +313,10 @@
       splitter.removeEventListener("pointerup", end);
       splitter.removeEventListener("pointercancel", end);
       root.classList.remove("pagedocs-resizing");
-      save("pagedocs.width", parseInt(splitter.getAttribute("aria-valuenow"), 10));
+      var width = splitter.getAttribute("aria-valuenow");
+      if (width !== initial) {
+        save("pagedocs.width", parseInt(width, 10));
+      }
     }
     splitter.addEventListener("pointermove", move);
     splitter.addEventListener("pointerup", end);
@@ -314,7 +324,7 @@
   }
 
   function keyResize(event) {
-    var width = parseInt(splitter.getAttribute("aria-valuenow"), 10) || currentWidth();
+    var width = parseInt(splitter.getAttribute("aria-valuenow"), 10) || preferredWidth();
     var step = event.shiftKey ? BIG_STEP : STEP;
     // Moving the splitter towards the sidebar widens the panel, on either side.
     if (panel.dir === "rtl") {
@@ -324,7 +334,7 @@
       ArrowLeft: width + step,
       ArrowRight: width - step,
       Home: MIN,
-      End: maxWidth(),
+      End: maxWidth,
     }[event.key];
     if (next === undefined) {
       return;
@@ -350,10 +360,9 @@
     splitter = panel.querySelector("[data-pagedocs-splitter]");
     fullLink = panel.querySelector("[data-pagedocs-full]");
     enhance(document); // the full-page fallback renders a doc outside the panel
-    setWidth(currentWidth(), false);
     syncLinks();
-    syncCovered();
     if (isOpen()) {
+      fitPanel();
       load(false); // restored open: show this page's documentation without moving focus
     }
 
@@ -412,12 +421,11 @@
     splitter.addEventListener("pointerdown", startDrag);
     splitter.addEventListener("keydown", keyResize);
     splitter.addEventListener("dblclick", function () {
-      setWidth(DEFAULT, true);
+      // The current window may be too small to show the full default width.
+      save("pagedocs.width", null);
+      setWidth(DEFAULT, false);
     });
-    window.addEventListener("resize", function () {
-      setWidth(currentWidth(), false);
-    });
-    narrow.addEventListener("change", syncCovered);
+    window.addEventListener("resize", fitPanel);
 
     formDialog = document.getElementById("vr-form-dialog");
     if (formDialog) {

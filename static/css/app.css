@@ -441,6 +441,8 @@
   --vr-content-pad-x: var(--vr-space-4);
   --vr-content-pad-y: var(--vr-space-4);
   --vr-form-width: 48rem;
+  --vr-help-compact-width: max(280px, 22rem);
+  --vr-help-measure: 36rem;
   --vr-aside-width: 22.857rem;
   --vr-control-height: 2.5714rem;
   --vr-control-height-sm: 2.1429rem;
