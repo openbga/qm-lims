@@ -10,4 +10,4 @@ While **Text that people wrote** is allowed under **Assistant access**, the **Sa
 
 ## Technical notes
 
-- With the class `written_text` on, `find_sample` adds `disposal_reason` (text, or null unless the state is Disposed of) to the structured result. How the sample was disposed of, what the checks on receipt found, its quantity, and who disposed of it and when are not returned. The output schema in `tools/list` always declares it as an optional property. No migration.
+- With the class `written_text` on, `find_sample` adds `disposal_reason` (text, or null unless the state is Disposed of) to the structured result. How the sample was disposed of, the result of each check on receipt, its quantity, and who disposed of it and when are not returned. The output schema in `tools/list` always declares it as an optional property. No migration.

@@ -761,14 +761,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "state": "Not received",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
+            "receipt_observations": None,
             "disposal_reason": None,
             "last_move_reason": None,
         }
         page.goto(held["url"])
         expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
         expect(page.get_by_text("Not received").first).to_be_visible()
-        # The one disposed of gives the reasons its page shows, also of its move before. In this
-        # window Custody has no room for its Reason column; History shows them.
+        # The one disposed of gives the reasons its page shows, also of its move before, and what
+        # was observed on its receipt. In this window Custody has no room for its Reason column;
+        # History shows them.
         gone = mcp(
             base,
             tokens["access_token"],
@@ -777,12 +779,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         ).json()["result"]["structuredContent"]
         assert (gone["state"], gone["disposal_reason"]) == ("Disposed of", sample_reason)
         assert gone["last_move_reason"] == sample_move
+        assert gone["receipt_observations"] == "Synthetic: cap loose"
         page.goto(gone["url"])
         expect(page.get_by_text("Disposed of", exact=True).first).to_be_visible()
         step = page.locator("[data-audit-action='sample.disposed']")
         expect(step.get_by_text(sample_reason)).to_be_visible()
         step = page.locator("[data-audit-action='sample.moved']")
         expect(step.get_by_text(sample_move)).to_be_visible()
+        expect(page.get_by_text("Synthetic: cap loose").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
         portion = mcp(
             base,
