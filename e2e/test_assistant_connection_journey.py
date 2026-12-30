@@ -882,6 +882,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "aliquot_identifier": "SMP-TEST-002-A1",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:preparation_detail", args=[preparation.pk]),
+            "procedure": "SYN-PROC-GRIND",
+            "procedure_version": "2",
             "work": "Synthetic grinding of the portion.",
             "withdrawal": None,
         }
@@ -890,6 +892,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(prepared["identifier"], exact=True).first).to_be_visible()
         expect(page.get_by_text("Current", exact=True).first).to_be_visible()
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
+        expect(page.get_by_text(prepared["procedure"], exact=True)).to_be_visible()
         expect(page.get_by_text(prepared["work"], exact=True)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
         # The withdrawn one names the record that withdraws it, whose page shows the reason.
