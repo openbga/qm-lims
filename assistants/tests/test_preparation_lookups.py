@@ -476,6 +476,12 @@ def test_the_text_class_adds_its_fields_on_the_next_call_and_off_removes_them(
     # Declared, so an assistant that listed the tools before can check the answer, not required.
     assert set(off["outputSchema"]["properties"]) == set(base) | ADDED
     assert set(off["outputSchema"]["required"]) == set(base)
+    declared = off["outputSchema"]["properties"]
+    assert "does not check that it exists, was approved" in declared["procedure"]["description"]
+    assert (
+        "does not say that this version was in force"
+        in declared["procedure_version"]["description"]
+    )
     assert "does not say what was done or why a preparation was withdrawn" in off["description"]
 
     sign(users["admin"], classes=[TEXT])
@@ -639,5 +645,12 @@ def test_the_text_class_reads_only_its_fields_and_keeps_no_content(
     assert [snapshot(p) for p in preparations.values()] == before
     assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
     for row in AssistantCall.objects.values():
-        for content in ("Synthetic withdrawal", "Synthetic grinding", "Synthetic: 5 g", "SYN-PROC"):
+        for content in (
+            "Synthetic withdrawal",
+            "Synthetic grinding",
+            "Synthetic: 5 g",
+            "SYN-PROC",
+            "Synthetic-v",
+            "rev. B",
+        ):
             assert not any(content in str(value) for value in row.values()), row

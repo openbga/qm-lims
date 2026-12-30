@@ -598,7 +598,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "A preparation that was withdrawn has the status Superseded",
             "That correction, whose identifier is not returned, can have been corrected again or "
             "withdrawn since, so null does not say that the work stands",
-            "No text is signed.",
+            "No text is signed. The procedure is as typed, not checked.",
             "Never infer from them whether the work was done or the procedure followed, which "
             "tests used the material, which results are affected or whether the sample may be "
             "used.",

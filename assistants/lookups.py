@@ -632,13 +632,17 @@ FIND_PREPARATION = {
             "procedure": {
                 "type": "string",
                 "description": (
-                    "The document the person named, as typed. The application does not check that "
-                    "it exists, was approved or is a test method kept here."
+                    "Procedure reference on the staff page: the document the person named, as "
+                    "typed. The application does not check that it exists, was approved or is a "
+                    "test method kept here."
                 ),
             },
             "procedure_version": {
                 "type": "string",
-                "description": "As typed. It does not say that this version was in force.",
+                "description": (
+                    "Procedure version on the staff page, as typed. It does not say that this "
+                    "version was in force."
+                ),
             },
             "work": {"type": "string"},
             "withdrawal": {
@@ -2492,9 +2496,9 @@ PREPARATION_TEXT_FIELDS = ClassFields(
         "Current, and under Superseded when a correction followed. That correction, whose "
         "identifier is not returned, can have been corrected again or withdrawn since, so null "
         "does not say that the work stands: the person follows Corrected by on the staff page. "
-        "No text is signed. Never infer from them whether the work was done or the procedure "
-        "followed, which tests used the material, which results are affected or whether the "
-        "sample may be used. "
+        "No text is signed. The procedure is as typed, not checked. Never infer from them whether "
+        "the work was done or the procedure followed, which tests used the material, which "
+        "results are affected or whether the sample may be used. "
         "They can name people, lots and suppliers and quote results. The reasons of the first "
         "record and of corrections, the people and the times are not returned."
     ),
