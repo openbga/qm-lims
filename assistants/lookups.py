@@ -42,8 +42,9 @@ GROUPS = {
     ),
     "preparations": (
         "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
-        "and staff page of a sample preparation named by its exact identifier, and the record "
-        "that withdraws it with the reason only with the class of text that people wrote"
+        "and staff page of a sample preparation named by its exact identifier, and the work "
+        "performed and the record that withdraws it with the reason only with the class of text "
+        "that people wrote"
     ),
     "tests": (
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
@@ -208,9 +209,8 @@ CLASSES = {
         "written on the receipt of a lot sample and the reasons it was last moved and was "
         "disposed of, with the Aliquots look-up, what an aliquot is for and the reasons it was "
         "last moved and was used up, disposed of or withdrawn as recorded in error, with the "
-        "Preparations look-up, the record "
-        "that withdraws a sample preparation and the reason written in it, with the Training "
-        "records look-up, the "
+        "Preparations look-up, the work performed as written in a sample preparation and the "
+        "record that withdraws it with the reason, with the Training records look-up, the "
         "activity or method, the procedure or course and the trainer or assessor of the "
         "training, with the Qualifications look-up, the activity or method and the scope of the "
         "qualification and the reason signed when it was revoked, "
@@ -628,6 +628,7 @@ FIND_PREPARATION = {
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
             # Only while the class of text that people wrote is on (PREPARATION_TEXT_FIELDS).
+            "work": {"type": "string"},
             "withdrawal": {
                 "type": ["object", "null"],
                 "properties": {
@@ -2466,25 +2467,28 @@ ALIQUOT_TEXT_FIELDS = ClassFields(
 PREPARATION_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
-        "The laboratory switched the class of text that people wrote on, so withdrawal (the record "
-        "that withdraws the preparation: its identifier, the reason written in it and the address "
-        "of its staff page, which shows it as Reason) is also returned. "
+        "The laboratory switched the class of text that people wrote on, so work (Work performed "
+        "on its staff page) and withdrawal (the record that withdraws the preparation: its "
+        "identifier, its Reason and the address of its staff page) are also returned. "
         + TEXT_IS_DATA
-        + " A preparation that was withdrawn has the status Superseded and withdrawal names the "
-        "record that followed it; under Withdrawn, withdrawal is the record itself. withdrawal is "
-        "null under Current, and under Superseded when a correction followed. That correction, "
-        "whose identifier is not returned, can have been corrected again or withdrawn since, so "
-        "null does not say that the work stands: the person follows Corrected by on the staff "
-        "page. The reason is not signed. Never infer from it whether the work was done, which "
-        "results are affected or whether the sample may be used. It can name people, lots and "
-        "suppliers and quote results. The reasons of the first record and of corrections, the "
-        "procedure, the work, who withdrew it and when are not returned."
+        + " Give work with the status: under Superseded a correction can have changed it or a "
+        "withdrawal followed, and under Withdrawn it repeats the work withdrawn. A preparation "
+        "that was withdrawn has the status Superseded and withdrawal names the record that "
+        "followed it; under Withdrawn, withdrawal is the record itself. withdrawal is null under "
+        "Current, and under Superseded when a correction followed. That correction, whose "
+        "identifier is not returned, can have been corrected again or withdrawn since, so null "
+        "does not say that the work stands: the person follows Corrected by on the staff page. "
+        "Neither text is signed. Never infer from them whether the work was done or the procedure "
+        "followed, which tests used the material, which results are affected or whether the "
+        "sample may be used. "
+        "They can name people, lots and suppliers and quote results. The procedure, the reasons "
+        "of the first record and of corrections, the people and the times are not returned."
     ),
     off=(
-        "Whether a correction or a withdrawal followed a Superseded record and the reason for a "
-        "withdrawal are not returned, so the answer does not say why a preparation was withdrawn: "
-        "they belong to the class of text that people wrote, which the laboratory has not "
-        "switched on."
+        "The work performed, whether a correction or a withdrawal followed a Superseded record "
+        "and the reason for a withdrawal are not returned, so the answer does not say what was "
+        "done or why a preparation was withdrawn: they belong to the class of text that people "
+        "wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -3080,7 +3084,9 @@ def find_preparation(call, arguments):
         raise mcp.NotFound(PREPARATION_NOT_FOUND)  # not an identifier a preparation can have
     written = WRITTEN_TEXT in call.classes
     records = SamplePreparation.objects.filter(pk=int(number))
+    fields = ["pk", "withdrawn", "sample__reference", "sample__lot__number", "aliquot__identifier"]
     if written:
+        fields.append("work")
         # The record itself or the one that follows it, whichever withdraws, in the query of the
         # status, so that all are of one moment. At most one does: nothing follows a withdrawal
         # (sampling.preparations.change_refusal). The reason of a correction is never read.
@@ -3093,7 +3099,7 @@ def find_preparation(call, arguments):
         )
     item = (
         records.select_related("sample__lot", "aliquot")
-        .only("pk", "withdrawn", "sample__reference", "sample__lot__number", "aliquot__identifier")
+        .only(*fields)
         .annotate(superseded=Exists(SamplePreparation.objects.filter(corrects=OuterRef("pk"))))
         .first()
     )
@@ -3118,7 +3124,9 @@ def find_preparation(call, arguments):
         "url": page(item.pk),
     }
     if written:
-        # Withdraws or Withdrawn by, and Reason of the withdrawal (PREPARATION_TEXT_FIELDS).
+        # Work performed of the record asked for, whatever its status, then Withdraws or Withdrawn
+        # by, and Reason of the withdrawal (PREPARATION_TEXT_FIELDS).
+        facts["work"] = item.work
         facts["withdrawal"] = item.withdrawal_pk and {
             "identifier": f"{PREPARATION_PREFIX}{item.withdrawal_pk}",
             "reason": item.withdrawal_reason,

@@ -588,15 +588,19 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "used.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # Nor what the withdrawal of a sample preparation does not say.
+    # Nor what the work and the withdrawal of a sample preparation do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_preparation"].offered_definition(classes)["description"]
         for caveat in (
+            "Give work with the status: under Superseded a correction can have changed it or a "
+            "withdrawal followed, and under Withdrawn it repeats the work withdrawn.",
             "A preparation that was withdrawn has the status Superseded",
             "That correction, whose identifier is not returned, can have been corrected again or "
             "withdrawn since, so null does not say that the work stands",
-            "The reason is not signed.",
-            "Never infer from it whether the work was done, which results are affected",
+            "Neither text is signed.",
+            "Never infer from them whether the work was done or the procedure followed, which "
+            "tests used the material, which results are affected or whether the sample may be "
+            "used.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reason a reagent lot was rejected does not say.
