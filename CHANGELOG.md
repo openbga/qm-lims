@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_preparation` adds `reason` (text) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read why quality accepted or rejected a lot sample on receipt · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the reason quality signed when it assessed the receipt of a lot sample, as **History** of the sample page shows it. A sample whose receipt was not assessed, also because every check was as expected, has none. Once the sample is disposed of the answer no longer says whether it had been accepted or rejected: its page does, under **Assessed by quality**. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_sample` adds `receipt_assessment_reason` (text, or null while no assessment is signed) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read the procedure named in a sample preparation · Account access · 2026-12-30
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Preparations** look-up also returns **Procedure reference** and **Procedure version** of a sample preparation, as the preparation page shows them. They are returned as they were typed: the application does not check that the document exists, was approved or was in force. Each record returns its own, so read them with the status: a correction can have changed those of a **Superseded** record or a withdrawal followed, and a **Withdrawn** record repeats those of the record withdrawn. If the class is already on in your laboratory, they are returned from the next call without a new signature. They can name people, lots and suppliers, also while the classes for those are off, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
@@ -933,7 +943,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the observations written on the receipt of a lot sample · Account access · 2026-12-29
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns what the person who recorded the receipt of a lot sample wrote under **Observations**, as the sample page shows it. The result of each check on receipt and the reason signed with the assessment of the receipt are not returned. If the class is already on in your laboratory, the observations are returned from the next call without a new signature. They can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns what the person who recorded the receipt of a lot sample wrote under **Observations**, as the sample page shows it. The result of each check on receipt is not returned. If the class is already on in your laboratory, the observations are returned from the next call without a new signature. They can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
 
   In the application: **Assistant access**
 

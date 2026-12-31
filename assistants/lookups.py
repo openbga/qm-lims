@@ -26,9 +26,9 @@ GROUPS = {
     ),
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
-        "named by its exact reference, and the observations written on its receipt and the "
-        "reasons it was last moved and was disposed of only with the class of text that people "
-        "wrote"
+        "named by its exact reference, and the observations written on its receipt, the reason "
+        "signed with the assessment of that receipt and the reasons it was last moved and was "
+        "disposed of only with the class of text that people wrote"
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
@@ -207,8 +207,9 @@ CLASSES = {
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
         "rejected, or cancelled as received in error, with the Samples look-up, the observations "
-        "written on the receipt of a lot sample and the reasons it was last moved and was "
-        "disposed of, with the Aliquots look-up, what an aliquot is for and the reasons it was "
+        "written on the receipt of a lot sample, the reason signed with the assessment of that "
+        "receipt and the reasons it was last moved and was disposed of, "
+        "with the Aliquots look-up, what an aliquot is for and the reasons it was "
         "last moved and was used up, disposed of or withdrawn as recorded in error, with the "
         "Preparations look-up, the procedure with its version, the work performed and the reason "
         "as written in a sample preparation and the record that corrects or withdraws it with its "
@@ -498,6 +499,16 @@ FIND_SAMPLE = {
             "url": {"type": "string"},
             # Only while the class of text that people wrote is on (LOT_SAMPLE_TEXT_FIELDS).
             "receipt_observations": {"type": ["string", "null"]},
+            "receipt_assessment_reason": {
+                "type": ["string", "null"],
+                "description": (
+                    "The reason quality signed when it assessed the receipt: why the sample was "
+                    "accepted for testing although a check on receipt found a deviation, or why "
+                    "it was rejected. Null while no assessment is signed, so also when every "
+                    "check was as expected. The answer does not say which was decided once the "
+                    "sample is disposed of: the staff page then does, under Assessed by quality."
+                ),
+            },
             "disposal_reason": {"type": ["string", "null"]},
             "last_move_reason": {"type": ["string", "null"]},
         },
@@ -2451,30 +2462,32 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so "
-        "receipt_observations (what the person who recorded its receipt wrote), disposal_reason "
-        "(why the sample was disposed of) and last_move_reason (why it was last moved to another "
-        "storage location) are also returned, as its staff page shows them. "
+        "receipt_observations (what the person who recorded its receipt wrote), "
+        "receipt_assessment_reason (why quality accepted or rejected it on receipt), "
+        "disposal_reason (why it was disposed of) and last_move_reason (why it was last moved) "
+        "are also returned, as its staff page shows them. "
         + TEXT_IS_DATA
         + " receipt_observations is null when no receipt is recorded or nothing was written. "
         "It was written before any quality assessment, can be there when every check was as "
         "expected and is not why quality accepted or rejected the sample. "
+        "receipt_assessment_reason is null while no assessment is signed. "
         "disposal_reason is null unless the state is Disposed of. last_move_reason is null when "
         "no move is recorded and stays when the sample is disposed of later: it is not why it was "
-        "disposed of. Nobody signed these texts when writing them. A sample awaiting quality "
-        "assessment or rejected on receipt can be moved too, and one rejected can be disposed of,"
-        " and its state is then Disposed of: never infer from the state or these texts whether "
-        "the sample was accepted on receipt, where it is, whether it was kept as it should be, "
+        "disposed of. Only the reason of the assessment is signed. Disposed of no longer says "
+        "whether the sample was accepted on receipt: never infer that from these texts, nor from "
+        "them or the state where it is, whether it was kept as it should be, "
         "how its lot was decided, what its tests found or whether aliquots of it remain. They can"
         " name people, lots and suppliers and quote results. The storage locations, the reasons "
         "of earlier moves, how it was disposed of, the result of each check on receipt, the "
-        "temperature on receipt, the reason signed with the assessment of the receipt, its "
-        "quantity, who received it or recorded a step and when are not returned."
+        "temperature on receipt, its quantity, who received or assessed it or recorded a step "
+        "and when are not returned."
     ),
     off=(
-        "The observations written on the receipt of a sample and the reasons it was disposed of "
-        "and last moved are not returned, so the answer does not say what was observed on receipt, "
-        "why a sample was disposed of, or whether it was moved: they belong to the class of text "
-        "that people wrote, which the laboratory has not switched on."
+        "The observations written on the receipt of a sample, the reason signed with the "
+        "assessment of that receipt and the reasons the sample was disposed of and last moved are "
+        "not returned, so the answer does not say what was observed on receipt, why quality "
+        "accepted or rejected a sample, why it was disposed of, or whether it was moved: they "
+        "belong to the class of text that people wrote, which the laboratory has not switched on."
     ),
 )
 
@@ -2956,9 +2969,11 @@ def find_sample(call, arguments):
         "sample reference",
         SAMPLE_NOT_FOUND,
     )
-    from django.db.models import OuterRef, Subquery
+    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models.functions import Cast
 
     from catalog import web as staff_pages
+    from core.models import ElectronicSignature
     from quality.models import Sample
     from sampling import receipts
     from sampling.models import SampleCustody, SampleReceipt
@@ -2975,17 +2990,32 @@ def find_sample(call, arguments):
     if written:
         # In the query of the state, so that all are of one moment. A sample is disposed of once
         # (sample_disposed_once) and can be moved many times: the last move is the one that
-        # receipts.latest_move finds. A sample has one receipt at most.
-        receipt = SampleReceipt.objects.filter(sample=OuterRef("pk"))
+        # receipts.latest_move finds. A sample has one receipt at most, assessed once at most:
+        # the meaning quality signed is the status it set (receipts.assess_receipt). A receipt
+        # accepted because every check was as expected has no signature.
+        assessment = ElectronicSignature.objects.filter(
+            object_type=SampleReceipt._meta.label_lower,
+            object_id=Cast(OuterRef("pk"), CharField()),
+            meaning=OuterRef("status"),
+        )
+        receipt = SampleReceipt.objects.filter(sample=OuterRef("pk")).annotate(
+            assessment_reason=Subquery(assessment.values("audit_event__reason")[:1])
+        )
         steps = SampleCustody.objects.filter(sample=OuterRef("pk"))
         disposal = steps.filter(kind=SampleCustody.Kind.DISPOSED)
         moves = steps.filter(kind=SampleCustody.Kind.MOVED).order_by("-pk")
         records = records.annotate(
             receipt_observations=Subquery(receipt.values("observations")[:1]),
+            receipt_assessment_reason=Subquery(receipt.values("assessment_reason")[:1]),
             disposal_reason=Subquery(disposal.values("reason")[:1]),
             last_move_reason=Subquery(moves.values("reason")[:1]),
         )
-        fields += ["receipt_observations", "disposal_reason", "last_move_reason"]
+        fields += [
+            "receipt_observations",
+            "receipt_assessment_reason",
+            "disposal_reason",
+            "last_move_reason",
+        ]
     sample = records.values(*fields).first()
     if sample is None:
         raise mcp.NotFound(SAMPLE_NOT_FOUND)
@@ -2997,8 +3027,10 @@ def find_sample(call, arguments):
         "url": call.site + reverse("sampling:sample_detail", args=[sample["pk"]]),
     }
     if written:
-        # As Observations, Custody and History show them (LOT_SAMPLE_TEXT_FIELDS).
+        # As Observations, Custody and History show them (LOT_SAMPLE_TEXT_FIELDS), the reason of
+        # the assessment in History alone.
         facts["receipt_observations"] = sample["receipt_observations"] or None
+        facts["receipt_assessment_reason"] = sample["receipt_assessment_reason"]
         facts["disposal_reason"] = sample["disposal_reason"]
         facts["last_move_reason"] = sample["last_move_reason"]
     return facts

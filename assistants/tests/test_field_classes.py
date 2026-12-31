@@ -562,13 +562,15 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "receipt_observations is null when no receipt is recorded or nothing was written. "
             "It was written before any quality assessment, can be there when every check was as "
             "expected and is not why quality accepted or rejected the sample.",
+            "receipt_assessment_reason is null while no assessment is signed.",
             "disposal_reason is null unless the state is Disposed of.",
             "last_move_reason is null when no move is recorded and stays when the sample is "
             "disposed of later: it is not why it was disposed of.",
-            "Nobody signed these texts when writing them.",
-            "never infer from the state or these texts whether the sample was accepted on receipt, "
-            "where it is, whether it was kept as it should be, how its lot was decided, what its "
-            "tests found or whether aliquots of it remain.",
+            "Only the reason of the assessment is signed.",
+            "Disposed of no longer says whether the sample was accepted on receipt: never infer "
+            "that from these texts, nor from them or the state where it is, whether it was kept as "
+            "it should be, how its lot was decided, what its tests found or whether aliquots of it "
+            "remain.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the texts of an aliquot do not say.
