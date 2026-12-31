@@ -573,10 +573,16 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "who recorded or assessed a step and when are not returned.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # What the deviation of its sampling and the assessments do not say is in the output schema,
+    # What the texts of its sampling record and the assessments do not say is in the output schema,
     # never cut.
     definition = lookups.TOOLS["find_sample"].offered_definition(set())
     for name, caveats in {
+        "sampling_reason": (
+            "in a correction why the record before it was corrected. The answer does not say which",
+            "records corrected since, which are not returned.",
+            "One record can cover several samples, so it can be about another of them.",
+            "It is not signed, and it is not what quality decided on a deviation.",
+        ),
         "sampling_deviation": (
             "One record can cover several samples, so it can be about another of them.",
             "null does not say that nothing unusual happened.",

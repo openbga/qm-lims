@@ -26,10 +26,11 @@ GROUPS = {
     ),
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
-        "named by its exact reference, and the deviation recorded when it was sampled, the "
-        "signed decision on that deviation with its reason, the observations written on its "
-        "receipt, the reason signed with the assessment of that receipt and the reasons it was "
-        "last moved and was disposed of only with the class of text that people wrote"
+        "named by its exact reference, and the reason written in its sampling record, the "
+        "deviation recorded when it was sampled, the signed decision on that deviation with its "
+        "reason, the observations written on its receipt, the reason signed with the assessment "
+        "of that receipt and the reasons it was last moved and was disposed of only with the "
+        "class of text that people wrote"
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
@@ -207,10 +208,11 @@ CLASSES = {
     ),
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
-        "rejected, or cancelled as received in error, with the Samples look-up, the deviation "
-        "recorded when a lot sample was taken, the signed decision on that deviation with its "
-        "reason, the observations written on its receipt, the reason signed with the assessment "
-        "of that receipt and the reasons it was last moved and was disposed of, "
+        "rejected, or cancelled as received in error, with the Samples look-up, the reason "
+        "written in the sampling record of a lot sample, the deviation recorded when it was "
+        "taken, the signed decision on that deviation with its reason, the observations written "
+        "on its receipt, the reason signed with the assessment of that receipt and the reasons it "
+        "was last moved and was disposed of, "
         "with the Aliquots look-up, what an aliquot is for and the reasons it was "
         "last moved and was used up, disposed of or withdrawn as recorded in error, with the "
         "Preparations look-up, the procedure with its version, the work performed and the reason "
@@ -500,6 +502,19 @@ FIND_SAMPLE = {
             "lot_number": {"type": "string"},
             "url": {"type": "string"},
             # Only while the class of text that people wrote is on (LOT_SAMPLE_TEXT_FIELDS).
+            "sampling_reason": {
+                "type": ["string", "null"],
+                "description": (
+                    "The reason written in the current sampling record of the sample. In a first "
+                    "record it is why the sampling was recorded, in a correction why the record "
+                    "before it was corrected. The answer does not say which: the requirements and "
+                    "sampling page of the lot then says under Sampling records which record it "
+                    "corrects, and shows the reason under History, also of records corrected "
+                    "since, which are not returned. One record can cover several samples, so it "
+                    "can be about another of them. It is not signed, and it is not what quality "
+                    "decided on a deviation. Null when there is no such record."
+                ),
+            },
             "sampling_deviation": {
                 "type": ["string", "null"],
                 "description": (
@@ -2498,13 +2513,12 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so "
-        "sampling_deviation (recorded when it was sampled), sampling_assessment and "
-        "sampling_assessment_reason (what quality decided on that deviation and why), "
+        "sampling_reason and sampling_deviation (from its sampling record), sampling_assessment "
+        "and sampling_assessment_reason (what quality decided on that deviation and why), "
         "receipt_observations (what was written on its receipt), "
         "receipt_assessment_reason (why quality accepted or rejected it on receipt), "
-        "disposal_reason (why it was disposed of) and last_move_reason (why it was last moved) "
-        "are also returned, as its staff page shows them, the first three as the sampling page "
-        "of its lot does. "
+        "disposal_reason and last_move_reason (why it was last moved) are also returned, as its "
+        "staff page shows them, the first four as the sampling page of its lot does. "
         + TEXT_IS_DATA
         + " receipt_observations is null when no receipt is recorded or nothing was written. "
         "It was written before any quality assessment, can be there when every check was as "
@@ -2520,11 +2534,12 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
         "quantity, who recorded or assessed a step and when are not returned."
     ),
     off=(
-        "The deviation recorded when a sample was taken, the signed decision on it with its "
-        "reason, the observations written on its receipt, the reason signed with the assessment "
-        "of that receipt and the reasons the sample was disposed of and last moved are not "
-        "returned, so the answer does not say whether the sampling deviated or what quality "
-        "decided on that, what was observed on receipt, why quality accepted or rejected a "
+        "The reason written in the sampling record of a sample, the deviation recorded when it "
+        "was taken, the signed decision on that deviation with its reason, the observations "
+        "written on its receipt, the reason signed with the assessment of that receipt and the "
+        "reasons the sample was disposed of and last moved are not returned, so the answer does "
+        "not say why the sampling was recorded or corrected, whether it deviated or what "
+        "quality decided on that, what was observed on receipt, why quality accepted or rejected a "
         "sample, why it was disposed of, or whether it was moved: they belong to the class of "
         "text that people wrote, which the laboratory has not switched on."
     ),
@@ -3070,6 +3085,7 @@ def find_sample(call, arguments):
             .order_by("-recorded_at", "-pk")
         )
         records = records.annotate(
+            sampling_reason=Subquery(sampling.values("reason")[:1]),
             sampling_deviation=Subquery(sampling.values("deviation")[:1]),
             sampling_assessment=Subquery(sampling.values("deviation_review__status")[:1]),
             sampling_assessment_reason=Subquery(sampling.values("assessment_reason")[:1]),
@@ -3079,6 +3095,7 @@ def find_sample(call, arguments):
             last_move_reason=Subquery(moves.values("reason")[:1]),
         )
         fields += [
+            "sampling_reason",
             "sampling_deviation",
             "sampling_assessment",
             "sampling_assessment_reason",
@@ -3100,9 +3117,11 @@ def find_sample(call, arguments):
     if written:
         # As Observations, Custody and History show them (LOT_SAMPLE_TEXT_FIELDS), the reason of
         # the assessment in History alone. The deviation and what quality signed on it are under
-        # Sampling records of the lot, the reason of that in History there. What was signed is
-        # no free text, but the reason can be misread without it (as SIGNED_CONCLUSION).
+        # Sampling records of the lot, the reasons of the record and of that in History there.
+        # What was signed is no free text, but the reason can be misread without it (as
+        # SIGNED_CONCLUSION).
         decided = sample["sampling_assessment"]
+        facts["sampling_reason"] = sample["sampling_reason"]
         facts["sampling_deviation"] = sample["sampling_deviation"] or None
         facts["sampling_assessment"] = (
             DeviationStatus(decided).label

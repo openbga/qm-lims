@@ -921,6 +921,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_preparation` adds `reason` (text) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read the reason written in a sampling record · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the reason written in the current sampling record of a lot sample, as **History** on the lot's requirements and sampling page shows it. It says why the sampling was recorded or, in a correction, why the earlier record was corrected: the answer does not say which, and **Sampling records** on that page name the record corrected. A record that covers several samples gives each of them the same reason. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_sample` adds `sampling_reason` (text, or null when the sample has no sampling record) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read what quality decided on a sampling deviation, and why · Account access · 2026-12-31
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns whether quality accepted or rejected the deviation in the current sampling record of a lot sample, with the reason signed for it, as **Sampling records** and **History** on the lot's requirements and sampling page show them. Both are empty when that record states no deviation and while a deviation awaits assessment, also after a correction that still states one. If the class is already on in your laboratory, both are returned from the next call without a new signature. The reason can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
