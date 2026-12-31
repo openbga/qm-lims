@@ -510,7 +510,8 @@ FIND_SAMPLE = {
                     "before it was corrected. The answer does not say which: the requirements and "
                     "sampling page of the lot then says under Sampling records which record it "
                     "corrects, and shows the reason under History, also of records corrected "
-                    "since, which are not returned. One record can cover several samples, so it "
+                    "since, which are not returned. The staff page of the sample shows only the "
+                    "reason of the first record. One record can cover several samples, so it "
                     "can be about another of them. It is not signed, and it is not what quality "
                     "decided on a deviation. Null when there is no such record."
                 ),

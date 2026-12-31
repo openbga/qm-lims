@@ -580,6 +580,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "sampling_reason": (
             "in a correction why the record before it was corrected. The answer does not say which",
             "records corrected since, which are not returned.",
+            "The staff page of the sample shows only the reason of the first record.",
             "One record can cover several samples, so it can be about another of them.",
             "It is not signed, and it is not what quality decided on a deviation.",
         ),

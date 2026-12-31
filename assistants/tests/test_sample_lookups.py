@@ -893,8 +893,8 @@ def test_the_deviation_follows_the_sampling_as_the_laboratory_records_it(
 def test_the_reason_of_a_sampling_is_that_of_the_current_record(
     client, users, sample_lookups, samples, people, ready
 ):
-    """None without a sampling record and after a refused one, then as it was written. Only a
-    correction replaces it, with its own reason: the assessment of the deviation, the receipt and
+    """None without a sampling record, not found after a refused one, then as it was written. Only
+    a correction replaces it, with its own reason: the assessment of the deviation, the receipt and
     a resample leave it, and the page still shows the reason of the record before."""
     sign(users["admin"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
@@ -974,6 +974,11 @@ def test_the_reason_of_a_sampling_is_that_of_the_current_record(
         assert text in page
     assert escape(SAMPLING).replace("\n", "<br>") in page
     assert f"Corrects record {second.pk}" in page
+    # The page of the sample shows the first reason alone, also after the corrections.
+    page = client.get(staff_link(held)).content.decode()
+    assert "Sample collected" in page
+    assert escape(SAMPLING).replace("\n", "<br>") in page
+    assert "misread" not in page
     # The record of calls holds none of it.
     for row in AssistantCall.objects.values():
         for text in ("Synthetic sampling", "misread", "incoming", "taken again"):
