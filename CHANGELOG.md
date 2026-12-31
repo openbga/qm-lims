@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_preparation` adds `procedure` and `procedure_version` (text) to the structured result. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read why a sample preparation was corrected · Account access · 2026-12-30
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Preparations** look-up also returns the record that corrects a sample preparation, with its identifier, its staff page and the **Reason** that page shows. It is returned when the assistant asks for the preparation that was corrected, whose status is Superseded, and is the record under **Corrected by** on the preparation page. That correction can have been corrected again or withdrawn since, so the assistant has to look it up too before it says what stands. A **Current** record can be a correction itself: the answer does not say so, and its page names the earlier record under **Corrects**. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_preparation` adds `corrected_by` (an object with `identifier`, `reason` and `url`) to the structured result. It is null when no correction followed the record asked for. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read the observations written on the receipt of a lot sample · Account access · 2026-12-29
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns what the person who recorded the receipt of a lot sample wrote under **Observations**, as the sample page shows it. The result of each check on receipt and the reason signed with the assessment of the receipt are not returned. If the class is already on in your laboratory, the observations are returned from the next call without a new signature. They can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds them, so check first that your laboratory may share them.
@@ -1003,7 +1013,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read why a sample preparation was withdrawn · Account access · 2026-12-28
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Preparations** look-up also returns the record that withdraws a sample preparation, with its identifier, its staff page and the **Reason** that page shows. The withdrawal is returned whether the assistant asks for the preparation that was withdrawn, whose status is Superseded, or for the withdrawal itself. A current preparation has none, and neither has one that a correction followed: that correction can have been corrected again or withdrawn since, so an answer without a withdrawal does not say that the work stands. Follow **Corrected by** on the preparation page. The reasons of the first record and of corrections are not returned, nor who withdrew it and when. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Preparations** look-up also returns the record that withdraws a sample preparation, with its identifier, its staff page and the **Reason** that page shows. The withdrawal is returned whether the assistant asks for the preparation that was withdrawn, whose status is Superseded, or for the withdrawal itself. A current preparation has none, and neither has one that a correction followed: that correction can have been corrected again or withdrawn since, so an answer without a withdrawal does not say that the work stands. Follow **Corrected by** on the preparation page. The reason of the first record is not returned, nor who withdrew it and when. The class is off until an administrator signs it on; if it is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 

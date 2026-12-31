@@ -283,7 +283,32 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         recorded_by=admin,
         reason="Synthetic browser journey",
     )
-    # A second preparation, withdrawn with a reason.
+    # The first record of that work, which it corrects with a reason.
+    corrected_preparation = SamplePreparation.objects.create(
+        sample=portioned,
+        aliquot=aliquot,
+        procedure="SYN-PROC-GRIND",
+        procedure_version="1",
+        work="Synthetic grinding.",
+        prepared_at=aliquot.taken_at,
+        prepared_by=admin,
+        recorded_by=admin,
+        reason="Synthetic browser journey",
+    )
+    preparation_correction_reason = "Synthetic: version 2 was used"
+    preparation_correction = SamplePreparation.objects.create(
+        sample=portioned,
+        aliquot=aliquot,
+        procedure="SYN-PROC-GRIND",
+        procedure_version="2",
+        work="Synthetic grinding.",
+        prepared_at=aliquot.taken_at,
+        prepared_by=admin,
+        recorded_by=admin,
+        reason=preparation_correction_reason,
+        corrects=corrected_preparation,
+    )
+    # A third preparation, withdrawn with a reason.
     withdrawn_preparation = SamplePreparation.objects.create(
         sample=portioned,
         aliquot=aliquot,
@@ -885,6 +910,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "procedure": "SYN-PROC-GRIND",
             "procedure_version": "2",
             "work": "Synthetic grinding of the portion.",
+            "corrected_by": None,
             "withdrawal": None,
         }
         page.goto(prepared["url"])
@@ -895,6 +921,27 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(prepared["procedure"], exact=True)).to_be_visible()
         expect(page.get_by_text(prepared["work"], exact=True)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
+        # The corrected one names its correction, whose page shows the reason.
+        corrected = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {
+                "name": "find_preparation",
+                "arguments": {"identifier": corrected_preparation.identifier},
+            },
+        ).json()["result"]["structuredContent"]
+        assert (corrected["status"], corrected["withdrawal"]) == ("Superseded", None)
+        assert corrected["corrected_by"] == {
+            "identifier": preparation_correction.identifier,
+            "reason": preparation_correction_reason,
+            "url": base + reverse("sampling:preparation_detail", args=[preparation_correction.pk]),
+        }
+        page.goto(corrected["url"])
+        expect(page.get_by_text("Corrected by", exact=True)).to_be_visible()
+        page.get_by_role("link", name=preparation_correction.identifier).first.click()
+        expect(page).to_have_url(corrected["corrected_by"]["url"])
+        expect(page.get_by_text(preparation_correction_reason).first).to_be_visible()
         # The withdrawn one names the record that withdraws it, whose page shows the reason.
         superseded = mcp(
             base,
