@@ -95,7 +95,15 @@ def approved_protocol(people, code="SYN-STAB", intervals=(30, 100, 180), window=
     )
 
 
-def started_study(people, *, protocol=None, lot=None, days_ago=100, identifier="STB-001"):
+def started_study(
+    people,
+    *,
+    protocol=None,
+    lot=None,
+    days_ago=100,
+    identifier="STB-001",
+    reason="Synthetic study start",
+):
     protocol = protocol or approved_protocol(people)
     lot = lot or make_lot(people)
     return services.start_study(
@@ -105,7 +113,7 @@ def started_study(people, *, protocol=None, lot=None, days_ago=100, identifier="
         lot=lot,
         container_closure="Synthetic marketed container",
         start_date=timezone.localdate() - timedelta(days=days_ago),
-        reason="Synthetic study start",
+        reason=reason,
     )
 
 
