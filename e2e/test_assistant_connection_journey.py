@@ -45,15 +45,17 @@ from monitoring.tests.conftest import log, make_people, make_point, read
 from nonconformances.models import Nonconformance
 from quality import rejection
 from quality.models import Lot, Sample
+from quality.services import receive_lot
 from reporting.services import open_report
 from sampling import aliquots, receipts
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
-from sampling.services import create_plan
+from sampling.services import assign_requirements, create_plan, record_sampling
 from stability import services as stability_services
 from stability.models import Protocol, StorageLocation, Study
 from stability.tests import helpers as stability
 from suppliers import qualification as supplier_qualifications
 from suppliers.models import Supplier, SupplierQualification
+from tests.receipts import on_site_receipt
 from trending import services as trending
 from trending.tests.conftest import make_trend, reviewed_lot
 
@@ -644,6 +646,37 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     chart_title = chart.title  # read here: the browser steps run in an async context
     beyond = reviewed_lot(trend, "103.0")
     beyond_lot = beyond.lot.number
+    # A sample taken with a deviation that quality has not assessed yet.
+    deviating_lot = receive_lot(
+        actor=trend["people"]["receiver"],
+        number="LOT-TEST-DEVIATION",
+        material="Synthetic trend substance",
+        rules=trend["rules"],
+        reason="Synthetic receipt",
+        receipt=on_site_receipt(),
+    )
+    assign_requirements(
+        actor=trend["people"]["analyst"],
+        lot=deviating_lot,
+        material=trend["material"],
+        stage="incoming",
+        reason="Assign approved synthetic policy",
+    )
+    sampling_deviation = "Synthetic: sampled at the dock, the booth was closed"
+    record_sampling(
+        actor=trend["people"]["analyst"],
+        lot=deviating_lot,
+        reference="SMP-TEST-DEVIATION",
+        sampled_at=timezone.now(),
+        containers_total=1,
+        containers_sampled=1,
+        container_ids="SYN-C001",
+        quantity=Decimal("10"),
+        quantity_unit="g",
+        location="Synthetic dock",
+        deviation=sampling_deviation,
+        reason="Synthetic controlled sampling",
+    )
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
     )
@@ -792,6 +825,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "state": "Not received",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
+            "sampling_deviation": None,
             "receipt_observations": None,
             "receipt_assessment_reason": None,
             "disposal_reason": None,
@@ -824,6 +858,21 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("Synthetic: cap loose")).to_have_count(1)
         expect(page.get_by_text("Synthetic: cap loose")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
+        # One taken with a deviation gives it as the sampling page of its lot shows it, which the
+        # page of the sample links to and which says that quality still has to assess it.
+        deviated = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_sample", "arguments": {"reference": "SMP-TEST-DEVIATION"}},
+        ).json()["result"]["structuredContent"]
+        assert deviated["sampling_deviation"] == sampling_deviation
+        page.goto(deviated["url"])
+        page.get_by_role("main").get_by_role("link", name="LOT-TEST-DEVIATION").first.click()
+        records = page.get_by_role("region", name="Sampling records")
+        expect(records.get_by_text(sampling_deviation)).to_be_visible()
+        expect(records.get_by_text("Awaiting quality assessment")).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-sampling-page.png"), full_page=True)
         portion = mcp(
             base,
             tokens["access_token"],
