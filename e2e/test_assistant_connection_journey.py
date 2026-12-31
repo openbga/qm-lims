@@ -248,7 +248,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         collected_at=portioned.collected_at,
         created_by=admin,
     )
-    SampleReceipt.objects.create(
+    refused_receipt = SampleReceipt.objects.create(
         sample=refused_sample,
         received_at=timezone.now() - timedelta(minutes=2),
         received_by=admin,
@@ -262,9 +262,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         location=fridge,
         status=ReceiptStatus.PENDING,
     )
-    # Only an assessment decides a pending receipt.
-    SampleReceipt.objects.filter(sample=refused_sample).update(
-        status=ReceiptStatus.REJECTED, revision=2, decided_by=person, decided_at=timezone.now()
+    # Only a signed assessment decides a pending receipt.
+    sample_assessment = "Synthetic: the contents were exposed"
+    receipts.assess_receipt(
+        actor=person,
+        pin=PIN,
+        receipt=refused_receipt,
+        expected_revision=refused_receipt.revision,
+        accept=False,
+        reason=sample_assessment,
     )
     sample_move = "Synthetic: put with the rejected samples"
     receipts.move_sample(actor=person, sample=refused_sample, to_location=shelf, reason=sample_move)
@@ -787,15 +793,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
             "receipt_observations": None,
+            "receipt_assessment_reason": None,
             "disposal_reason": None,
             "last_move_reason": None,
         }
         page.goto(held["url"])
         expect(page.get_by_text("SMP-TEST-001").first).to_be_visible()
         expect(page.get_by_text("Not received").first).to_be_visible()
-        # The one disposed of gives the reasons its page shows, also of its move before, and what
-        # was observed on its receipt. In this window Custody has no room for its Reason column;
-        # History shows them.
+        # The one disposed of gives the reasons its page shows, also of its move before, what was
+        # observed on its receipt and why quality rejected it. In this window Custody has no room
+        # for its Reason column; History shows them.
         gone = mcp(
             base,
             tokens["access_token"],
@@ -805,12 +812,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         assert (gone["state"], gone["disposal_reason"]) == ("Disposed of", sample_reason)
         assert gone["last_move_reason"] == sample_move
         assert gone["receipt_observations"] == "Synthetic: cap loose"
+        assert gone["receipt_assessment_reason"] == sample_assessment
         page.goto(gone["url"])
         expect(page.get_by_text("Disposed of", exact=True).first).to_be_visible()
         step = page.locator("[data-audit-action='sample.disposed']")
         expect(step.get_by_text(sample_reason)).to_be_visible()
         step = page.locator("[data-audit-action='sample.moved']")
         expect(step.get_by_text(sample_move)).to_be_visible()
+        step = page.locator("[data-audit-action='signed.rejected']")
+        expect(step.get_by_text(sample_assessment)).to_be_visible()
         expect(page.get_by_text("Synthetic: cap loose")).to_have_count(1)
         expect(page.get_by_text("Synthetic: cap loose")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
