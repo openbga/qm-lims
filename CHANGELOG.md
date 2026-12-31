@@ -941,6 +941,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_sample` adds `sampling_assessment` (`Accepted by quality`, `Rejected by quality` or null) and `sampling_assessment_reason` (text or null) to the structured result, both null until the deviation of the current sampling record is assessed. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read why a stability study was started · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Stability studies** look-up also returns the reason written when the study was started, as **History** on the study page shows it. It is not signed and stays as written when the study is closed. Who started the study and when, and the reasons recorded on its pulls, are not returned. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_stability_study` adds `starting_reason` (text, or null when no reason is recorded) to the structured result, beside `closing_reason`. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read why quality accepted or rejected a lot sample on receipt · Account access · 2026-12-31
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the reason quality signed when it assessed the receipt of a lot sample, as **History** of the sample page shows it. A sample whose receipt was not assessed, also because every check was as expected, has none. Once the sample is disposed of the answer no longer says whether it had been accepted or rejected: its page does, under **Assessed by quality**. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.

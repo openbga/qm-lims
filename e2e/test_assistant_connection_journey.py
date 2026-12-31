@@ -1244,7 +1244,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "protocol": "STAB-TEST v1",
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("stability:study_detail", args=[study.pk]),
-            # The class of text that people wrote is on. Only a closed study has a reason.
+            # The class of text that people wrote is on. This study was stored without the event
+            # of its start, and only a closed study has a closing reason.
+            "starting_reason": None,
             "closing_reason": None,
             # The results class is on, and no pull of this study has tests of its own.
             "results": [],
@@ -1273,10 +1275,13 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             for r in results["results"]
         ] == [("30 days", "Conforms", ["100.2 %"]), ("300 days", "Not pulled yet", [])]
         assert (results["state"], results["closing_reason"]) == ("Terminated", closing_reason)
+        assert results["starting_reason"] == "Synthetic study start"
         page.goto(results["url"])
         expect(
             page.locator('[data-audit-action="signed.approved"]').get_by_text(closing_reason)
         ).to_be_visible()
+        started = page.locator('[data-audit-action="study.started"]')
+        expect(started.get_by_text(results["starting_reason"])).to_be_visible()
         shown = page.get_by_role("region", name="Results · Long-term")
         expect(shown.get_by_role("row").filter(has_text="30 days")).to_contain_text("100.2 %")
         expect(shown.get_by_role("row").filter(has_text="300 days")).to_contain_text(
