@@ -935,7 +935,7 @@ def test_the_decision_on_a_deviation_is_that_of_the_current_record(
     assert decision_of(client, token, held) == nothing
     assert decision_of(client, token, second) == ("Accepted by quality", "Synthetic: alike")
 
-    # The page keeps every decision, each on its own record.
+    # The page keeps every decision.
     client.force_login(users["quality"])
     page = sampling_page(client, held)
     for text in ("Synthetic: not alike", "Synthetic: enough left", "Synthetic: alike"):
@@ -1039,9 +1039,13 @@ def test_a_signature_on_another_record_is_not_the_assessment_of_a_receipt_or_a_d
     # Nor for the deviation of a sampling: a signature with the number of the sampling record,
     # of a receipt with the number of the assessment, or with another meaning than its status.
     receipt_cases.assign(people, ready)
+    # One without a deviation, so that a record and its assessment differ in number.
+    receipt_cases.sample(people, ready, reference="SYN-SMP-0049-C")
     waiting = test_gate.short(people, ready, reference="SYN-SMP-0049-A")
     decided = test_gate.short(people, ready, reference="SYN-SMP-0049-B")
     test_gate.assess(people, decided, reason=DECISION)
+    for record in (waiting, decided):
+        assert record.pk != record.deviation_review.pk
     for meaning in ("accepted", "rejected", "pending"):
         copy("sampling.samplingrecord", waiting, meaning)
         copy("sampling.samplereceipt", waiting.deviation_review, meaning)

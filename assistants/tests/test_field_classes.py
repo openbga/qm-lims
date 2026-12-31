@@ -585,9 +585,9 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "sampling_assessment": (
             "Null while the deviation awaits that assessment, so also after a correction that "
             "still states one",
-            "Either is about the deviation alone: it does not say whether the sample was accepted "
-            "or rejected on receipt, whether enough containers were sampled, how the lot was "
-            "decided or whether it may be used.",
+            "A deviation that is not accepted can hold the QC disposition of the lot. Neither "
+            "decision says whether the sample was accepted or rejected on receipt, whether enough "
+            "containers were sampled, how the lot was decided or whether it may be used.",
         ),
         "sampling_assessment_reason": (
             "signed with sampling_assessment: give the two together.",
