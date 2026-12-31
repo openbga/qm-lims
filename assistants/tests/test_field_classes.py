@@ -571,8 +571,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "that from these texts, nor from them or the state where it is, whether it was kept as "
             "it should be, how its lot was decided, what its tests found or whether aliquots of it "
             "remain.",
-            "whether quality accepted the deviation, who recorded a step and when are not "
-            "returned.",
+            "whether quality accepted the deviation, who recorded or assessed a step and when are "
+            "not returned.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # What the deviation of its sampling does not say is in the output schema, never cut.
@@ -582,6 +582,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "One record can cover several samples, so it can be about another of them.",
         "null does not say that nothing unusual happened.",
         "does not say whether quality accepted or rejected the deviation or still has to assess it",
+        "the state and receipt_assessment_reason are about the receipt, not about this deviation.",
     ):
         assert caveat in said, caveat
     # Nor what the texts of an aliquot do not say.

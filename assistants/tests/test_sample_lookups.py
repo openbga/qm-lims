@@ -853,6 +853,10 @@ def test_the_deviation_follows_the_sampling_as_the_laboratory_records_it(
     receipt_cases.deviating(people, held, receipt_cases.place(people))
     assert answer(held) == "Synthetic: two drums damaged"
     assert facts_of(client, token, held)["receipt_observations"].startswith("Cap loose")
+    # The record of calls holds none of it.
+    for row in AssistantCall.objects.values():
+        for text in (written, "drums damaged", "label smudged"):
+            assert not any(text in str(value) for value in row.values()), row
 
 
 def test_each_sample_of_one_record_has_its_deviation(client, users, sample_lookups, people):

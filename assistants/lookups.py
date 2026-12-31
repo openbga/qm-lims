@@ -509,8 +509,10 @@ FIND_SAMPLE = {
                     "none, also after a correction that removed it, and when there is no such "
                     "record: null does not say that nothing unusual happened. The answer does not "
                     "say whether quality accepted or rejected the deviation or still has to "
-                    "assess it: the requirements and sampling page of the lot does, under "
-                    "Sampling records."
+                    "assess it, and the state and receipt_assessment_reason are about the receipt, "
+                    "not about this deviation. The requirements and sampling page of the lot says "
+                    "it under Sampling records, where a record of several samples is listed under "
+                    "one of them."
                 ),
             },
             "receipt_observations": {"type": ["string", "null"]},
@@ -2494,9 +2496,10 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
         "whether the sample was accepted on receipt: never infer that from these texts, nor from "
         "them or the state where it is, whether it was kept as it should be, "
         "how its lot was decided, what its tests found or whether aliquots of it remain. They can"
-        " name people, lots and suppliers and quote results. The storage locations, the reasons "
-        "of earlier moves, how it was disposed of, the checks and temperature on receipt, its "
-        "quantity, whether quality accepted the deviation, who recorded a step and when are not "
+        " name people, lots and suppliers and quote results. Storage locations, the reasons "
+        "of earlier moves, how it was disposed of, the checks and temperature on receipt, "
+        "quantity, whether quality accepted the deviation, who recorded or assessed a step and "
+        "when are not "
         "returned."
     ),
     off=(
