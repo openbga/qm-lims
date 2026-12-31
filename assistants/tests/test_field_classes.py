@@ -567,10 +567,10 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "last_move_reason is null when no move is recorded and stays when the sample is "
             "disposed of later: it is not why it was disposed of.",
             "Only the reason of the assessment is signed.",
-            "A sample rejected on receipt can be disposed of, and its state is then Disposed of:",
-            "never infer from the state or these texts whether the sample was accepted on receipt, "
-            "where it is, whether it was kept as it should be, how its lot was decided, what its "
-            "tests found or whether aliquots of it remain.",
+            "Disposed of no longer says whether the sample was accepted on receipt: never infer "
+            "that from these texts, nor from them or the state where it is, whether it was kept as "
+            "it should be, how its lot was decided, what its tests found or whether aliquots of it "
+            "remain.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the texts of an aliquot do not say.

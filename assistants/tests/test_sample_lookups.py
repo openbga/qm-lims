@@ -32,6 +32,7 @@ from catalog.tests.conftest import people as people  # noqa: F401
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature, RuleSet
 from core.services import set_pin
+from quality import rejection
 from quality.models import Lot, Sample
 from sampling import receipts as services
 from sampling.models import ReceiptStatus, SampleCustody, SampleReceipt
@@ -712,10 +713,45 @@ def test_the_reason_of_the_assessment_follows_the_receipt_as_quality_signs_it(
     assert answer(samples["Awaiting quality assessment"]) == waiting
 
 
+def test_the_reason_of_an_accepting_assessment_stays_when_the_sample_is_disposed_of(
+    client, users, sample_lookups, samples, people, ready
+):
+    """An accepted sample is kept while its lot is in quarantine. One disposed of while its receipt
+    still awaited assessment has no reason."""
+    sign(users["admin"], classes=[TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    receipt_cases.assign(people, ready)
+    fridge = receipt_cases.place(people)
+    used, waiting = (
+        receipt_cases.sample(people, ready, reference=f"SYN-SMP-0045-{end}").sample for end in "AB"
+    )
+    accepted = receipt_cases.deviating(people, used, fridge)
+    receipt_cases.assess(people, accepted, accept=True, reason="Synthetic: cap only loose")
+    receipt_cases.deviating(people, waiting, fridge)
+    lot = Lot.objects.get(pk=used.lot_id)
+    rejection.reject_lot(
+        actor=people["approver"],
+        pin=receipt_cases.PIN,
+        lot=lot,
+        expected_revision=lot.revision,
+        reason="Synthetic: damaged in transport",
+        grounds="receipt",
+        basis=rejection.rejection_preview(lot).basis,
+    )
+    for sample, reason in ((used, "Synthetic: cap only loose"), (waiting, None)):
+        services.dispose_sample(
+            actor=people["analyst"], sample=sample, method=METHOD, reason="Synthetic: lot closed"
+        )
+        facts = facts_of(client, token, sample)
+        assert facts["state"] == "Disposed of"
+        assert facts["receipt_assessment_reason"] == reason
+
+
 def test_a_signature_on_another_record_is_not_the_assessment_of_a_receipt(
     client, users, sample_lookups, samples
 ):
-    """Another kind of record can have the number of the receipt and the same meaning."""
+    """Another kind of record can have the number of the receipt and the same meaning, and a
+    signature that does not match the status of the receipt is not returned."""
     sign(users["admin"], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]
     pending = samples["Awaiting quality assessment"]
@@ -744,6 +780,7 @@ def test_a_signature_on_another_record_is_not_the_assessment_of_a_receipt(
 
     copy("sampling.samplingplan", accepted.receipt, "accepted")
     copy("sampling.samplingplan", pending.receipt, "pending")
+    copy("sampling.samplereceipt", pending.receipt, "accepted")
     for sample in (pending, accepted):
         assert facts_of(client, token, sample)["receipt_assessment_reason"] is None
     rejected = samples["Rejected on receipt"]
