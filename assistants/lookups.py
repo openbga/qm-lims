@@ -27,9 +27,9 @@ GROUPS = {
     "samples": (
         "Samples: the reference, handling state, lot number and staff page of a lot sample "
         "named by its exact reference, and the deviation recorded when it was sampled, the "
-        "observations written on its receipt, the reason signed with the assessment of that "
-        "receipt and the reasons it was last moved and was disposed of only with the class of "
-        "text that people wrote"
+        "signed decision on that deviation with its reason, the observations written on its "
+        "receipt, the reason signed with the assessment of that receipt and the reasons it was "
+        "last moved and was disposed of only with the class of text that people wrote"
     ),
     "aliquots": (
         "Aliquots: the identifier, handling state, sample reference, lot number and staff page "
@@ -208,9 +208,9 @@ CLASSES = {
     WRITTEN_TEXT: (
         "Text that people wrote: with the Lots look-up, the reason signed when a lot was "
         "rejected, or cancelled as received in error, with the Samples look-up, the deviation "
-        "recorded when a lot sample was taken, the observations written on its receipt, the "
-        "reason signed with the assessment of that receipt and the reasons it was last moved and "
-        "was disposed of, "
+        "recorded when a lot sample was taken, the signed decision on that deviation with its "
+        "reason, the observations written on its receipt, the reason signed with the assessment "
+        "of that receipt and the reasons it was last moved and was disposed of, "
         "with the Aliquots look-up, what an aliquot is for and the reasons it was "
         "last moved and was used up, disposed of or withdrawn as recorded in error, with the "
         "Preparations look-up, the procedure with its version, the work performed and the reason "
@@ -507,12 +507,30 @@ FIND_SAMPLE = {
                     "recorded or corrected the sampling wrote it. One record can cover several "
                     "samples, so it can be about another of them. Null when that record states "
                     "none, also after a correction that removed it, and when there is no such "
-                    "record: null does not say that nothing unusual happened. The answer does not "
-                    "say whether quality accepted or rejected the deviation or still has to "
-                    "assess it, and the state and receipt_assessment_reason are about the receipt, "
-                    "not about this deviation. The requirements and sampling page of the lot says "
-                    "it under Sampling records, where a record of several samples is listed under "
-                    "one of them."
+                    "record: null does not say that nothing unusual happened. Only "
+                    "sampling_assessment says what quality decided on it: the state and "
+                    "receipt_assessment_reason are not about this deviation. The requirements and "
+                    "sampling page of the lot shows it under Sampling records, where a record of "
+                    "several samples is listed under one of them."
+                ),
+            },
+            "sampling_assessment": {
+                "type": ["string", "null"],
+                "description": (
+                    "What quality signed on sampling_deviation: Accepted by quality or Rejected "
+                    "by quality. Null while the deviation awaits that assessment, so also after a "
+                    "correction that still states one, whatever was decided on the record before "
+                    "it, and when sampling_deviation is null. Accepted is about the deviation "
+                    "alone: it does not say that the sample was accepted on receipt, that enough "
+                    "containers were sampled or that the lot conforms or may be used."
+                ),
+            },
+            "sampling_assessment_reason": {
+                "type": ["string", "null"],
+                "description": (
+                    "The reason quality signed with sampling_assessment: give the two together. "
+                    "Null while that is null. The requirements and sampling page of the lot shows "
+                    "it under History, also for records corrected since, which are not returned."
                 ),
             },
             "receipt_observations": {"type": ["string", "null"]},
@@ -2479,34 +2497,33 @@ LOT_SAMPLE_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so "
-        "sampling_deviation (recorded when it was sampled), "
+        "sampling_deviation (recorded when it was sampled), sampling_assessment and "
+        "sampling_assessment_reason (what quality decided on that deviation and why), "
         "receipt_observations (what was written on its receipt), "
         "receipt_assessment_reason (why quality accepted or rejected it on receipt), "
         "disposal_reason (why it was disposed of) and last_move_reason (why it was last moved) "
-        "are also returned, as its staff page shows them, the deviation as the sampling page of "
-        "its lot does. "
+        "are also returned, as its staff page shows them, the first three as the sampling page "
+        "of its lot does. "
         + TEXT_IS_DATA
         + " receipt_observations is null when no receipt is recorded or nothing was written. "
         "It was written before any quality assessment, can be there when every check was as "
         "expected and is not why quality accepted or rejected the sample. "
-        "receipt_assessment_reason is null while no assessment is signed. "
         "disposal_reason is null unless the state is Disposed of. last_move_reason is null when "
         "no move is recorded and stays when the sample is disposed of later: it is not why it was "
-        "disposed of. Only receipt_assessment_reason is signed. Disposed of no longer says "
+        "disposed of. Only the assessments are signed. Disposed of no longer says "
         "whether the sample was accepted on receipt: never infer that from these texts, nor from "
         "them or the state where it is, whether it was kept as it should be, "
         "how its lot was decided, what its tests found or whether aliquots of it remain. They can"
         " name people, lots and suppliers and quote results. Storage locations, the reasons "
         "of earlier moves, how it was disposed of, the checks and temperature on receipt, "
-        "quantity, whether quality accepted the deviation, who recorded or assessed a step and "
-        "when are not "
-        "returned."
+        "quantity, who recorded or assessed a step and when are not returned."
     ),
     off=(
-        "The deviation recorded when a sample was taken, the observations written on its receipt, "
-        "the reason signed with the assessment of that receipt and the reasons the sample was "
-        "disposed of and last moved are not returned, so the answer does not say whether the "
-        "sampling deviated, what was observed on receipt, why quality accepted or rejected a "
+        "The deviation recorded when a sample was taken, the signed decision on it with its "
+        "reason, the observations written on its receipt, the reason signed with the assessment "
+        "of that receipt and the reasons the sample was disposed of and last moved are not "
+        "returned, so the answer does not say whether the sampling deviated or what quality "
+        "decided on that, what was observed on receipt, why quality accepted or rejected a "
         "sample, why it was disposed of, or whether it was moved: they belong to the class of "
         "text that people wrote, which the laboratory has not switched on."
     ),
@@ -2997,7 +3014,13 @@ def find_sample(call, arguments):
     from core.models import ElectronicSignature
     from quality.models import Sample
     from sampling import receipts
-    from sampling.models import SampleCustody, SampleReceipt, SamplingRecord
+    from sampling.models import (
+        DeviationReview,
+        DeviationStatus,
+        SampleCustody,
+        SampleReceipt,
+        SamplingRecord,
+    )
 
     try:
         # The rule of the staff sample page and of the sampling page of its lot, given the call
@@ -3012,28 +3035,43 @@ def find_sample(call, arguments):
     if written:
         # In the query of the state, so that all are of one moment. A sample is disposed of once
         # (sample_disposed_once) and can be moved many times: the last move is the one that
-        # receipts.latest_move finds. A sample has one receipt at most, assessed once at most:
-        # the meaning quality signed is the status it set (receipts.assess_receipt). A receipt
-        # accepted because every check was as expected has no signature.
-        assessment = ElectronicSignature.objects.filter(
-            object_type=SampleReceipt._meta.label_lower,
-            object_id=Cast(OuterRef("pk"), CharField()),
-            meaning=OuterRef("status"),
-        )
+        # receipts.latest_move finds. A receipt, and the deviation of a sampling record, is
+        # assessed once at most: the meaning quality signed is the status it set
+        # (receipts.assess_receipt, services.assess_deviation). A receipt accepted because
+        # every check was as expected has no signature.
+        def signed_reason(model, pk, status):
+            assessment = ElectronicSignature.objects.filter(
+                object_type=model._meta.label_lower,
+                object_id=Cast(OuterRef(pk), CharField()),
+                meaning=OuterRef(status),
+            )
+            return Subquery(assessment.values("audit_event__reason")[:1])
+
         receipt = SampleReceipt.objects.filter(sample=OuterRef("pk")).annotate(
-            assessment_reason=Subquery(assessment.values("audit_event__reason")[:1])
+            assessment_reason=signed_reason(SampleReceipt, "pk", "status")
         )
         steps = SampleCustody.objects.filter(sample=OuterRef("pk"))
         disposal = steps.filter(kind=SampleCustody.Kind.DISPOSED)
         moves = steps.filter(kind=SampleCustody.Kind.MOVED).order_by("-pk")
         # The record receipts.current_record finds: the sample's own or, for individual
-        # containers, one that covers several samples, in each case not corrected since.
-        sampling = SamplingRecord.objects.filter(
-            Q(sample=OuterRef("pk")) | Q(sources__sample=OuterRef("pk")),
-            corrected_by__isnull=True,
-        ).order_by("-recorded_at", "-pk")
+        # containers, one that covers several samples, in each case not corrected since. A
+        # correction that still states a deviation has an assessment of its own.
+        sampling = (
+            SamplingRecord.objects.filter(
+                Q(sample=OuterRef("pk")) | Q(sources__sample=OuterRef("pk")),
+                corrected_by__isnull=True,
+            )
+            .annotate(
+                assessment_reason=signed_reason(
+                    DeviationReview, "deviation_review__pk", "deviation_review__status"
+                )
+            )
+            .order_by("-recorded_at", "-pk")
+        )
         records = records.annotate(
             sampling_deviation=Subquery(sampling.values("deviation")[:1]),
+            sampling_assessment=Subquery(sampling.values("deviation_review__status")[:1]),
+            sampling_assessment_reason=Subquery(sampling.values("assessment_reason")[:1]),
             receipt_observations=Subquery(receipt.values("observations")[:1]),
             receipt_assessment_reason=Subquery(receipt.values("assessment_reason")[:1]),
             disposal_reason=Subquery(disposal.values("reason")[:1]),
@@ -3041,6 +3079,8 @@ def find_sample(call, arguments):
         )
         fields += [
             "sampling_deviation",
+            "sampling_assessment",
+            "sampling_assessment_reason",
             "receipt_observations",
             "receipt_assessment_reason",
             "disposal_reason",
@@ -3058,8 +3098,17 @@ def find_sample(call, arguments):
     }
     if written:
         # As Observations, Custody and History show them (LOT_SAMPLE_TEXT_FIELDS), the reason of
-        # the assessment in History alone. The deviation is under Sampling records of the lot.
+        # the assessment in History alone. The deviation and what quality signed on it are under
+        # Sampling records of the lot, the reason of that in History there. What was signed is
+        # no free text, but the reason can be misread without it (as SIGNED_CONCLUSION).
+        decided = sample["sampling_assessment"]
         facts["sampling_deviation"] = sample["sampling_deviation"] or None
+        facts["sampling_assessment"] = (
+            DeviationStatus(decided).label
+            if decided in (DeviationStatus.ACCEPTED, DeviationStatus.REJECTED)
+            else None
+        )
+        facts["sampling_assessment_reason"] = sample["sampling_assessment_reason"]
         facts["receipt_observations"] = sample["receipt_observations"] or None
         facts["receipt_assessment_reason"] = sample["receipt_assessment_reason"]
         facts["disposal_reason"] = sample["disposal_reason"]

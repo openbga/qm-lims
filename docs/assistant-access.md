@@ -8,9 +8,9 @@ proposed: with the Lots group switched on, an exact lot number returns the numbe
 and the link to the staff page. It has since also returned the reason the lot was rejected or
 cancelled, only with the class of text that people wrote. The Samples group returns the reference, handling state, lot
 number and staff link of a lot sample named by its exact reference, and the deviation
-recorded when it was sampled, the observations written on its receipt, the reason signed with the
-assessment of that receipt and the reasons it was last moved and was disposed of only with the class
-of text that people wrote. The Aliquots group returns
+recorded when it was sampled, the signed decision on that deviation with its reason, the observations
+written on its receipt, the reason signed with the assessment of that receipt and the reasons it was
+last moved and was disposed of only with the class of text that people wrote. The Aliquots group returns
 the identifier, handling state, sample reference, lot number and staff link of a sample aliquot
 named by its exact identifier, and what it is for and the reasons it was last moved and was
 used up, disposed of or withdrawn as recorded in error only with the class of text that people
