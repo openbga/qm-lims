@@ -520,9 +520,10 @@ FIND_SAMPLE = {
                     "What quality signed on sampling_deviation: Accepted by quality or Rejected "
                     "by quality. Null while the deviation awaits that assessment, so also after a "
                     "correction that still states one, whatever was decided on the record before "
-                    "it, and when sampling_deviation is null. Accepted is about the deviation "
-                    "alone: it does not say that the sample was accepted on receipt, that enough "
-                    "containers were sampled or that the lot conforms or may be used."
+                    "it, and when sampling_deviation is null. Either is about the deviation alone: "
+                    "it does not say whether the sample was accepted or rejected on receipt, "
+                    "whether enough containers were sampled, how the lot was decided or whether "
+                    "it may be used."
                 ),
             },
             "sampling_assessment_reason": {

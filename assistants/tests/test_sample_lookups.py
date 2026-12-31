@@ -947,6 +947,13 @@ def test_the_decision_on_a_deviation_is_that_of_the_current_record(
     assert facts["state"] == "Rejected on receipt"
     assert facts["receipt_assessment_reason"] == "Synthetic: arrived wet"
     assert decision_of(client, token, second) == ("Accepted by quality", "Synthetic: alike")
+    # A resample has a record of its own: what was decided on the original is not about it.
+    again = receipt_cases.sample(
+        people, ready, reference="SYN-SMP-0048-C", purpose="resample", resample_of=second
+    ).sample
+    assert facts_of(client, token, again)["sampling_deviation"] is None
+    assert decision_of(client, token, again) == nothing
+    assert decision_of(client, token, second) == ("Accepted by quality", "Synthetic: alike")
     # The record of calls holds none of it.
     for row in AssistantCall.objects.values():
         for text in ("alike", "enough left", "arrived wet", "by quality"):
@@ -969,8 +976,8 @@ def test_each_sample_of_one_record_has_its_deviation(client, users, sample_looku
         return said
 
     assert answers(taken) == ["Synthetic: four to follow"] * 2
-    container_cases.assess(data, record)
-    signed = ("Accepted by quality", "Independent review of a sampling deviation")
+    container_cases.assess(data, record, accept=False)
+    signed = ("Rejected by quality", "Independent review of a sampling deviation")
     assert [decision_of(client, token, sample) for sample in taken] == [signed] * 2
     rest = container_cases.collect(data, lot, "C3", "C4", "C5", "C6")
     others = [source.sample for source in rest.sources.select_related("sample")]
