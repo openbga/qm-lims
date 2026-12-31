@@ -43,8 +43,9 @@ GROUPS = {
     "preparations": (
         "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
         "and staff page of a sample preparation named by its exact identifier, and the procedure "
-        "with its version, the work performed, the reason written in it and the record that "
-        "corrects or withdraws it with its reason only with the class of text that people wrote"
+        "with its version, the work performed, the reason written in the record and the record "
+        "that corrects or withdraws it with its reason only with the class of text that people "
+        "wrote"
     ),
     "tests": (
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
