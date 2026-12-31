@@ -43,8 +43,9 @@ GROUPS = {
     "preparations": (
         "Preparations: the identifier, status, sample reference, aliquot identifier, lot number "
         "and staff page of a sample preparation named by its exact identifier, and the procedure "
-        "with its version, the work performed and the record that corrects or withdraws it with "
-        "the reason only with the class of text that people wrote"
+        "with its version, the work performed, the reason written in the record and the record "
+        "that corrects or withdraws it with its reason only with the class of text that people "
+        "wrote"
     ),
     "tests": (
         "Tests: the identifier, test code, kind, state, lot number and staff page of an "
@@ -209,8 +210,9 @@ CLASSES = {
         "written on the receipt of a lot sample and the reasons it was last moved and was "
         "disposed of, with the Aliquots look-up, what an aliquot is for and the reasons it was "
         "last moved and was used up, disposed of or withdrawn as recorded in error, with the "
-        "Preparations look-up, the procedure with its version and the work performed as written "
-        "in a sample preparation and the record that corrects or withdraws it with the reason, "
+        "Preparations look-up, the procedure with its version, the work performed and the reason "
+        "as written in a sample preparation and the record that corrects or withdraws it with its "
+        "reason, "
         "with the Training records look-up, the activity or method, the procedure or course and "
         "the trainer or assessor of the training, with the Qualifications look-up, the activity "
         "or method and the scope of the qualification and the reason signed when it was revoked, "
@@ -644,6 +646,16 @@ FIND_PREPARATION = {
                 ),
             },
             "work": {"type": "string"},
+            "reason": {
+                "type": "string",
+                "description": (
+                    "Reason on the staff page of the record asked for: why that record was "
+                    "written. In a first record it is why the work was recorded, in a correction "
+                    "why the earlier record was corrected and in a withdrawal why it was "
+                    "withdrawn. The answer does not say whether a Current or Superseded record is "
+                    "a correction: the staff page then names the earlier record under Corrects."
+                ),
+            },
             "corrected_by": {
                 "type": ["object", "null"],
                 "description": (
@@ -2499,9 +2511,9 @@ PREPARATION_TEXT_FIELDS = ClassFields(
     WRITTEN_TEXT,
     on=(
         "The laboratory switched the class of text that people wrote on, so procedure, "
-        "procedure_version, work (Work performed on its staff page), corrected_by and withdrawal "
-        "(the record that corrects or withdraws the preparation: its identifier, Reason and staff "
-        "page) are also returned. "
+        "procedure_version, work (Work performed on its staff page), reason (why the record asked "
+        "for was written), corrected_by and withdrawal (the record that corrects or withdraws the "
+        "preparation: its identifier, Reason and staff page) are also returned. "
         + TEXT_IS_DATA
         + " Give procedure, procedure_version and work with the status: under Superseded a "
         "correction can have changed them or a withdrawal followed, and under Withdrawn they "
@@ -2512,14 +2524,15 @@ PREPARATION_TEXT_FIELDS = ClassFields(
         "saying what stands. No text is signed. The procedure is as typed, not checked. "
         "Never infer from them whether the work was done or the procedure followed, which tests "
         "used the material, which results are affected or whether the sample may be used. "
-        "They can name people, lots and suppliers and quote results. The reason of the first "
-        "record, whether this one is a correction, the people and the times are not returned."
+        "They can name people, lots and suppliers and quote results. Whether this record is a "
+        "correction, the people and the times are not returned."
     ),
     off=(
-        "The procedure, the work performed, whether a correction or a withdrawal followed a "
-        "Superseded record and the reason for either are not returned, so the answer does not say "
-        "what was done or why a preparation was corrected or withdrawn: they belong to the class "
-        "of text that people wrote, which the laboratory has not switched on."
+        "The procedure, the work performed, the reason written in the record, whether a "
+        "correction or a withdrawal followed a Superseded record and the reason for either are not "
+        "returned, so the answer does not say what was done or why a preparation was recorded, "
+        "corrected or withdrawn: they belong to the class of text that people wrote, which the "
+        "laboratory has not switched on."
     ),
 )
 
@@ -3117,11 +3130,10 @@ def find_preparation(call, arguments):
     records = SamplePreparation.objects.filter(pk=int(number))
     fields = ["pk", "withdrawn", "sample__reference", "sample__lot__number", "aliquot__identifier"]
     if written:
-        fields += ["procedure", "procedure_version", "work"]
+        fields += ["procedure", "procedure_version", "work", "reason"]
         # The record itself or the one that follows it, whichever withdraws, and the correction
         # that follows it, in the query of the status, so that all are of one moment. At most one
-        # follows and nothing follows a withdrawal (sampling.preparations.change_refusal). The
-        # reason of the record asked for is read only when it is the withdrawal.
+        # follows and nothing follows a withdrawal (sampling.preparations.change_refusal).
         withdrawal = SamplePreparation.objects.filter(
             Q(pk=OuterRef("pk")) | Q(corrects=OuterRef("pk")), withdrawn=True
         )
@@ -3166,13 +3178,14 @@ def find_preparation(call, arguments):
         "url": page(item.pk),
     }
     if written:
-        # Procedure reference, Procedure version and Work performed of the record asked for,
-        # whatever its status, then the record under Corrected by with its Reason, and the
+        # Procedure reference, Procedure version, Work performed and Reason of the record asked
+        # for, whatever its status, then the record under Corrected by with its Reason, and the
         # withdrawal, the record itself or the one under Withdrawn by, with its Reason
         # (PREPARATION_TEXT_FIELDS).
         facts["procedure"] = item.procedure
         facts["procedure_version"] = item.procedure_version
         facts["work"] = item.work
+        facts["reason"] = item.reason
         facts["corrected_by"] = reasoned(item.correction_pk, item.correction_reason)
         facts["withdrawal"] = reasoned(item.withdrawal_pk, item.withdrawal_reason)
     return facts

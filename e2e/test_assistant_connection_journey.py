@@ -281,7 +281,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         prepared_at=aliquot.taken_at,
         prepared_by=admin,
         recorded_by=admin,
-        reason="Synthetic browser journey",
+        reason="Synthetic: ground for the assay",
     )
     # A second preparation, corrected with a reason.
     corrected_preparation = SamplePreparation.objects.create(
@@ -910,6 +910,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "procedure": "SYN-PROC-GRIND",
             "procedure_version": "2",
             "work": "Synthetic grinding of the portion.",
+            "reason": "Synthetic: ground for the assay",
             "corrected_by": None,
             "withdrawal": None,
         }
@@ -920,6 +921,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("SMP-TEST-002-A1").first).to_be_visible()
         expect(page.get_by_text(prepared["procedure"], exact=True)).to_be_visible()
         expect(page.get_by_text(prepared["work"], exact=True)).to_be_visible()
+        expect(page.get_by_text(prepared["reason"], exact=True).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-preparation-page.png"), full_page=True)
         # The corrected one names its correction, whose page shows the reason.
         corrected = mcp(

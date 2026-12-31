@@ -599,7 +599,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "or withdrawal names the record that followed, and the other is null.",
             "The correction can have been corrected again or withdrawn since: look it up before "
             "saying what stands.",
-            "whether this one is a correction, the people and the times are not returned.",
+            "reason (why the record asked for was written)",
+            "Whether this record is a correction, the people and the times are not returned.",
             "No text is signed. The procedure is as typed, not checked.",
             "Never infer from them whether the work was done or the procedure followed, which "
             "tests used the material, which results are affected or whether the sample may be "
