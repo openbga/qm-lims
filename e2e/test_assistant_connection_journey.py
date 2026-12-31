@@ -49,7 +49,12 @@ from quality.services import receive_lot
 from reporting.services import open_report
 from sampling import aliquots, receipts
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
-from sampling.services import assign_requirements, create_plan, record_sampling
+from sampling.services import (
+    assess_deviation,
+    assign_requirements,
+    create_plan,
+    record_sampling,
+)
 from stability import services as stability_services
 from stability.models import Protocol, StorageLocation, Study
 from stability.tests import helpers as stability
@@ -57,6 +62,7 @@ from suppliers import qualification as supplier_qualifications
 from suppliers.models import Supplier, SupplierQualification
 from tests.receipts import on_site_receipt
 from trending import services as trending
+from trending.tests.conftest import PIN as TREND_PIN
 from trending.tests.conftest import make_trend, reviewed_lot
 
 PASSWORD = "Synthetic-assistant-browser-2026!"
@@ -646,7 +652,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     chart_title = chart.title  # read here: the browser steps run in an async context
     beyond = reviewed_lot(trend, "103.0")
     beyond_lot = beyond.lot.number
-    # A sample taken with a deviation that quality has not assessed yet.
+    # A sample taken with a deviation that quality accepted.
     deviating_lot = receive_lot(
         actor=trend["people"]["receiver"],
         number="LOT-TEST-DEVIATION",
@@ -663,7 +669,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         reason="Assign approved synthetic policy",
     )
     sampling_deviation = "Synthetic: sampled at the dock, the booth was closed"
-    record_sampling(
+    deviating = record_sampling(
         actor=trend["people"]["analyst"],
         lot=deviating_lot,
         reference="SMP-TEST-DEVIATION",
@@ -676,6 +682,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         location="Synthetic dock",
         deviation=sampling_deviation,
         reason="Synthetic controlled sampling",
+    )
+    sampling_decision = "Synthetic: the container stayed closed until the booth was free"
+    assess_deviation(
+        actor=trend["people"]["quality3"],
+        pin=TREND_PIN,
+        review=deviating.deviation_review,
+        expected_revision=deviating.deviation_review.revision,
+        accept=True,
+        reason=sampling_decision,
     )
     evaluation = trending.open_evaluation(
         actor=trend["people"]["author"], chart=chart, tests=[beyond.pk], reason="Look into it"
@@ -826,6 +841,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "lot_number": "LOT-TEST-001",
             "url": base + reverse("sampling:sample_detail", args=[sample.pk]),
             "sampling_deviation": None,
+            "sampling_assessment": None,
+            "sampling_assessment_reason": None,
             "receipt_observations": None,
             "receipt_assessment_reason": None,
             "disposal_reason": None,
@@ -858,8 +875,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text("Synthetic: cap loose")).to_have_count(1)
         expect(page.get_by_text("Synthetic: cap loose")).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sample-disposal-page.png"), full_page=True)
-        # One taken with a deviation gives it as the sampling page of its lot shows it, which the
-        # page of the sample links to and which says that quality still has to assess it.
+        # One taken with a deviation gives it and what quality signed on it as the sampling page of
+        # its lot shows them, which the page of the sample links to.
         deviated = mcp(
             base,
             tokens["access_token"],
@@ -867,11 +884,15 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             {"name": "find_sample", "arguments": {"reference": "SMP-TEST-DEVIATION"}},
         ).json()["result"]["structuredContent"]
         assert deviated["sampling_deviation"] == sampling_deviation
+        assert deviated["sampling_assessment"] == "Accepted by quality"
+        assert deviated["sampling_assessment_reason"] == sampling_decision
         page.goto(deviated["url"])
         page.get_by_role("main").get_by_role("link", name="LOT-TEST-DEVIATION").first.click()
         records = page.get_by_role("region", name="Sampling records")
         expect(records.get_by_text(sampling_deviation)).to_be_visible()
-        expect(records.get_by_text("Awaiting quality assessment")).to_be_visible()
+        expect(records.get_by_text("Accepted by quality")).to_be_visible()
+        step = page.locator("[data-audit-action='signed.accepted']")
+        expect(step.get_by_text(sampling_decision)).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-sampling-page.png"), full_page=True)
         portion = mcp(
             base,

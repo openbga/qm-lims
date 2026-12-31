@@ -562,29 +562,42 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "receipt_observations is null when no receipt is recorded or nothing was written. "
             "It was written before any quality assessment, can be there when every check was as "
             "expected and is not why quality accepted or rejected the sample.",
-            "receipt_assessment_reason is null while no assessment is signed.",
             "disposal_reason is null unless the state is Disposed of.",
             "last_move_reason is null when no move is recorded and stays when the sample is "
             "disposed of later: it is not why it was disposed of.",
-            "Only receipt_assessment_reason is signed.",
+            "Only the assessments are signed.",
             "Disposed of no longer says whether the sample was accepted on receipt: never infer "
             "that from these texts, nor from them or the state where it is, whether it was kept as "
             "it should be, how its lot was decided, what its tests found or whether aliquots of it "
             "remain.",
-            "whether quality accepted the deviation, who recorded or assessed a step and when are "
-            "not returned.",
+            "who recorded or assessed a step and when are not returned.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
-    # What the deviation of its sampling does not say is in the output schema, never cut.
+    # What the deviation of its sampling and the assessments do not say is in the output schema,
+    # never cut.
     definition = lookups.TOOLS["find_sample"].offered_definition(set())
-    said = definition["outputSchema"]["properties"]["sampling_deviation"]["description"]
-    for caveat in (
-        "One record can cover several samples, so it can be about another of them.",
-        "null does not say that nothing unusual happened.",
-        "does not say whether quality accepted or rejected the deviation or still has to assess it",
-        "the state and receipt_assessment_reason are about the receipt, not about this deviation.",
-    ):
-        assert caveat in said, caveat
+    for name, caveats in {
+        "sampling_deviation": (
+            "One record can cover several samples, so it can be about another of them.",
+            "null does not say that nothing unusual happened.",
+            "the state and receipt_assessment_reason are not about this deviation.",
+        ),
+        "sampling_assessment": (
+            "Null while the deviation awaits that assessment, so also after a correction that "
+            "still states one",
+            "A deviation that is not accepted can hold the QC disposition of the lot. Neither "
+            "decision says whether the sample was accepted or rejected on receipt, whether enough "
+            "containers were sampled, how the lot was decided or whether it may be used.",
+        ),
+        "sampling_assessment_reason": (
+            "signed with sampling_assessment: give the two together.",
+            "records corrected since, which are not returned.",
+        ),
+        "receipt_assessment_reason": ("Null while no assessment is signed",),
+    }.items():
+        said = definition["outputSchema"]["properties"][name]["description"]
+        for caveat in caveats:
+            assert caveat in said, caveat
     # Nor what the texts of an aliquot do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_aliquot"].offered_definition(classes)["description"]

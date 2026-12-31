@@ -903,7 +903,7 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 - **Added**: A connected AI assistant can read the deviation recorded when a lot sample was taken · Account access · 2026-12-31
 
-  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the deviation in the current sampling record of a lot sample, as **Sampling records** on the lot's requirements and sampling page shows it. A corrected record gives the text of its correction, and a record that covers several samples gives each of them the same text. The answer does not say whether quality accepted the deviation: that page does. If the class is already on in your laboratory, the deviation is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns the deviation in the current sampling record of a lot sample, as **Sampling records** on the lot's requirements and sampling page shows it. A corrected record gives the text of its correction, and a record that covers several samples gives each of them the same text. If the class is already on in your laboratory, the deviation is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
 
   In the application: **Assistant access**
 
@@ -920,6 +920,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   > **Technical notes**
   >
   > - With the class `written_text` on, `find_preparation` adds `reason` (text) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
+
+- **Added**: A connected AI assistant can read what quality decided on a sampling deviation, and why · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Samples** look-up also returns whether quality accepted or rejected the deviation in the current sampling record of a lot sample, with the reason signed for it, as **Sampling records** and **History** on the lot's requirements and sampling page show them. Both are empty when that record states no deviation and while a deviation awaits assessment, also after a correction that still states one. If the class is already on in your laboratory, both are returned from the next call without a new signature. The reason can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_sample` adds `sampling_assessment` (`Accepted by quality`, `Rejected by quality` or null) and `sampling_assessment_reason` (text or null) to the structured result, both null until the deviation of the current sampling record is assessed. The output schema in `tools/list` always declares them as optional properties. No migration.
 
 - **Added**: A connected AI assistant can read why quality accepted or rejected a lot sample on receipt · Account access · 2026-12-31
 
