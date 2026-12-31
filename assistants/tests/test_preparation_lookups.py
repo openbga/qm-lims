@@ -714,8 +714,8 @@ def test_the_text_class_reads_only_its_fields_and_keeps_no_content(
     before = [snapshot(p) for p in preparations.values()]
     signatures, events = ElectronicSignature.objects.count(), AuditEvent.objects.count()
     for s in reads():
-        # Only inside the subqueries limited to the withdrawal and to the correction that follows,
-        # never of the record asked for.
+        # Only inside the subqueries limited to the withdrawal and to the correction that follows:
+        # of the record asked for only when it is the withdrawal.
         read = re.findall(r'SELECT U0\."reason" AS "reason" FROM .*? WHERE (.*?) ORDER BY', s)
         assert len(read) == 2 and s.count('."reason"') == 2, s
         assert all('U0."corrects_id" = ' in where for where in read), read

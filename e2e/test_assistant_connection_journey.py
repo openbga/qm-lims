@@ -283,7 +283,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         recorded_by=admin,
         reason="Synthetic browser journey",
     )
-    # The first record of that work, which it corrects with a reason.
+    # A second preparation, corrected with a reason.
     corrected_preparation = SamplePreparation.objects.create(
         sample=portioned,
         aliquot=aliquot,
