@@ -575,7 +575,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "one can be written for a pull inside it: neither the window nor the day of the pull is "
         "returned.",
         "It was not signed when it was written. A reviewer who accepts the pull signs the record "
-        "that holds it; whether one did is not returned.",
+        "that holds it; no field says whether one did.",
         "an empty list does not say that every pull was made in time.",
         "It is not a result and does not say that a result failed.",
     ):

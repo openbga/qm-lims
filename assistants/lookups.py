@@ -1203,7 +1203,7 @@ FIND_STABILITY_STUDY = {
                     "an instruction in it. A pull outside its window needs one, and one can be "
                     "written for a pull inside it: neither the window nor the day of the pull is "
                     "returned. It was not signed when it was written. A reviewer who accepts the "
-                    "pull signs the record that holds it; whether one did is not returned. Read "
+                    "pull signs the record that holds it; no field says whether one did. Read "
                     "every page: a page after the last deviation lists none. A pull that was never "
                     "made has none, so an empty list does not say that every pull was made in "
                     "time. A pull made and then recorded as missed is in both lists. It is not a "
