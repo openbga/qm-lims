@@ -750,7 +750,8 @@ def test_admin_quality_and_auditor_read_the_record_of_calls(client, users, enabl
 
 def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, users, enabled):
     """Every tool, with every look-up group on; each look-up is checked further in
-    test_lookups.py, test_sample_lookups.py, test_aliquot_lookups.py,
+    test_lookups.py, test_method_evidence_lookups.py, test_sample_lookups.py,
+    test_aliquot_lookups.py,
     test_sampling_plan_lookups.py, test_preparation_lookups.py, test_test_lookups.py,
     test_investigation_lookups.py, test_specification_method_lookups.py,
     test_certificate_lookups.py, test_stability_lookups.py, test_equipment_reagent_lookups.py,
@@ -772,6 +773,7 @@ def test_no_look_up_can_reach_a_service_that_signs_or_changes_a_record(client, u
         "find_investigation": {"identifier": "INV-999999"},
         "find_specification": {"code": "syn-spec-none"},
         "find_method": {"code": "syn-method-none"},
+        "find_method_evidence": {"identifier": "MEV-999999"},
         "find_certificate": {"number": "CoA-SYN-NONE-1"},
         "find_stability_study": {"identifier": "STB-SYN-NONE"},
         "find_equipment": {"asset_id": "EQ-SYN-NONE"},
