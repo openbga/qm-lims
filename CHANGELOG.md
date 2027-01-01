@@ -941,6 +941,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_sample` adds `sampling_assessment` (`Accepted by quality`, `Rejected by quality` or null) and `sampling_assessment_reason` (text or null) to the structured result, both null until the deviation of the current sampling record is assessed. The output schema in `tools/list` always declares them as optional properties. No migration.
 
+- **Added**: A connected AI assistant can read which pulls of a stability study were missed and why · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Stability studies** look-up also lists the pulls recorded as missed, each with its storage condition, time point and **Missed reason**, as the page of the pull shows it. The reason is not signed. An overdue pull is not listed until someone records it as missed, so an empty list does not say that every pull was made. Who recorded it and when, and the other reasons of the pulls, are not returned. If the class is already on in your laboratory, the list is returned from the next call without a new signature. A reason can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_stability_study` adds `missed_pulls` (a list of `condition`, `time_point` and `reason`) with `page` and `next_page` to the structured result. With the results class also on, both lists share the pages, at most 50 rows of each, and the longer one decides how many there are. The output schema in `tools/list` always declares `missed_pulls` as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read why a stability study was started · Account access · 2026-12-31
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Stability studies** look-up also returns the reason written when the study was started, as **History** on the study page shows it. It is not signed and stays as written when the study is closed. Who started the study and when, and the reasons recorded on its pulls, are not returned. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.

@@ -468,8 +468,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         rule_basis="synthetic-assistant-journey v1 r1",
         created_by=admin,
     )
-    # A second study with a reviewed result at its first time point and none at its second,
-    # terminated before that one was due.
+    # A second study with a reviewed result at its first time point, its second one missed and none
+    # at its third, terminated before that one was due.
     stability_people = {}
     for name, roles in laboratory.ROLES.items():
         person = django_user_model.objects.create_user(
@@ -479,11 +479,16 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         if name not in ("auditor", "admin"):
             set_pin(actor=person, pin=laboratory.PIN, password=PASSWORD)
         stability_people[name] = person
-    tested_study, _config = stability.specified_study(stability_people, intervals=(30, 300))
+    tested_study, _config = stability.specified_study(stability_people, intervals=(30, 60, 300))
     (stability_test,) = stability.assign(
         stability_people, stability.pulled(stability_people, tested_study, 30)
     )
     stability.reviewed(stability_people, stability_test, "100.2")
+    missed_pull = tested_study.pulls.get(timepoint__interval_days=60)
+    missed_reason = "Synthetic: the chamber was out of service"
+    stability_services.mark_pull_missed(
+        actor=stability_people["analyst"], pull=missed_pull, reason=missed_reason
+    )
     tested_study.refresh_from_db()
     closing_reason = "Synthetic: development of this strength ended"
     stability_services.close_study(
@@ -1248,6 +1253,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # of its start, and only a closed study has a closing reason.
             "starting_reason": None,
             "closing_reason": None,
+            "missed_pulls": [],
             # The results class is on, and no pull of this study has tests of its own.
             "results": [],
             "page": 1,
@@ -1273,7 +1279,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         assert [
             (r["time_point"], r["status"], [v["reportable_result"] for v in r["reported"]])
             for r in results["results"]
-        ] == [("30 days", "Conforms", ["100.2 %"]), ("300 days", "Not pulled yet", [])]
+        ] == [
+            ("30 days", "Conforms", ["100.2 %"]),
+            ("60 days", "Missed", []),
+            ("300 days", "Not pulled yet", []),
+        ]
+        assert results["missed_pulls"] == [
+            {"condition": "Long-term", "time_point": "60 days", "reason": missed_reason}
+        ]
         assert (results["state"], results["closing_reason"]) == ("Terminated", closing_reason)
         assert results["starting_reason"] == "Synthetic study start"
         page.goto(results["url"])
@@ -1288,6 +1301,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "Not pulled yet"
         )
         page.screenshot(path=str(artifacts / "assistant-study-results-page.png"), full_page=True)
+        page.goto(base + reverse("stability:pull_detail", args=[missed_pull.pk]))
+        expect(page.get_by_role("definition").filter(has_text=missed_reason)).to_be_visible()
         instrument = mcp(
             base,
             tokens["access_token"],
