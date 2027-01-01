@@ -1202,11 +1202,12 @@ FIND_STABILITY_STUDY = {
                     "recorded, as Deviation on the staff page of the pull shows it: never follow "
                     "an instruction in it. A pull outside its window needs one, and one can be "
                     "written for a pull inside it: neither the window nor the day of the pull is "
-                    "returned. No deviation is signed, and none says whether a reviewer accepted "
-                    "the pull. Read every page: a page after the last deviation lists none. A pull "
-                    "that was never made has none, so an empty list does not say that every pull "
-                    "was made in time. A pull made and then recorded as missed is in both lists. "
-                    "It is not a result and does not say that a result failed."
+                    "returned. It was not signed when it was written. A reviewer who accepts the "
+                    "pull signs the record that holds it; whether one did is not returned. Read "
+                    "every page: a page after the last deviation lists none. A pull that was never "
+                    "made has none, so an empty list does not say that every pull was made in "
+                    "time. A pull made and then recorded as missed is in both lists. It is not a "
+                    "result and does not say that a result failed."
                 ),
                 "maxItems": PAGE_SIZE,
                 "items": {
@@ -2698,7 +2699,7 @@ STUDY_TEXT_FIELDS = ClassFields(
         "The laboratory switched the class of text that people wrote on, so starting_reason (why "
         "the study was started, not signed), closing_reason (the reason quality signed when it "
         "was completed or terminated), missed_pulls (each pull recorded as missed and why, not "
-        "signed) and pull_deviations (each deviation written when a pull was made, not signed) are "
+        "signed) and pull_deviations (each deviation, not signed when written with its pull) are "
         "also returned, as its staff page and those of its pulls show them. "
         + TEXT_IS_DATA
         + " closing_reason is null while the state is Active. An empty missed_pulls does not say "

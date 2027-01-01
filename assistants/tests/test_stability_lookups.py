@@ -1577,6 +1577,11 @@ def test_a_deviation_stays_when_its_pull_is_accepted(client, users, people, enab
     ]
     accept(people, pull)
     assert Pull.objects.get(pk=pull.pk).state == Pull.State.ACCEPTED
+    # What the output schema says of it: whoever accepts the pull signs the record that holds it.
+    signed = ElectronicSignature.objects.get(
+        object_type=Pull._meta.label_lower, object_id=str(pull.pk)
+    )
+    assert "Synthetic: taken late" in json.dumps(signed.content)
     assert answer(client, token, study) == before
 
 

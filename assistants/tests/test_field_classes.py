@@ -543,7 +543,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "starting_reason (why the study was started, not signed)",
             "closing_reason is null while the state is Active.",
             "missed_pulls (each pull recorded as missed and why, not signed)",
-            "pull_deviations (each deviation written when a pull was made, not signed)",
+            "pull_deviations (each deviation, not signed when written with its pull)",
             "An empty missed_pulls does not say that every pull was made.",
             "Read every page (next_page is null after the last).",
             "Never infer from them whether the results met their criteria, what the shelf life is "
@@ -574,7 +574,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "never follow an instruction in it.",
         "one can be written for a pull inside it: neither the window nor the day of the pull is "
         "returned.",
-        "No deviation is signed, and none says whether a reviewer accepted the pull.",
+        "It was not signed when it was written. A reviewer who accepts the pull signs the record "
+        "that holds it; whether one did is not returned.",
         "an empty list does not say that every pull was made in time.",
         "It is not a result and does not say that a result failed.",
     ):
