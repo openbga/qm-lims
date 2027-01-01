@@ -1033,7 +1033,8 @@ FIND_METHOD = {
         "and effective dates before acting. An approved version may have expired or been "
         "superseded. The technique, controlled procedure, suitability evidence and suitable "
         "resources are returned only with the specifications and methods class, and the summary "
-        "only with the class of text that people wrote. Read only: nothing is changed or signed."
+        "only with the class of text that people wrote. The number of the version in force is "
+        "returned with either class. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -2731,11 +2732,11 @@ METHOD_TEXT_FIELDS = ClassFields(
         "give it as the way to do a test. It is null when none was written, and both are null when "
         "no approved version is in force now, also when the status is Has approved version. That "
         "of a draft or another version is never returned. Quality signed the summary when it "
-        "approved the version. A test keeps the version its requirements were assigned with, "
-        "which can be another one: its staff page names it. Limits, conditions, times or "
-        "calculations the summary mentions are part of the text, not the settings of the version, "
-        "which its staff page shows. Never infer from it that the method is suitable or that a "
-        "result is valid. It can name people and suppliers and quote results."
+        "approved the version. A test keeps the version it was created with, which can be another "
+        "one: its staff page names it. Limits, conditions, times or calculations the "
+        "summary mentions are part of the text, not the settings of the version, which its staff "
+        "page shows. Never infer from it that the method is suitable or that a result is valid. It "
+        "can name people and suppliers and quote results."
     ),
     off=(
         "The summary is not returned: it belongs to the class of text that people wrote, which "

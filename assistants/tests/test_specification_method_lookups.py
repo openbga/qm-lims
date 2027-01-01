@@ -1527,6 +1527,7 @@ def test_the_text_class_adds_the_version_in_force_with_its_summary_and_off_remov
     assert off["outputSchema"]["properties"]["summary"]["type"] == ["string", "null"]
     assert "summary" not in off["outputSchema"]["required"]
     assert "The summary is not returned" in off["description"]
+    assert "version in force is returned with either class" in off["description"]
 
     # The same connection: the next call reads the class. Exactly as it was typed.
     sign(users["admin"], classes=[TEXT])

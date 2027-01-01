@@ -690,8 +690,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "It is null when none was written, and both are null when no approved version is in "
             "force now, also when the status is Has approved version.",
             "That of a draft or another version is never returned.",
-            "A test keeps the version its requirements were assigned with, which can be another "
-            "one: its staff page names it.",
+            "A test keeps the version it was created with, which can be another one: its staff "
+            "page names it.",
             "are part of the text, not the settings of the version, which its staff page shows.",
             "Never infer from it that the method is suitable or that a result is valid.",
         ):
