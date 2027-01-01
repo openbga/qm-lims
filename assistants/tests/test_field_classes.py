@@ -9,8 +9,8 @@ test_trend_lookups, the personnel records class with its look-ups in test_traini
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
 test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups,
-test_supplier_lookups, test_sampling_plan_lookups, test_specification_method_lookups and
-test_lookups.
+test_supplier_lookups, test_sampling_plan_lookups, test_specification_method_lookups,
+test_method_evidence_lookups and test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -199,6 +199,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_investigation": lookups.FIND_INVESTIGATION,
         "find_specification": lookups.FIND_SPECIFICATION,
         "find_method": lookups.FIND_METHOD,
+        "find_method_evidence": lookups.FIND_METHOD_EVIDENCE,
         "find_sample": lookups.FIND_SAMPLE,
         "find_aliquot": lookups.FIND_ALIQUOT,
         "find_sampling_plan": lookups.FIND_SAMPLING_PLAN,
@@ -344,6 +345,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("aliquots", lookups.WRITTEN_TEXT),
         ("sampling_plans", lookups.WRITTEN_TEXT),
         ("methods", lookups.WRITTEN_TEXT),
+        ("method_evidence", lookups.WRITTEN_TEXT),
         ("preparations", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
         ("suppliers", lookups.WRITTEN_TEXT),
@@ -419,6 +421,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["aliquots"], [results, text]) == [text]
     assert lookups.classes_in_use(["sampling_plans"], [results, text]) == [text]
     assert lookups.classes_in_use(["methods"], [text, titles]) == [titles, text]
+    assert lookups.classes_in_use(["method_evidence"], [titles, text]) == [text]
     assert lookups.classes_in_use(["preparations"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
     assert lookups.classes_in_use(["suppliers"], [text, CLASS]) == [CLASS, text]
@@ -437,6 +440,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "aliquots",
         "sampling_plans",
         "methods",
+        "method_evidence",
         "preparations",
         "reagents",
         "suppliers",
@@ -469,7 +473,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 21, "nineteen look-ups of written text, two of personnel records"
+    assert len(checked) == 22, "twenty look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -694,6 +698,30 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "page names it.",
             "are part of the text, not the settings of the version, which its staff page shows.",
             "Never infer from it that the method is suitable or that a result is valid.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the state of a method evidence record does not say, with the class on or off, and
+    # what its conclusion and statement do not.
+    for classes in (set(), {lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_method_evidence"].offered_definition(classes)[
+            "description"
+        ]
+        for caveat in (
+            "Approved says that quality signed the record, not that the method is suitable: a "
+            "record can conclude that it is not.",
+            "Withdrawn is a record quality withdrew after approving it or a draft never approved: "
+            "the staff page says which.",
+        ) + (
+            (
+                "Give the two together and with the state: they are signed only under Approved, "
+                "can still change under Draft, and under Withdrawn support no new method version.",
+                "a criterion can have been missed or a deviation assessed: the staff page shows "
+                "these.",
+                "Never infer that a method version in force relies on the record or that a result "
+                "is valid.",
+            )
+            if classes
+            else ()
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the text of a sample preparation and of the record that follows it do not say.

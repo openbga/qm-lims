@@ -1,9 +1,9 @@
 """A person connects a listed assistant in a real browser, the assistant reads whom it acts for
 and looks up a lot, a sample, an aliquot, a sampling plan, a preparation, a test, an
-out-of-specification investigation, a specification, a test method, a certificate of analysis,
-a stability study, a piece of equipment, a reagent lot, a supplier and an impact assessment by
-their exact identifiers and the records of a nonconformance by its exact number, and the person
-ends the connection under Account access
+out-of-specification investigation, a specification, a test method, a method evidence record, a
+certificate of analysis, a stability study, a piece of equipment, a reagent lot, a supplier and
+an impact assessment by their exact identifiers and the records of a nonconformance by its exact
+number, and the person ends the connection under Account access
 (website/roadmap.html#assistant-access).
 
 The browser must be allowed to follow the approval's redirect to the assistant: the page's
@@ -33,6 +33,7 @@ from assistants.lookups import CLASSES, GROUPS
 from assistants.services import change_access, current_access
 from assistants.tests.test_trend_lookups import approved, entered
 from catalog.services import create_material, create_method, create_specification
+from catalog.tests import test_method_evidence as evidence_records
 from catalog.tests.factories import approve
 from core.models import RuleSet
 from core.services import set_pin
@@ -123,6 +124,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "investigations",
             "specifications",
             "methods",
+            "method_evidence",
             "certificates",
             "stability",
             "equipment",
@@ -513,6 +515,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         reason="Synthetic browser journey",
     )
     approve(method_version, stability_people["quality"], pin=laboratory.PIN)
+    # An approved record of the evidence for that method.
+    evidence_record = evidence_records.record(
+        plan_author, approved_method, statement="Synthetic: suitable for tablets, 80 to 120 %."
+    )
+    evidence_records.characteristic(plan_author, evidence_record)
+    evidence_records.approve_record(
+        evidence_record, stability_people["quality"], pin=laboratory.PIN
+    )
     tested_study, _config = stability.specified_study(stability_people, intervals=(30, 60, 300))
     (stability_test,) = stability.assign(
         stability_people, stability.pulled(stability_people, tested_study, 30)
@@ -810,6 +820,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         expect(page.get_by_text(GROUPS["investigations"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["specifications"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["methods"], exact=False)).to_be_visible()
+        expect(page.get_by_text(GROUPS["method_evidence"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["certificates"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["stability"], exact=False)).to_be_visible()
         expect(page.get_by_text(GROUPS["equipment"], exact=False)).to_be_visible()
@@ -1314,6 +1325,29 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             version.get_by_role("definition").filter(has_text=summarized["summary"])
         ).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-method-approved-page.png"), full_page=True)
+        evidenced = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {
+                "name": "find_method_evidence",
+                "arguments": {"identifier": evidence_record.identifier},
+            },
+        ).json()["result"]["structuredContent"]
+        assert evidenced == {
+            "identifier": f"MEV-{evidence_record.pk}",
+            "method_code": "method-test-002",
+            "state": "Approved",
+            "url": base + reverse("catalog:evidence_detail", args=[evidence_record.pk]),
+            # The class of text that people wrote is on: as its staff page shows them.
+            "conclusion": "Suitable for the intended use",
+            "statement": "Synthetic: suitable for tablets, 80 to 120 %.",
+        }
+        page.goto(evidenced["url"])
+        expect(page.get_by_role("heading", name=evidenced["identifier"])).to_be_visible()
+        for said in (evidenced["conclusion"], evidenced["statement"]):
+            expect(page.get_by_role("definition").filter(has_text=said).first).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-method-evidence-page.png"), full_page=True)
         certified = mcp(
             base,
             tokens["access_token"],

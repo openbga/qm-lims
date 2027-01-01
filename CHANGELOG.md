@@ -8,6 +8,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
 
 ### Medium impact
 
+- **Added**: A connected AI assistant can look up a method evidence record by its exact identifier · Account access · 2027-01-01
+
+  **Assistant access** has one more look-up, **Method evidence**, off until an administrator signs it on. With it on, a connected assistant gives the exact identifier of a method evidence record (**MEV-** and a number) and receives the identifier, the code of the method, the state (**Draft**, **Approved** or **Withdrawn**) and the link to the page of the record. While **Text that people wrote** is allowed too, it also receives the **Conclusion** and the **Statement of suitability**. **Approved** does not say that the method is suitable: a record can conclude **Not suitable**. The statement can name people, suppliers and lots and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - New MCP tool `find_method_evidence` (argument `identifier`, 1 to 22 characters, `MEV-` and a canonical record number; structured result `identifier`, `method_code`, `state`, `url`, and with the class `written_text` also `conclusion` and `statement`). `tools/list` offers it only while the group `method_evidence` is in `AssistantAccess.lookups`, and its output schema always declares the last two as optional properties. It applies the rule of the staff method evidence pages. An unknown identifier gives the same not-found answer as a record the person may not open. No migration: the group is a new allowed value of the existing setting.
+
 - **Added**: A connected AI assistant can read the instructions and rationale of the sampling plan version in force · Account access · 2027-01-01
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Sampling plans** look-up also returns the number of the approved version in force now with its **Instructions** and **Rationale**, as the plan page shows them. If the class is already on in your laboratory, they are returned from the next call without a new signature. They can name people and suppliers and quote results, and whoever runs the assistant then holds them, so check first that your laboratory may share them.

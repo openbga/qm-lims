@@ -34,7 +34,10 @@ of a test method named by its exact code, and its title (and a specification's s
 force and the basis and tests of that version, and a method's version in force and the technique,
 controlled procedure, suitability evidence and suitable resources of that version) only with the
 specifications and methods class of fields, and a method's version in force with its summary only
-with the class of text that people wrote. The
+with the class of text that people wrote. The Method evidence group returns the identifier, method
+code, state (draft, approved or withdrawn) and staff link of a method evidence record named by its
+exact identifier, without its kind, report, characteristics or deviations, and its conclusion and
+statement of suitability only with the class of text that people wrote. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, its recipient only with
 the suppliers and recipients class of fields and the reasons it was last amended and withdrawn
