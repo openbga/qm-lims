@@ -519,6 +519,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     evidence_record = evidence_records.record(
         plan_author,
         approved_method,
+        title="Synthetic: validation of the assay in coated tablets",
         intended_use="Synthetic: release of coated tablets, 80 to 120 % of the claim.",
         statement="Synthetic: suitable for tablets, 80 to 120 %.",
         deviations="Synthetic: one series was run a day late, without effect on recovery.",
@@ -1344,6 +1345,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "state": "Approved",
             "url": base + reverse("catalog:evidence_detail", args=[evidence_record.pk]),
             # The class of text that people wrote is on: as its staff page shows them.
+            "title": "Synthetic: validation of the assay in coated tablets",
             "intended_use": "Synthetic: release of coated tablets, 80 to 120 % of the claim.",
             "conclusion": "Suitable for the intended use",
             "statement": "Synthetic: suitable for tablets, 80 to 120 %.",
@@ -1351,6 +1353,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         }
         page.goto(evidenced["url"])
         expect(page.locator(".vr-page-meta")).to_contain_text(evidenced["identifier"])
+        expect(page.get_by_role("heading", level=1)).to_contain_text(evidenced["title"])
         for said in (
             evidenced["intended_use"],
             evidenced["conclusion"],
