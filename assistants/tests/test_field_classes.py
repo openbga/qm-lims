@@ -672,6 +672,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "Those of a draft or another version are never returned.",
             "A lot keeps the version its requirements were assigned with, which can be another "
             "one: never give these as the instructions for a lot.",
+            "or none while it has no requirements assigned or is on hold.",
             "are not returned, whatever the texts mention: the staff page of the plan shows them.",
             "Never infer from the rationale that a sample or a lot is representative.",
         ):
