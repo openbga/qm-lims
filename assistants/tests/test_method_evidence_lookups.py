@@ -309,6 +309,21 @@ def test_the_answer_follows_the_record_as_it_stands(client, users, enabled, peop
     assert now() == ("Withdrawn", NOT_SUITABLE, "Synthetic: second.")
 
 
+def test_only_a_record_quality_approved_is_signed_also_once_it_is_withdrawn(records):
+    """What the description says of the state: the approval signature holds the conclusion and
+    statement and a withdrawal keeps them, while a draft, also a withdrawn one, has neither."""
+    for key, item in records.items():
+        signed = ElectronicSignature.objects.filter(
+            object_type=MethodEvidence._meta.label_lower, object_id=str(item.pk), meaning="approved"
+        )
+        assert signed.exists() == (key in ("approved", "unsuitable", "withdrawn")), key
+        if signed.exists():
+            assert item.content["statement"] == item.statement
+            assert item.content["conclusion"] == item.conclusion
+        else:
+            assert item.content is None
+
+
 def test_a_look_up_signs_and_changes_nothing(client, users, enabled, records):
     sign(users["admin"], lookups=[GROUP], classes=[TEXT])
     token = connect(client, users["quality"])["access_token"]

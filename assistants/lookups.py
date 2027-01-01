@@ -1137,10 +1137,10 @@ FIND_METHOD_EVIDENCE = {
         "and the address of its staff page, where the person signs in before acting to see the "
         "rest. Approved says that quality signed the record, not that the method is suitable: a "
         "record can conclude that it is not. Withdrawn is a record quality withdrew after "
-        "approving it or a draft never approved: the staff page says which. The kind, procedure, "
-        "intended use, report, characteristics, deviations, dates, people and the method versions "
-        "relying on it are not returned. Methods are found with find_method. Read only: nothing "
-        "is changed or signed."
+        "approving it or a draft never approved: the staff page shows which. The kind, title, "
+        "procedure, intended use, report, characteristics, deviations, dates, people and the "
+        "method versions relying on it are not returned. Methods are found with find_method. Read "
+        "only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -2823,9 +2823,10 @@ METHOD_EVIDENCE_TEXT_FIELDS = ClassFields(
         "(Suitable for the intended use, or Not suitable) and the statement of suitability are "
         "also returned, as its staff page shows them. "
         + TEXT_IS_DATA
-        + " Give the two together and with the state: they are signed only under Approved, can "
-        "still change under Draft, and under Withdrawn support no new method version. They hold "
-        "for the intended use the record states, and a criterion can have been missed or a "
+        + " Give the two together and with the state: quality signed them only if it approved the "
+        "record. Under Draft they can still change, and under Withdrawn, also the state of a draft "
+        "never signed, they support no new method version. They hold for the intended use the "
+        "record states, and a criterion can have been missed or a "
         "deviation assessed: the staff page shows these. Never infer that a method version in "
         "force relies on the record or that a result is valid. The statement can name people, "
         "suppliers and lots and quote results."

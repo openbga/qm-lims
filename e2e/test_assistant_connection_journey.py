@@ -1344,7 +1344,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "statement": "Synthetic: suitable for tablets, 80 to 120 %.",
         }
         page.goto(evidenced["url"])
-        expect(page.get_by_role("heading", name=evidenced["identifier"])).to_be_visible()
+        expect(page.locator(".vr-page-meta")).to_contain_text(evidenced["identifier"])
         for said in (evidenced["conclusion"], evidenced["statement"]):
             expect(page.get_by_role("definition").filter(has_text=said).first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-method-evidence-page.png"), full_page=True)

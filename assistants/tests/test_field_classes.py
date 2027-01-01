@@ -710,11 +710,12 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "Approved says that quality signed the record, not that the method is suitable: a "
             "record can conclude that it is not.",
             "Withdrawn is a record quality withdrew after approving it or a draft never approved: "
-            "the staff page says which.",
+            "the staff page shows which.",
         ) + (
             (
-                "Give the two together and with the state: they are signed only under Approved, "
-                "can still change under Draft, and under Withdrawn support no new method version.",
+                "Give the two together and with the state: quality signed them only if it approved "
+                "the record. Under Draft they can still change, and under Withdrawn, also the "
+                "state of a draft never signed, they support no new method version.",
                 "a criterion can have been missed or a deviation assessed: the staff page shows "
                 "these.",
                 "Never infer that a method version in force relies on the record or that a result "
