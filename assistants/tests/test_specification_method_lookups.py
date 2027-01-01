@@ -2,7 +2,8 @@
 specifications and methods class of fields, which adds their titles, the scope, version in
 force and that version's basis and tests of a specification, and the version in force and that
 version's technique, controlled procedure, suitability evidence and suitable resources of a
-method.
+method. With the class of text that people wrote, the method look-up also returns the version in
+force with its summary.
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the
 Specifications and Methods groups, with synthetic accounts, materials, specifications and methods
@@ -16,6 +17,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -40,6 +42,7 @@ from catalog.models import (
     Specification,
     SpecificationRevision,
 )
+from catalog.services import effective_revision
 from catalog.tests import test_method_evidence as evidence_records
 from catalog.tests import test_method_resources as method_resources
 from catalog.tests.factories import (
@@ -140,7 +143,7 @@ METHODS = {
 # A second version of a method, with its own technique and controlled procedure.
 SECOND_TECHNIQUE = "Synthetic UV-Vis v2"
 SECOND_PROCEDURE = "SOP-SYN-second rev 2"
-# Its summary, shown on the staff page and never returned.
+# Its summary, returned only with the class of text that people wrote.
 SECOND_SUMMARY = "Synthetic summary of version 2"
 SECOND_EVIDENCE = "VAL-SYN-second"
 VALIDATION = "Method validation"
@@ -1439,11 +1442,234 @@ def test_a_page_that_does_not_fit_is_a_tool_error_the_model_can_correct(
     ]
 
 
+# The class of text that people wrote: the summary of a method's version in force
+
+TEXT = lookups.WRITTEN_TEXT
+# As a person may type it: a line break and markup.
+SUMMARY = "Synthetic: dilute 1 in 10 & filter <0.45 \u00b5m>\nRead at 254 nm"
+# Each method of the fixture below: the version in force now and its summary.
+SUMMARIES = {
+    "syn-sum-approved": (1, SUMMARY),
+    "syn-sum-none": (1, None),  # none was written: the page leaves the fact out
+    "syn-sum-draft": (None, None),
+    "syn-sum-withdrawn": (None, None),
+    "syn-sum-expired": (None, None),
+    "syn-sum-later": (None, None),
+    "syn-sum-revising": (1, SUMMARY),
+    "syn-sum-superseded": (2, SECOND_SUMMARY),
+}
+
+
+@pytest.fixture
+def summarized():
+    author = person("syn-summary-author", "quality")
+    approver = person("syn-summary-approver", "quality")
+
+    def method(code, days=(-1, 365), summary=SUMMARY):
+        start, end = window(*days)
+        return catalog_services.create_method(
+            actor=author,
+            code=code,
+            title=f"Synthetic {code}",
+            technique="HPLC-UV",
+            document_ref=f"SOP-SYN-{code} rev 1",
+            suitability_kind="validation",
+            suitability_ref=f"VAL-SYN-{code}",
+            summary=summary,
+            effective_from=start,
+            effective_until=end,
+            reason="Synthetic method",
+        )[1]
+
+    approve(method("syn-sum-approved"), approver)
+    approve(method("syn-sum-none", summary=""), approver)
+    method("syn-sum-draft")
+    withdraw(method("syn-sum-withdrawn"), author)
+    approve(method("syn-sum-expired", (-30, -1)), approver)
+    approve(method("syn-sum-later", (30, 400)), approver)
+    revising = method("syn-sum-revising")
+    approve(revising, approver)
+    second_version(author, revising.method)
+    superseded = method("syn-sum-superseded")
+    approve(superseded, approver)
+    approve(second_version(author, superseded.method), approver)
+    return {m.code: m for m in Method.objects.filter(code__in=SUMMARIES)}
+
+
+def found_method(client, token, code):
+    result = find(client, token, "methods", {"code": code}).json()["result"]
+    assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+def shown_summary(content, record, version):
+    """The Summary fact of the panel of a version on the staff method page, as its HTML, or None
+    when the panel has none."""
+    panel = version_panel(content, record, version)
+    if "<dt>Summary</dt>" not in panel:
+        return None
+    return panel.split("<dt>Summary</dt><dd>", 1)[1].split("</dd>", 1)[0]
+
+
+def test_the_text_class_adds_the_version_in_force_with_its_summary_and_off_removes_it(
+    client, users, enabled, summarized
+):
+    code = "syn-sum-approved"
+    sign(users["admin"], lookups=["methods"])
+    token = connect(client, users["quality"])["access_token"]
+
+    def definition():
+        return call(client, token, "tools/list").json()["result"]["tools"][1]
+
+    base, off = found_method(client, token, code), definition()
+    assert not {"version_in_force", "summary"} & set(base)
+    # Declared whatever the settings and never required, so one schema fits every answer.
+    assert off["outputSchema"]["properties"]["summary"]["type"] == ["string", "null"]
+    assert "summary" not in off["outputSchema"]["required"]
+    assert "The summary is not returned" in off["description"]
+
+    # The same connection: the next call reads the class. Exactly as it was typed.
+    sign(users["admin"], classes=[TEXT])
+    text = {"version_in_force": 1, "summary": SUMMARY}
+    assert found_method(client, token, code) == base | text
+    on = definition()
+    assert on["outputSchema"] == off["outputSchema"]
+    assert lookups.TEXT_IS_DATA in on["description"]
+    assert "The summary is not returned" not in on["description"]
+    # What the other class adds is not said to be withheld with it: the version is returned.
+    assert "The title, technique, controlled procedure" in on["description"]
+
+    # Each class adds its own fields, and the version in force comes with either.
+    sign(users["admin"], classes=[CLASS])
+    described = found_method(client, token, code)
+    assert described["version_in_force"] == 1 and described["technique"] == "HPLC-UV"
+    assert "summary" not in described and "dilute" not in json.dumps(described)
+    assert "The summary is not returned" in definition()["description"]
+    sign(users["admin"], classes=[CLASS, TEXT])
+    assert found_method(client, token, code) == described | text
+
+    # Every other class together adds neither.
+    sign(users["admin"], classes=[c for c in lookups.CLASSES if c not in (CLASS, TEXT)])
+    assert found_method(client, token, code) == base
+    assert definition() == off
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_reads_the_summary_of_the_version_in_force_as_its_method_page_shows_it(
+    client, users, summarized, role
+):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["methods"],
+        classes=[TEXT],
+    )
+    token = connect(client, users[role])["access_token"]
+    client.force_login(users[role])
+    for code, record in summarized.items():
+        facts = found_method(client, token, code)
+        # The version and its summary, and no other field of the version.
+        assert set(facts) == {
+            "code",
+            "status",
+            "draft_pending",
+            "url",
+            "version_in_force",
+            "summary",
+        }
+        version, summary = facts["version_in_force"], facts["summary"]
+        assert (version, summary) == SUMMARIES[code], code
+        page = client.get(facts["url"])
+        assert page.status_code == 200
+        content = page.content.decode()
+        assert shown_method_in_force(content) == version
+        if version is not None:
+            shown = html.escape(summary).replace("\n", "<br>") if summary else None
+            assert shown_summary(content, record, version) == shown
+    # An approved version that expired or starts later counts for the status only.
+    for code in ("syn-sum-expired", "syn-sum-later"):
+        assert found_method(client, token, code)["status"] == "Has approved version"
+
+
+def test_the_summary_of_a_version_approved_for_later_comes_only_when_it_starts(
+    client, users, enabled, summarized, monkeypatch
+):
+    sign(users["admin"], lookups=["methods"], classes=[TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    record = summarized["syn-sum-approved"]
+
+    def text():
+        facts = found_method(client, token, record.code)
+        return facts["version_in_force"], facts["summary"]
+
+    later = second_version(person("syn-summary-author-2", "quality"), record, days=(30, 400))
+    assert text() == (1, SUMMARY)  # a draft is never returned
+    approve(later, person("syn-summary-approver-2", "quality"))
+    assert text() == (1, SUMMARY)
+
+    # The moment asked for is now: the same call from the start of the later version on.
+    monkeypatch.setattr(
+        "catalog.services.effective_revision",
+        lambda model, parent, at: effective_revision(model, parent, later.effective_from),
+    )
+    assert text() == (2, SECOND_SUMMARY)
+
+
+def test_quality_signed_the_summary_that_is_returned(summarized):
+    """The description says so: the approved content holds the summary and the database refuses to
+    change it afterwards."""
+    revision = summarized["syn-sum-approved"].revisions.get(version=1)
+    assert revision.approved_content["summary"] == SUMMARY
+    signature = ElectronicSignature.objects.get(
+        object_type="catalog.methodrevision", object_id=str(revision.pk)
+    )
+    assert signature.meaning == "approved"
+    assert signature.content["summary"] == SUMMARY
+    with pytest.raises(DatabaseError):
+        MethodRevision.objects.filter(pk=revision.pk).update(summary="Changed")
+
+
+def test_the_summary_is_neither_returned_nor_read_while_both_classes_are_off(
+    client, users, enabled, summarized
+):
+    sign(users["admin"], lookups=["methods"])
+    token = connect(client, users["quality"])["access_token"]
+
+    def read():
+        with CaptureQueriesContext(db) as queries:
+            answer = find(client, token, "methods", {"code": "syn-sum-approved"})
+        return answer.content.decode(), " ".join(q["sql"] for q in queries.captured_queries)
+
+    answer, sql = read()
+    assert "dilute" not in answer and '"summary"' not in sql
+    sign(users["admin"], classes=[TEXT])
+    answer, sql = read()
+    assert "dilute" in answer and '"summary"' in sql
+
+
+def test_a_person_who_may_not_open_the_method_gets_no_summary(
+    client, users, enabled, summarized, monkeypatch
+):
+    sign(users["admin"], lookups=["methods"], classes=[TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find(client, token, "methods", {"code": "syn-none"}).json()["result"]
+
+    def refused(request):
+        raise PermissionDenied
+
+    monkeypatch.setattr("catalog.web.read_access", refused)
+    found = find(client, token, "methods", {"code": "syn-sum-approved"}).json()["result"]
+    assert found == unknown
+
+
 # Nothing the look-ups reach signs or changes a record, and the record of calls holds no content
 
 
-def test_the_look_ups_only_read(client, users, enabled, records):
-    sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
+@pytest.mark.parametrize("classes", [[CLASS], [lookups.WRITTEN_TEXT]])
+def test_the_look_ups_only_read(client, users, enabled, records, classes):
+    sign(users["admin"], lookups=list(GROUPS), classes=classes)
     token = connect(client, users["quality"])["access_token"]
     every = [*records["specifications"].values(), *records["methods"].values()]
     before = [snapshot(r) for r in every]
@@ -1480,14 +1706,18 @@ def test_the_look_ups_only_read(client, users, enabled, records):
     assert (ElectronicSignature.objects.count(), AuditEvent.objects.count()) == (signatures, events)
 
 
-def test_the_record_of_calls_never_holds_the_code_asked_for(client, users, enabled, records):
-    sign(users["admin"], lookups=list(GROUPS), classes=[CLASS])
+def test_the_record_of_calls_never_holds_the_code_or_summary(client, users, enabled, records):
+    sign(users["admin"], lookups=list(GROUPS), classes=[CLASS, lookups.WRITTEN_TEXT])
     token = connect(client, users["quality"])["access_token"]
     for group in GROUPS:
         find(client, token, group, {"code": GROUPS[group][5]})
         find(client, token, group, {"code": "syn-none"})
+    answer = find(client, token, "methods", {"code": "syn-method-superseded"})
+    assert SECOND_SUMMARY in answer.content.decode()
     for row in AssistantCall.objects.values():
         assert not any(
-            fragment in str(value) for value in row.values() for fragment in ("syn-spec", "syn-m")
+            fragment in str(value)
+            for value in row.values()
+            for fragment in ("syn-spec", "syn-m", "ummary of")
         ), row
-    assert [recorded(group).count() for group in GROUPS] == [2, 2]
+    assert [recorded(group).count() for group in GROUPS] == [2, 3]
