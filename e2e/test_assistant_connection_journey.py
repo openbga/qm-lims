@@ -468,8 +468,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         rule_basis="synthetic-assistant-journey v1 r1",
         created_by=admin,
     )
-    # A second study with a reviewed result at its first time point, its second one missed and none
-    # at its third, terminated before that one was due.
+    # A second study with a reviewed result at its first time point, its second one pulled late
+    # and then missed and none at its third, terminated before that one was due.
     stability_people = {}
     for name, roles in laboratory.ROLES.items():
         person = django_user_model.objects.create_user(
@@ -485,6 +485,17 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     stability.reviewed(stability_people, stability_test, "100.2")
     missed_pull = tested_study.pulls.get(timepoint__interval_days=60)
+    pull_deviation = "Synthetic: pulled after the holiday"
+    missed_pull = stability_services.record_pull(
+        actor=stability_people["analyst"],
+        pull=missed_pull,
+        pulled_on=timezone.localdate(),
+        quantity=Decimal("5"),
+        quantity_unit="g",
+        storage_location="Synthetic shelf",
+        reason="Synthetic pull",
+        deviation_reason=pull_deviation,
+    )
     missed_reason = "Synthetic: the chamber was out of service"
     stability_services.mark_pull_missed(
         actor=stability_people["analyst"], pull=missed_pull, reason=missed_reason
@@ -1254,6 +1265,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "starting_reason": None,
             "closing_reason": None,
             "missed_pulls": [],
+            "pull_deviations": [],
             # The results class is on, and no pull of this study has tests of its own.
             "results": [],
             "page": 1,
@@ -1287,6 +1299,9 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         assert results["missed_pulls"] == [
             {"condition": "Long-term", "time_point": "60 days", "reason": missed_reason}
         ]
+        assert results["pull_deviations"] == [
+            {"condition": "Long-term", "time_point": "60 days", "deviation": pull_deviation}
+        ]
         assert (results["state"], results["closing_reason"]) == ("Terminated", closing_reason)
         assert results["starting_reason"] == "Synthetic study start"
         page.goto(results["url"])
@@ -1303,6 +1318,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         page.screenshot(path=str(artifacts / "assistant-study-results-page.png"), full_page=True)
         page.goto(base + reverse("stability:pull_detail", args=[missed_pull.pk]))
         expect(page.get_by_role("definition").filter(has_text=missed_reason)).to_be_visible()
+        expect(page.get_by_role("definition").filter(has_text=pull_deviation)).to_be_visible()
         instrument = mcp(
             base,
             tokens["access_token"],
