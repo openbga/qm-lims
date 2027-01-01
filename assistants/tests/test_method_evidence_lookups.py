@@ -282,6 +282,7 @@ def test_the_class_of_text_adds_what_people_wrote_in_the_record_only(
     for field in ("procedure_ref", "protocol_ref", "report_ref"):
         assert evidence_records.FIELDS[field] not in text
     for fragment in (
+        "validation",  # the kind as stored; the title of the factory has a capital letter
         "docs.example",
         "Recovery at",  # the characteristics
         "99.6",
