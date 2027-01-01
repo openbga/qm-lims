@@ -2845,8 +2845,8 @@ METHOD_EVIDENCE_TEXT_FIELDS = ClassFields(
         "intended use as stated: never extend it to another material, range or decision. "
         "Deviations are null when none were written, which alone does not say that every criterion "
         "was met: the staff page shows each. Never infer that a method version in force relies on "
-        "the record or that a result is valid or wrong. The texts can name people, suppliers and "
-        "lots and quote results."
+        "the record or that a result is valid or wrong. The texts can name people, products, "
+        "customers, suppliers and lots and quote results."
     ),
     off=(
         "The intended use, the conclusion, the statement of suitability and the deviations are not "

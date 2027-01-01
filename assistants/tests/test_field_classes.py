@@ -722,6 +722,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 "criterion was met: the staff page shows each.",
                 "Never infer that a method version in force relies on the record or that a result "
                 "is valid or wrong.",
+                "The texts can name people, products, customers, suppliers and lots",
             )
             if classes
             else (
