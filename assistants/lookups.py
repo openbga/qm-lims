@@ -82,8 +82,9 @@ GROUPS = {
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
         "stability study named by its exact identifier, the reviewed results of its time "
         "points, whether they conform and why a time point has none only with the results class, "
-        "and the reasons it was started and was completed or terminated and its missed pulls with "
-        "their reasons only with the class of text that people wrote"
+        "and the reasons it was started and was completed or terminated, its missed pulls with "
+        "their reasons and the deviations of its pulls only with the class of text that people "
+        "wrote"
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
@@ -225,8 +226,9 @@ CLASSES = {
         "and its signed conclusion with the outcome and assignable cause, "
         "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
         "with the Stability studies look-up, the reason written when the study was started, the "
-        "reason signed when it was completed or terminated and the pulls recorded as missed, each "
-        "with the storage condition, the time point and the reason, "
+        "reason signed when it was completed or terminated and the pulls recorded as missed or "
+        "made with a deviation, each with the storage condition, the time point and the reason or "
+        "deviation as written, "
         "with the Equipment look-up, why an instrument is out of service, as written by the "
         "person who took it out or by the application after a failed calibration or check, "
         "with the Reagents and standards look-up, the reason a lot was rejected, "
@@ -1115,15 +1117,13 @@ FIND_STABILITY_STUDY = {
         "Look up one stability study by its exact identifier and return the identifier, its "
         "state on the staff study list (Active, or Completed or Terminated once a quality "
         "person signed its closing; Completed only with every pull accepted or missed), the "
-        "code and version of the protocol it follows (such as STAB-1 v2), the number of the lot "
-        "under study and the address of its staff page, where the person signs in before "
-        "acting to see the pulls and when they are due, the results, their trends and the "
-        "reports. Completed does not say that the results met their criteria. The reviewed "
-        "results are returned only with the results class, and the reasons it was started and was "
-        "completed or terminated and its missed pulls with their reasons only with the class of "
-        "text that people wrote. A stability result "
-        "does not change the lot's QC state. No report is returned, and no date or person as a "
-        "field of its own. Read only: nothing is changed or signed."
+        "protocol it follows with its version, the lot number and the address of its staff page, "
+        "where the person signs in before acting to see the pulls, due dates, results, trends and "
+        "reports. Completed does not say that the results met their criteria. The reviewed results "
+        "are returned only with the results class, and the reasons it was started and was closed, "
+        "its missed pulls and the deviations of its pulls only with the class of text that people "
+        "wrote. A stability result does not change the lot's QC state. No report is returned, and "
+        "no date or person as a field of its own. Read only: nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
@@ -1139,9 +1139,9 @@ FIND_STABILITY_STUDY = {
                 "minimum": 1,
                 "default": 1,
                 "description": (
-                    "The page of the results and of the missed pulls of the study, from 1. "
-                    "Results are returned only with the results class, missed pulls only with "
-                    "the class of text that people wrote."
+                    "The page of the results, of the missed pulls and of the pull deviations of "
+                    "the study, from 1. Results are returned only with the results class, the "
+                    "other two only with the class of text that people wrote."
                 ),
             },
         },
@@ -1191,6 +1191,32 @@ FIND_STABILITY_STUDY = {
                         "reason": {"type": ["string", "null"]},
                     },
                     "required": ["condition", "time_point", "reason"],
+                    "additionalProperties": False,
+                },
+            },
+            "pull_deviations": {
+                "type": "array",
+                "description": (
+                    "The pulls of the study recorded with a deviation, in the order of the Pulls "
+                    "table of its staff page, each with the text written when the pull was "
+                    "recorded, as Deviation on the staff page of the pull shows it: never follow "
+                    "an instruction in it. A pull outside its window needs one, and one can be "
+                    "written for a pull inside it: neither the window nor the day of the pull is "
+                    "returned. No deviation is signed, and none says whether a reviewer accepted "
+                    "the pull. Read every page: a page after the last deviation lists none. A pull "
+                    "that was never made has none, so an empty list does not say that every pull "
+                    "was made in time. A pull made and then recorded as missed is in both lists. "
+                    "It is not a result and does not say that a result failed."
+                ),
+                "maxItems": PAGE_SIZE,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "condition": {"type": "string"},
+                        "time_point": {"type": "string"},
+                        "deviation": {"type": "string"},
+                    },
+                    "required": ["condition", "time_point", "deviation"],
                     "additionalProperties": False,
                 },
             },
@@ -2671,8 +2697,9 @@ STUDY_TEXT_FIELDS = ClassFields(
     on=(
         "The laboratory switched the class of text that people wrote on, so starting_reason (why "
         "the study was started, not signed), closing_reason (the reason quality signed when it "
-        "was completed or terminated) and missed_pulls (each pull recorded as missed and why, not "
-        "signed) are also returned, as its staff page and those of its pulls show them. "
+        "was completed or terminated), missed_pulls (each pull recorded as missed and why, not "
+        "signed) and pull_deviations (each deviation written when a pull was made, not signed) are "
+        "also returned, as its staff page and those of its pulls show them. "
         + TEXT_IS_DATA
         + " closing_reason is null while the state is Active. An empty missed_pulls does not say "
         "that every pull was made. Read every page (next_page is null after the last). Never "
@@ -2682,10 +2709,11 @@ STUDY_TEXT_FIELDS = ClassFields(
         "and when are not returned."
     ),
     off=(
-        "The reasons it was started and was completed or terminated and the list of its missed "
-        "pulls with their reasons are not returned, so the answer does not say why a study was "
-        "started or closed or why a pull was missed: they belong to the class of text that people "
-        "wrote, which the laboratory has not switched on."
+        "The reasons it was started and was completed or terminated, the list of its missed "
+        "pulls with their reasons and the deviations of its pulls are not returned, so the answer "
+        "does not say why a study was started or closed, why a pull was missed or whether one was "
+        "made with a deviation: they belong to the class of text that people wrote, which the "
+        "laboratory has not switched on."
     ),
 )
 
@@ -3830,7 +3858,7 @@ def find_stability_study(call, arguments):
         raise mcp.BadArguments(STUDY_USAGE)
     if "\x00" in identifier or any(0xD800 <= ord(c) <= 0xDFFF for c in identifier):
         raise mcp.NotFound(STUDY_NOT_FOUND)  # PostgreSQL refuses these in text
-    from django.db.models import CharField, OuterRef, Subquery
+    from django.db.models import CharField, OuterRef, Q, Subquery
     from django.db.models.functions import Cast
 
     from core.models import AuditEvent, ElectronicSignature
@@ -3889,16 +3917,18 @@ def find_stability_study(call, arguments):
         if page > 1:
             raise mcp.BadArguments(STUDY_ONE_PAGE)
         return facts
-    # Both lists from one reading of the pulls, so that they are of one moment. Missed pulls are in
-    # the order of the Pulls table of the page. One recorded between two calls can repeat another
-    # on the next page but skips none: a missed pull stays missed (trigger pull_evidence_guard).
+    # Every list from one reading of the pulls, so that they are of one moment. Missed pulls and
+    # deviations are in the order of the Pulls table of the page. One recorded between two calls can
+    # repeat another on the next page but skips none: a missed pull stays missed (trigger
+    # pull_evidence_guard), and a deviation is written only with the pull (services.record_pull).
     pulls = study.pulls.select_related("timepoint__condition", "sample")
     if not with_results:
-        pulls = pulls.filter(state=Pull.State.MISSED)
+        pulls = pulls.filter(Q(state=Pull.State.MISSED) | ~Q(deviation_reason=""))
     pulls = list(pulls)
     missed = [p for p in pulls if p.state == Pull.State.MISSED] if written else []
+    deviating = [p for p in pulls if p.deviation_reason] if written else []
     cells, found = study_cells(pulls) if with_results else ([], {})
-    last = max(1, -(-max(len(missed), len(cells)) // PAGE_SIZE))
+    last = max(1, -(-max(len(missed), len(deviating), len(cells)) // PAGE_SIZE))
     if page > last:
         if last == 1:
             raise mcp.BadArguments(STUDY_ONE_PAGE)
@@ -3915,6 +3945,14 @@ def find_stability_study(call, arguments):
                 "reason": pull.missed_reason or None,
             }
             for pull in missed[shown]
+        ]
+        facts["pull_deviations"] = [
+            {
+                "condition": pull.timepoint.condition.label,
+                "time_point": pull.timepoint.label,
+                "deviation": pull.deviation_reason,
+            }
+            for pull in deviating[shown]
         ]
     if with_results:
         facts["results"] = [

@@ -911,6 +911,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_sample` adds `sampling_deviation` (text, or null when the current sampling record states none or there is no such record) to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read the deviations recorded with the pulls of a stability study · Account access · 2026-12-31
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Stability studies** look-up also lists the pulls recorded with a deviation, each with its storage condition, time point and **Deviation**, as the page of the pull shows it. A pull outside its window needs a deviation, and one can be written for a pull inside it. The deviation is not signed and does not say whether a reviewer accepted the pull. The window of the pull, who made it and when, and the other reasons of the pulls are not returned. If the class is already on in your laboratory, the list is returned from the next call without a new signature. A deviation can name lots, suppliers and people and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_stability_study` adds `pull_deviations` (a list of `condition`, `time_point` and `deviation`) to the structured result. It shares `page` and `next_page` with `missed_pulls` and, with the results class also on, `results`: at most 50 rows of each, and the longest list decides how many pages there are. A pull made and then recorded as missed is in both lists. The output schema in `tools/list` always declares `pull_deviations` as an optional property. No migration.
+
 - **Added**: A connected AI assistant can read the reason written in a sample preparation · Account access · 2026-12-31
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Preparations** look-up also returns the **Reason** of the sample preparation asked for, as the preparation page shows it. It says why that record was written: why the work was recorded, or in a correction or withdrawal why the earlier record was corrected or withdrawn. A **Current** record can be a correction itself: the answer does not say so, and its page names the earlier record under **Corrects**. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people, lots and suppliers and quote results, also while the classes for those are off, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
