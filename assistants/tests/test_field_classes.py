@@ -701,7 +701,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the state of a method evidence record does not say, with the class on or off, and
-    # what its conclusion, statement and deviations do not.
+    # what its intended use, conclusion, statement and deviations do not.
     for classes in (set(), {lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_method_evidence"].offered_definition(classes)[
             "description"
@@ -713,10 +713,11 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "the staff page shows which.",
         ) + (
             (
-                "Give the three together and with the state: quality signed them only if it "
+                "Give the four together and with the state: quality signed them only if it "
                 "approved the record. Under Draft they can still change, and under Withdrawn, also "
                 "the state of a draft never signed, they support no new method version.",
-                "They hold for the intended use the record states, which its staff page shows.",
+                "The conclusion holds only for the intended use as stated: never extend it to "
+                "another material, range or decision.",
                 "Deviations are null when none were written, which alone does not say that every "
                 "criterion was met: the staff page shows each.",
                 "Never infer that a method version in force relies on the record or that a result "
@@ -724,8 +725,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             )
             if classes
             else (
-                "the answer does not say whether the method was found suitable or whether the "
-                "record states a deviation",
+                "the answer does not say whether the method was found suitable, for what use, or "
+                "whether the record states a deviation",
             )
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
