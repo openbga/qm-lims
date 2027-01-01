@@ -498,6 +498,21 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         effective_until=timezone.now() + timedelta(days=365),
     )
     approve(plan_version, stability_people["quality"], pin=laboratory.PIN)
+    # A second method whose version another quality person approved, with a summary.
+    approved_method, method_version = create_method(
+        actor=plan_author,
+        code="method-test-002",
+        title="Synthetic approved method",
+        technique="HPLC-UV",
+        document_ref="SOP-SYN-002 rev 1",
+        suitability_kind="validation",
+        suitability_ref="VAL-SYN-002",
+        summary="Synthetic: dilute, filter and inject twice",
+        effective_from=timezone.now() - timedelta(days=1),
+        effective_until=timezone.now() + timedelta(days=365),
+        reason="Synthetic browser journey",
+    )
+    approve(method_version, stability_people["quality"], pin=laboratory.PIN)
     tested_study, _config = stability.specified_study(stability_people, intervals=(30, 60, 300))
     (stability_test,) = stability.assign(
         stability_people, stability.pulled(stability_people, tested_study, 30)
@@ -1258,6 +1273,8 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "suitability_evidence": None,
             "evidence_record": None,
             "resources": None,
+            # The class of text that people wrote is on, and nothing of the draft is returned.
+            "summary": None,
         }
         page.goto(described["url"])
         expect(page.get_by_text(method.title, exact=True).first).to_be_visible()
@@ -1268,6 +1285,35 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="method-test-001")
         expect(row.get_by_text("No approved version")).to_be_visible()
         expect(row.get_by_text("Draft pending")).to_be_visible()
+        # The summary of an approved version in force comes with its number.
+        summarized = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_method", "arguments": {"code": approved_method.code}},
+        ).json()["result"]["structuredContent"]
+        assert summarized == {
+            "code": "method-test-002",
+            "status": "Has approved version",
+            "draft_pending": False,
+            "url": base + reverse("catalog:method", args=[approved_method.pk]),
+            "title": "Synthetic approved method",
+            "version_in_force": 1,
+            "technique": "HPLC-UV",
+            "controlled_procedure": "SOP-SYN-002 rev 1",
+            "suitability_kind": "Method validation",
+            "suitability_evidence": "VAL-SYN-002",
+            "evidence_record": None,
+            "resources": [],
+            "summary": "Synthetic: dilute, filter and inject twice",
+        }
+        page.goto(summarized["url"])
+        expect(page.locator(".vr-page-meta")).to_contain_text("Version 1 in force")
+        version = page.get_by_role("region", name="Version 1")
+        expect(
+            version.get_by_role("definition").filter(has_text=summarized["summary"])
+        ).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-method-approved-page.png"), full_page=True)
         certified = mcp(
             base,
             tokens["access_token"],

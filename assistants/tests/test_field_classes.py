@@ -9,7 +9,8 @@ test_trend_lookups, the personnel records class with its look-ups in test_traini
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
 test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups,
-test_supplier_lookups, test_sampling_plan_lookups and test_lookups.
+test_supplier_lookups, test_sampling_plan_lookups, test_specification_method_lookups and
+test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -342,6 +343,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("samples", lookups.WRITTEN_TEXT),
         ("aliquots", lookups.WRITTEN_TEXT),
         ("sampling_plans", lookups.WRITTEN_TEXT),
+        ("methods", lookups.WRITTEN_TEXT),
         ("preparations", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
         ("suppliers", lookups.WRITTEN_TEXT),
@@ -416,6 +418,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["samples"], [results, text]) == [text]
     assert lookups.classes_in_use(["aliquots"], [results, text]) == [text]
     assert lookups.classes_in_use(["sampling_plans"], [results, text]) == [text]
+    assert lookups.classes_in_use(["methods"], [text, titles]) == [titles, text]
     assert lookups.classes_in_use(["preparations"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
     assert lookups.classes_in_use(["suppliers"], [text, CLASS]) == [CLASS, text]
@@ -433,6 +436,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "samples",
         "aliquots",
         "sampling_plans",
+        "methods",
         "preparations",
         "reagents",
         "suppliers",
@@ -465,7 +469,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 20, "eighteen look-ups of written text, two of personnel records"
+    assert len(checked) == 21, "nineteen look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -676,6 +680,20 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "while none are assigned or they are on hold.",
             "are not returned, whatever the texts mention: the staff page of the plan shows them.",
             "Never infer from the rationale that a sample or a lot is representative.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the summary of a test method does not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_method"].offered_definition(classes)["description"]
+        for caveat in (
+            "not its controlled procedure: never give it as the way to do a test.",
+            "It is null when none was written, and both are null when no approved version is in "
+            "force now, also when the status is Has approved version.",
+            "That of a draft or another version is never returned.",
+            "A test keeps the version it was created with, which can be another one: its staff "
+            "page names it.",
+            "are part of the text, not the settings of the version, which its staff page shows.",
+            "Never infer from it that the method is suitable or that a result is valid.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the text of a sample preparation and of the record that follows it do not say.

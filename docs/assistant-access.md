@@ -33,7 +33,8 @@ code, and the Methods group the code, approval status, whether a draft is pendin
 of a test method named by its exact code, and its title (and a specification's scope, version in
 force and the basis and tests of that version, and a method's version in force and the technique,
 controlled procedure, suitability evidence and suitable resources of that version) only with the
-specifications and methods class of fields. The
+specifications and methods class of fields, and a method's version in force with its summary only
+with the class of text that people wrote. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, its recipient only with
 the suppliers and recipients class of fields and the reasons it was last amended and withdrawn
