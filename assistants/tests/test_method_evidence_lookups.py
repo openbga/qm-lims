@@ -74,7 +74,9 @@ def records(people):
         expected_revision=withdrawn.revision,
         reason="Synthetic withdrawal reason",
     )
-    discarded = recorded_draft(statement="Synthetic: never approved.")
+    discarded = recorded_draft(
+        statement="Synthetic: never approved.", deviations="Synthetic: never assessed."
+    )
     evidence.discard_evidence(
         actor=people["analyst"],
         evidence=discarded,
@@ -112,6 +114,7 @@ STATED = {
     "draft": "Synthetic: to be assessed.",
     "deviated": DEVIATIONS,
     "withdrawn": "Synthetic: one day late.",
+    "discarded": "Synthetic: never assessed.",
 }
 
 
