@@ -13,6 +13,7 @@ from html import unescape
 from types import SimpleNamespace
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection as db
 from django.template.defaultfilters import linebreaksbr
@@ -183,7 +184,13 @@ def test_an_administrator_signs_the_group_on(client, users, enabled):
         'name="lookups" value="stability"'
         in client.get(reverse("assistants:access_change")).content.decode()
     )
-    assert lookups.GROUPS["stability"] in client.get(reverse("assistants:access")).content.decode()
+    label = lookups.GROUPS["stability"]
+    assert label in client.get(reverse("assistants:access")).content.decode()
+    # Who signs or consents is told what the class of text adds, and the page help quotes it.
+    assert "its missed pulls with their reasons only with the class of text" in label
+    for name in ("assistants-access-change", "assistants-authorize"):
+        help_text = (settings.BASE_DIR / "docs" / "pages" / f"{name}.md").read_text("utf-8")
+        assert label in help_text, name
 
 
 def test_the_group_offers_only_its_own_look_up(client, users, enabled):
@@ -1024,8 +1031,9 @@ def page_missed(client, study):
     """The missed pulls as the staff pages show them, in the order of the Pulls table: (time
     point with its condition, Missed reason of the pull's own page), in their HTML."""
     page = client.get(staff_link(study)).content.decode()
+    (table,) = [t for t in re.findall(r"<table.*?</table>", page, re.S) if ">Timepoint<" in t]
     shown = []
-    for link in dict.fromkeys(re.findall(r'href="(/[^"]*/pulls/\d+/)"', page)):
+    for link in dict.fromkeys(re.findall(r'href="(/[^"]*/pulls/\d+/)"', table)):
         html = client.get(link).content.decode()
         reason = re.search(r"Missed reason</dt>\s*<dd[^>]*>(.*?)</dd>", html, re.S)
         if reason:
@@ -1376,6 +1384,30 @@ def test_a_pull_is_listed_only_once_it_is_recorded_as_missed(
     assert (facts["state"], facts["missed_pulls"]) == ("Terminated", listed)
     # Only this study's: another study of the same protocol keeps its own.
     assert answer(client, token, studies["STB-SYN-3"])["missed_pulls"] == []
+
+
+def test_missed_pulls_come_in_the_order_of_the_pulls_table(client, users, people, enabled, tested):
+    """By due date across the storage conditions, not condition by condition as the results."""
+    services.mark_pull_missed(
+        actor=people["analyst"],
+        pull=tested.pulls.get(timepoint__interval_days=25),
+        reason="Synthetic: warmer chamber full",
+    )
+    sign(users["admin"], lookups=["stability"], classes=[TEXT, lookups.RESULTS])
+    token = connect(client, users["quality"])["access_token"]
+    facts = answer(client, token, tested)
+    assert facts["missed_pulls"] == [
+        {
+            "condition": "Accelerated",
+            "time_point": "25 days",
+            "reason": "Synthetic: warmer chamber full",
+        },
+        {"condition": "Long-term", "time_point": "40 days", "reason": KEPT_OFF},
+    ]
+    client.force_login(users["quality"])
+    assert page_missed(client, tested) == [
+        (f"{p['condition']} {p['time_point']}", p["reason"]) for p in facts["missed_pulls"]
+    ]
 
 
 def test_a_deviation_of_a_pull_that_was_made_is_not_returned(client, users, people, enabled):

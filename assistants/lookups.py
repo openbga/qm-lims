@@ -82,8 +82,8 @@ GROUPS = {
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
         "stability study named by its exact identifier, the reviewed results of its time "
         "points, whether they conform and why a time point has none only with the results class, "
-        "and the reasons it was started and was completed or terminated only with the class of "
-        "text that people wrote"
+        "and the reasons it was started and was completed or terminated and its missed pulls with "
+        "their reasons only with the class of text that people wrote"
     ),
     "equipment": (
         "Equipment: the asset ID, fitness for use and staff page of an instrument named by its "
@@ -1119,9 +1119,9 @@ FIND_STABILITY_STUDY = {
         "under study and the address of its staff page, where the person signs in before "
         "acting to see the pulls and when they are due, the results, their trends and the "
         "reports. Completed does not say that the results met their criteria. The reviewed "
-        "results are returned only with the results class, and why it was started, was completed "
-        "or terminated and had pulls missed only with the class of text that people wrote. A "
-        "stability result "
+        "results are returned only with the results class, and the reasons it was started and was "
+        "completed or terminated and its missed pulls with their reasons only with the class of "
+        "text that people wrote. A stability result "
         "does not change the lot's QC state. No report is returned, and no date or person as a "
         "field of its own. Read only: nothing is changed or signed."
     ),
