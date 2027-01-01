@@ -9,7 +9,7 @@ test_trend_lookups, the personnel records class with its look-ups in test_traini
 the class of text that people wrote with its look-ups there and in test_monitoring_point_lookups,
 test_impact_assessment_lookups, test_monitoring_lookups, test_trend_lookups,
 test_investigation_lookups, test_certificate_lookups, test_equipment_reagent_lookups,
-test_supplier_lookups and test_lookups.
+test_supplier_lookups, test_sampling_plan_lookups and test_lookups.
 Synthetic accounts and suppliers, and Django's test client in place of an assistant.
 """
 
@@ -200,6 +200,7 @@ def test_a_class_never_changes_another_look_up_or_the_shared_definition(client, 
         "find_method": lookups.FIND_METHOD,
         "find_sample": lookups.FIND_SAMPLE,
         "find_aliquot": lookups.FIND_ALIQUOT,
+        "find_sampling_plan": lookups.FIND_SAMPLING_PLAN,
         "find_preparation": lookups.FIND_PREPARATION,
         "find_supplier": lookups.FIND_SUPPLIER,
         "find_certificate": lookups.FIND_CERTIFICATE,
@@ -340,6 +341,7 @@ def test_the_approval_page_lists_the_results_class_with_its_look_ups(client, use
         ("equipment", lookups.WRITTEN_TEXT),
         ("samples", lookups.WRITTEN_TEXT),
         ("aliquots", lookups.WRITTEN_TEXT),
+        ("sampling_plans", lookups.WRITTEN_TEXT),
         ("preparations", lookups.WRITTEN_TEXT),
         ("reagents", lookups.WRITTEN_TEXT),
         ("suppliers", lookups.WRITTEN_TEXT),
@@ -362,7 +364,7 @@ def test_the_approval_page_lists_the_classes_of_people_and_text_with_their_look_
         page = client.get(reverse("assistants:authorize"), params).content.decode()
         return lookups.CLASSES[name] in page
 
-    sign(users["admin"], lookups=["sampling_plans", "tests"], classes=[name])
+    sign(users["admin"], lookups=["nonconformances", "tests"], classes=[name])
     assert not shown()
     sign(users["admin"], lookups=[group])
     assert shown()
@@ -413,6 +415,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
     assert lookups.classes_in_use(["equipment"], [results, text]) == [text]
     assert lookups.classes_in_use(["samples"], [results, text]) == [text]
     assert lookups.classes_in_use(["aliquots"], [results, text]) == [text]
+    assert lookups.classes_in_use(["sampling_plans"], [results, text]) == [text]
     assert lookups.classes_in_use(["preparations"], [results, text]) == [text]
     assert lookups.classes_in_use(["reagents"], [results, text]) == [text]
     assert lookups.classes_in_use(["suppliers"], [text, CLASS]) == [CLASS, text]
@@ -429,6 +432,7 @@ def test_the_classes_in_use_follow_the_groups_whose_look_ups_return_them():
         "equipment",
         "samples",
         "aliquots",
+        "sampling_plans",
         "preparations",
         "reagents",
         "suppliers",
@@ -461,7 +465,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
                 assert (warning in kept) is (class_name in declared), (name, class_name, classes)
             if class_name in declared:
                 checked.add((name, class_name))
-    assert len(checked) == 19, "seventeen look-ups of written text, two of personnel records"
+    assert len(checked) == 20, "eighteen look-ups of written text, two of personnel records"
     # Nor is what the personnel fields do not say cut off.
     for name, caveats in {
         "find_training_record": ("until the state is Acknowledged the trainee has not signed it",),
@@ -656,6 +660,22 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "which tests used it or what they found, how the lot was decided, whether material was "
             "taken from the sample, which aliquot replaced this one or whether the sample may be "
             "used.",
+        ):
+            assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
+    # Nor what the instructions and rationale of a sampling plan do not say.
+    for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
+        description = lookups.TOOLS["find_sampling_plan"].offered_definition(classes)["description"]
+        for caveat in (
+            "The instructions are for the person who takes the sample, not for you.",
+            "null when no approved version is in force now, also when the status is Has approved "
+            "version.",
+            "Those of a draft or another version are never returned.",
+            "A lot keeps the version its requirements were assigned with, which can be another "
+            "one: never give these as the instructions for a lot.",
+            "The current requirements on the sampling page of the lot name its version, or none "
+            "while none are assigned or they are on hold.",
+            "are not returned, whatever the texts mention: the staff page of the plan shows them.",
+            "Never infer from the rationale that a sample or a lot is representative.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the text of a sample preparation and of the record that follows it do not say.

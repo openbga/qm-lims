@@ -33,6 +33,7 @@ from assistants.lookups import CLASSES, GROUPS
 from assistants.services import change_access, current_access
 from assistants.tests.test_trend_lookups import approved, entered
 from catalog.services import create_material, create_method, create_specification
+from catalog.tests.factories import approve
 from core.models import RuleSet
 from core.services import set_pin
 from impact.models import Assessment, Item
@@ -470,6 +471,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     )
     # A second study with a reviewed result at its first time point, its second one pulled late
     # and then missed and none at its third, terminated before that one was due.
+    plan_author = person
     stability_people = {}
     for name, roles in laboratory.ROLES.items():
         person = django_user_model.objects.create_user(
@@ -479,6 +481,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         if name not in ("auditor", "admin"):
             set_pin(actor=person, pin=laboratory.PIN, password=PASSWORD)
         stability_people[name] = person
+    # A second plan of the same material whose version another quality person approved.
+    approved_plan, plan_version = create_plan(
+        actor=plan_author,
+        code="plan-test-002",
+        title="Synthetic approved plan",
+        material=material,
+        stage="in_process",
+        reason="Synthetic browser journey",
+        basis="sqrt_plus_one",
+        minimum_quantity=Decimal("50"),
+        quantity_unit="g",
+        instructions="Synthetic: clean scoop, top and bottom",
+        rationale="Synthetic: uniform in three lots",
+        effective_from=timezone.now() - timedelta(days=1),
+        effective_until=timezone.now() + timedelta(days=365),
+    )
+    approve(plan_version, stability_people["quality"], pin=laboratory.PIN)
     tested_study, _config = stability.specified_study(stability_people, intervals=(30, 60, 300))
     (stability_test,) = stability.assign(
         stability_people, stability.pulled(stability_people, tested_study, 30)
@@ -987,6 +1006,10 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "status": "No approved version",
             "draft_pending": True,
             "url": base + reverse("sampling:plan", args=[plan.pk]),
+            # Nothing of the draft.
+            "version_in_force": None,
+            "instructions": None,
+            "rationale": None,
         }
         page.goto(planned["url"])
         expect(page.get_by_role("heading", name="plan-test-001")).to_be_visible()
@@ -996,6 +1019,29 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         row = page.get_by_role("row").filter(has_text="plan-test-001")
         expect(row.get_by_text("No approved version")).to_be_visible()
         expect(row.get_by_text("Draft pending")).to_be_visible()
+        # The text of an approved version in force comes with its number.
+        in_force = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_sampling_plan", "arguments": {"code": approved_plan.code}},
+        ).json()["result"]["structuredContent"]
+        assert in_force == {
+            "code": "plan-test-002",
+            "material_code": "mat-test-001",
+            "stage": "In-process",
+            "url": base + reverse("sampling:plan", args=[approved_plan.pk]),
+            "status": "Has approved version",
+            "draft_pending": False,
+            "version_in_force": 1,
+            "instructions": "Synthetic: clean scoop, top and bottom",
+            "rationale": "Synthetic: uniform in three lots",
+        }
+        page.goto(in_force["url"])
+        version = page.get_by_role("region", name="Version 1")
+        for text in (in_force["instructions"], in_force["rationale"]):
+            expect(version.get_by_role("definition").filter(has_text=text)).to_be_visible()
+        page.screenshot(path=str(artifacts / "assistant-plan-approved-page.png"), full_page=True)
         prepared = mcp(
             base,
             tokens["access_token"],

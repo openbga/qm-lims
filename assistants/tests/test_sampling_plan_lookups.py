@@ -2,7 +2,8 @@
 
 The acceptance checks of the roadmap card (website/roadmap.html#assistant-access) for the Sampling
 plans group, with synthetic accounts, materials and plans and Django's test client in place of an
-assistant.
+assistant. With the class of text that people wrote, the look-up also returns the version in force
+with its instructions and rationale.
 """
 
 import json
@@ -10,10 +11,12 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError
 from django.db import connection as db
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from accounts.services import ROLES, assign_roles
 from assistants import lookups
@@ -24,6 +27,7 @@ from assistants.tests.test_connections import client as client  # noqa: F401
 from assistants.tests.test_connections import enabled as enabled  # noqa: F401
 from assistants.tests.test_connections import users as users  # noqa: F401
 from catalog import services as catalog_services
+from catalog.services import effective_revision
 from catalog.tests.factories import approve, material, person, window
 from core.audit import snapshot
 from core.models import AuditEvent, ElectronicSignature
@@ -33,8 +37,23 @@ from sampling.models import SamplingPlan, SamplingPlanRevision
 pytestmark = pytest.mark.django_db(transaction=True)
 CODE = "syn-plan-approved"
 MATERIAL = "syn-mat-0077"
+TEXT = ("version_in_force", "instructions", "rationale")  # with the class of written text
 # Each plan of the fixture: its stage label, the Status column of the staff plan list and
 # whether that column also shows Draft pending.
+INSTRUCTIONS = "Synthetic instructions: clean scoop <A>,\n top, middle & bottom; ask J. Example."
+RATIONALE = 'Synthetic rationale: "uniform" in three lots of Example Supply.'
+SECOND = ("Synthetic instructions, version 2.", "Synthetic rationale, version 2.")
+# The version in force of each plan with its instructions and rationale, as the class of text that
+# people wrote returns them: never those of a draft, a withdrawn draft or a version that expired or
+# was superseded.
+IN_FORCE = {
+    "syn-plan-approved": (1, INSTRUCTIONS, RATIONALE),
+    "syn-plan-draft": (None, None, None),
+    "syn-plan-revising": (1, INSTRUCTIONS, RATIONALE),
+    "syn-plan-withdrawn": (None, None, None),
+    "syn-plan-expired": (None, None, None),
+    "syn-plan-superseded": (2, *SECOND),
+}
 PLANS = {
     "syn-plan-approved": ("Incoming material", "Has approved version", False),
     "syn-plan-draft": ("In-process", "No approved version", True),
@@ -64,8 +83,8 @@ def plans():
             basis="sqrt_plus_one",
             minimum_quantity=Decimal("50"),
             quantity_unit="g",
-            instructions="Synthetic instructions.",
-            rationale="Synthetic rationale.",
+            instructions=INSTRUCTIONS,
+            rationale=RATIONALE,
             effective_from=start,
             effective_until=end,
         )
@@ -81,8 +100,8 @@ def plans():
         basis="all",
         minimum_quantity=Decimal("60"),
         quantity_unit="g",
-        instructions="Synthetic instructions, version 2.",
-        rationale="Synthetic rationale, version 2.",
+        instructions=SECOND[0],
+        rationale=SECOND[1],
         effective_from=start,
         effective_until=end,
         reason="Synthetic revision",
@@ -103,8 +122,8 @@ def plans():
         basis="all",
         minimum_quantity=Decimal("60"),
         quantity_unit="g",
-        instructions="Synthetic instructions, version 2.",
-        rationale="Synthetic rationale, version 2.",
+        instructions=SECOND[0],
+        rationale=SECOND[1],
         effective_from=start,
         effective_until=end,
         reason="Synthetic revision",
@@ -349,10 +368,167 @@ def test_switching_the_group_off_or_removing_the_role_stops_the_next_look_up(
     assert CODE not in response.content.decode()
 
 
+# The class of text that people wrote
+
+
+def text_of(facts):
+    return facts["version_in_force"], facts["instructions"], facts["rationale"]
+
+
+def test_the_text_class_adds_the_version_in_force_with_its_text_and_off_removes_it(
+    client, users, plan_lookups, plans
+):
+    token = connect(client, users["quality"])["access_token"]
+
+    def definition():
+        return call(client, token, "tools/list").json()["result"]["tools"][1]
+
+    base = find_plan(client, token, {"code": CODE}).json()["result"]["structuredContent"]
+    off = definition()
+    assert not set(TEXT) & set(base)
+    # One schema fits both answers: the fields are declared but never required.
+    assert set(off["outputSchema"]["properties"]) == set(base) | set(TEXT)
+    assert set(off["outputSchema"]["required"]) == set(base)
+    assert "which the laboratory has not switched on" in off["description"]
+
+    # The same connection: the next call reads the class.
+    sign(users["admin"], classes=[lookups.WRITTEN_TEXT])
+    result = find_plan(client, token, {"code": CODE}).json()["result"]
+    facts = result["structuredContent"]
+    # Exactly as it was typed, line break and markup included.
+    assert facts == base | dict(zip(TEXT, IN_FORCE[CODE], strict=True))
+    assert json.loads(result["content"][0]["text"]) == facts
+    on = definition()
+    assert on["outputSchema"] == off["outputSchema"]
+    assert lookups.TEXT_IS_DATA in on["description"]
+
+    # Another class adds nothing to this look-up, and switching the class off removes the text.
+    sign(users["admin"], classes=[c for c in lookups.CLASSES if c != lookups.WRITTEN_TEXT])
+    assert find_plan(client, token, {"code": CODE}).json()["result"]["structuredContent"] == base
+    assert definition() == off
+
+
+@pytest.mark.parametrize("role", sorted(ROLES))
+def test_each_role_reads_the_text_of_the_version_in_force_as_its_plan_page_shows_it(
+    client, users, plans, role
+):
+    sign(
+        users["admin"],
+        enabled=True,
+        roles=[role],
+        clients=[CLIENT],
+        lookups=["sampling_plans"],
+        classes=[lookups.WRITTEN_TEXT],
+    )
+    token = connect(client, users[role])["access_token"]
+    client.force_login(users[role])
+    for code in plans:
+        facts = find_plan(client, token, {"code": code}).json()["result"]["structuredContent"]
+        assert text_of(facts) == IN_FORCE[code], code
+        # An approved version that expired counts for the status and is not in force.
+        assert facts["status"] == PLANS[code][1]
+        version, instructions, rationale = text_of(facts)
+        if version is None:
+            continue
+        content = client.get(facts["url"]).content.decode()
+        panel = content.split(f"Version {version} · ", 1)[1].split("</section>", 1)[0]
+        shown = escape(instructions).replace("\n", "<br>")
+        assert shown in panel and escape(rationale) in panel
+        # What stays on the page: the numbers of the version, its dates and people.
+        assert not {"basis", "minimum_quantity", "effective_from", "author"} & set(facts)
+
+
+def test_a_version_approved_for_later_takes_over_only_when_it_starts(
+    client, users, plan_lookups, plans, monkeypatch
+):
+    sign(users["admin"], classes=[lookups.WRITTEN_TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    plan = plans[CODE]
+    start, end = window(30, 400)
+    later = sampling_services.new_plan_revision(
+        actor=person("syn-plan-author-2", "quality"),
+        plan=plan,
+        basis="all",
+        minimum_quantity=Decimal("60"),
+        quantity_unit="g",
+        instructions=SECOND[0],
+        rationale=SECOND[1],
+        effective_from=start,
+        effective_until=end,
+        reason="Synthetic revision",
+    )
+
+    def found():
+        return find_plan(client, token, {"code": CODE}).json()["result"]["structuredContent"]
+
+    assert text_of(found()) == IN_FORCE[CODE]  # a draft is never returned
+    approve(later, person("syn-plan-approver-2", "quality"))
+    assert text_of(found()) == IN_FORCE[CODE]
+
+    # The moment asked for is now: the same call from the start of the later version on.
+    monkeypatch.setattr(
+        "catalog.services.effective_revision",
+        lambda model, parent, at: effective_revision(model, parent, start),
+    )
+    assert text_of(found()) == (2, *SECOND)
+
+
+def test_quality_signed_the_text_that_is_returned(client, users, plan_lookups, plans):
+    """The description says so: the approved content holds both texts and the database refuses to
+    change them afterwards."""
+    revision = SamplingPlanRevision.objects.get(plan=plans[CODE])
+    assert revision.approved_content["instructions"] == INSTRUCTIONS
+    assert revision.approved_content["rationale"] == RATIONALE
+    signature = ElectronicSignature.objects.get(
+        object_type="sampling.samplingplanrevision", object_id=str(revision.pk)
+    )
+    assert signature.meaning == "approved"
+    assert signature.content["instructions"] == INSTRUCTIONS
+    assert signature.content["rationale"] == RATIONALE
+    with pytest.raises(DatabaseError):
+        SamplingPlanRevision.objects.filter(pk=revision.pk).update(instructions="Changed")
+
+
+def test_the_text_is_neither_returned_nor_read_without_the_class(
+    client, users, plan_lookups, plans
+):
+    token = connect(client, users["quality"])["access_token"]
+
+    def read():
+        with CaptureQueriesContext(db) as queries:
+            answer = find_plan(client, token, {"code": CODE}).content.decode()
+        return answer, " ".join(q["sql"] for q in queries.captured_queries)
+
+    answer, sql = read()
+    assert "Synthetic" not in answer
+    assert '"instructions"' not in sql and '"rationale"' not in sql
+    sign(users["admin"], classes=[lookups.WRITTEN_TEXT])
+    answer, sql = read()
+    assert "clean scoop" in answer
+    assert '"instructions"' in sql and '"rationale"' in sql
+
+
+def test_a_person_who_may_not_open_the_plan_gets_none_of_its_text(
+    client, users, plan_lookups, plans, monkeypatch
+):
+    sign(users["admin"], classes=[lookups.WRITTEN_TEXT])
+    token = connect(client, users["quality"])["access_token"]
+    unknown = find_plan(client, token, {"code": "syn-plan-none"}).json()["result"]
+
+    def refused(request):
+        raise PermissionDenied
+
+    monkeypatch.setattr("catalog.web.read_access", refused)
+    assert find_plan(client, token, {"code": CODE}).json()["result"] == unknown
+
+
 # Nothing the look-up reaches signs or changes a record, and the record of calls holds no content
 
 
-def test_the_plan_look_up_only_reads(client, users, plan_lookups, plans):
+@pytest.mark.parametrize("classes", [[], [lookups.WRITTEN_TEXT]])
+def test_the_plan_look_up_only_reads(client, users, plan_lookups, plans, classes):
+    if classes:
+        sign(users["admin"], classes=classes)
     token = connect(client, users["quality"])["access_token"]
     before = [snapshot(p) for p in plans.values()]
     revisions = list(SamplingPlanRevision.objects.order_by("pk").values())
@@ -385,6 +561,9 @@ def test_the_record_of_calls_never_holds_the_code_asked_for(client, users, plan_
     token = connect(client, users["quality"])["access_token"]
     find_plan(client, token, {"code": CODE})
     find_plan(client, token, {"code": "syn-plan-none"})
+    sign(users["admin"], classes=[lookups.WRITTEN_TEXT])
+    assert "clean scoop" in find_plan(client, token, {"code": CODE}).content.decode()
     for row in AssistantCall.objects.values():
-        assert not any("syn-plan" in str(value) for value in row.values()), row
-    assert AssistantCall.objects.filter(operation="tools/call find_sampling_plan").count() == 2
+        held = [str(value) for value in row.values()]
+        assert not any("syn-plan" in value or "scoop" in value for value in held), row
+    assert AssistantCall.objects.filter(operation="tools/call find_sampling_plan").count() == 3
