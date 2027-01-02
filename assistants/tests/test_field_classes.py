@@ -701,8 +701,7 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the state of a method evidence record does not say, with the class on or off, and
-    # what its title, procedure studied, intended use, conclusion, statement and deviations do
-    # not.
+    # what its title, references, intended use, conclusion, statement and deviations do not.
     for classes in (set(), {lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_method_evidence"].offered_definition(classes)[
             "description"
@@ -714,18 +713,20 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             "the staff page shows which.",
         ) + (
             (
-                "Give the six together and with the state: quality signed them only if it "
-                "approved the record. Under Draft they can still change, and under Withdrawn, also "
-                "the state of a draft never signed, they support no new method version.",
+                "Give them with the state: quality signed them only if it approved the record. "
+                "Under Draft they can still change, and under Withdrawn, also the state of a draft "
+                "never signed, they support no new method version.",
                 "The title is only a name: never take a finding from it.",
+                "The source, protocol and report are references, not checked: never say what those "
+                "documents contain.",
                 "The conclusion holds only for the intended use as stated: never extend it to "
                 "another material, range or decision.",
                 "Deviations are null when none were written, which alone does not say that every "
                 "criterion was met: the staff page shows each.",
                 "Never infer that a method version in force relies on the record or follows that "
                 "procedure, or that a result is valid or wrong.",
-                "The texts can name people, products, customers, suppliers and lots and quote "
-                "results.",
+                "The texts can name people, laboratories, products, customers, suppliers and lots "
+                "and quote results.",
             )
             if classes
             else (

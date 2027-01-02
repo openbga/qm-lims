@@ -58,6 +58,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_method_evidence` adds `procedure_studied` to the structured result. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read the source, protocol and report named in a method evidence record · Account access · 2027-01-01
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Method evidence** look-up also returns **Source of the procedure**, **Protocol** and **Report** as the page of the record shows them. If the class is already on in your laboratory, they are returned from the next call without a new signature. They are references as they were typed: the documents are not returned or checked. A source can name another laboratory, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_method_evidence` adds `procedure_source`, `protocol` and `report` to the structured result; the first two are null when none was written. The output schema in `tools/list` always declares them as optional properties. The transfer approach and the report link are not returned. No migration.
+
 - **Added**: A connected AI assistant can read the summary of the test method version in force · Account access · 2027-01-01
 
   While **Text that people wrote** is allowed under **Assistant access**, the **Methods** look-up also returns the number of the approved version in force now with its **Summary**, as the method page shows it. If the class is already on in your laboratory, the summary is returned from the next call without a new signature. It can name people and suppliers and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
