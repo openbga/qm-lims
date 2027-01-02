@@ -77,10 +77,10 @@ GROUPS = {
     ),
     "method_evidence": (
         "Method evidence: the identifier, method code, state and staff page of a method evidence "
-        "record named by its exact identifier, without its kind or characteristics, and its "
-        "title, procedure studied, source of the procedure, protocol, report, intended use, "
-        "conclusion, statement of suitability and deviations only with the class of text that "
-        "people wrote"
+        "record named by its exact identifier, without its kind, transfer approach, report link "
+        "or characteristics, and its title, procedure studied, source of the procedure, protocol, "
+        "report, intended use, conclusion, statement of suitability and deviations only with the "
+        "class of text that people wrote"
     ),
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
@@ -1140,8 +1140,8 @@ FIND_METHOD_EVIDENCE = {
         "rest. Approved says that quality signed the record, not that the method is suitable: a "
         "record can conclude that it is not. Withdrawn is a record quality withdrew after "
         "approving it or a draft never approved: the staff page shows which. The kind, "
-        "transfer approach, characteristics, dates, people and the method versions relying on it "
-        "are not returned. Methods are found with find_method. Read only: "
+        "transfer approach, report link, characteristics, dates, people and the method versions "
+        "relying on it are not returned. Methods are found with find_method. Read only: "
         "nothing is changed or signed."
     ),
     "inputSchema": {
