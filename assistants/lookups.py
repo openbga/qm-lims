@@ -1276,8 +1276,8 @@ FIND_METHOD_EVIDENCE = {
                                 "Met or Not met, as the person who recorded it chose: the "
                                 "application does not compare the result with the criterion. "
                                 "Always say when one is Not met, also when the conclusion is "
-                                "Suitable for the intended use: once approved, such a record says "
-                                "in deviations how it was assessed."
+                                "Suitable for the intended use: approval then needs deviations "
+                                "written, and nothing checks that they cover each one."
                             ),
                         },
                     },
