@@ -38,7 +38,8 @@ with the class of text that people wrote. The Method evidence group returns the 
 code, state (draft, approved or withdrawn) and staff link of a method evidence record named by its
 exact identifier, without its kind, transfer approach or report link, and its title,
 procedure studied, source of the procedure, protocol, report, intended use, conclusion, statement of
-suitability, deviations and characteristics evaluated only with the class of text that people wrote. The
+suitability, deviations, characteristics evaluated and withdrawal reason only with the class of text
+that people wrote. The
 Certificates group returns the number, status, lot number and staff link of a certificate of
 analysis named by its exact number, without its scope or contents, its recipient only with
 the suppliers and recipients class of fields and the reasons it was last amended and withdrawn
