@@ -18,6 +18,16 @@ What changed in OpenBGA QM LIMS, newest first: grouped by month, then ranked by 
   >
   > - With the class `written_text` on, `find_method_evidence` adds `characteristics` to the structured result: a list of at most 30 objects with `characteristic`, `acceptance_criterion`, `result_obtained` and `criterion`, in the order of the page, empty when the record lists none. The output schema in `tools/list` always declares it as an optional property. No migration.
 
+- **Added**: A connected AI assistant can read why a method evidence record was withdrawn · Account access · 2027-01-02
+
+  While **Text that people wrote** is allowed under **Assistant access**, the **Method evidence** look-up also returns the reason a **Withdrawn** record was withdrawn, as **History** on its page shows it. Quality signed the reason if it had approved the record. The reason a draft was withdrawn is not signed, and the page of the record shows which it was. If the class is already on in your laboratory, the reason is returned from the next call without a new signature. It can name people and lots, and whoever runs the assistant then holds it, so check first that your laboratory may share it.
+
+  In the application: **Assistant access**
+
+  > **Technical notes**
+  >
+  > - With the class `written_text` on, `find_method_evidence` adds `withdrawal_reason` to the structured result, null unless the state is Withdrawn. The output schema in `tools/list` always declares it as an optional property. No migration.
+
 - **Added**: A connected AI assistant can look up a method evidence record by its exact identifier · Account access · 2027-01-01
 
   **Assistant access** has one more look-up, **Method evidence**, off until an administrator signs it on. With it on, a connected assistant gives the exact identifier of a method evidence record (**MEV-** and a number) and receives the identifier, the code of the method, the state (**Draft**, **Approved** or **Withdrawn**) and the link to the page of the record. While **Text that people wrote** is allowed too, it also receives the **Conclusion** and the **Statement of suitability**. **Approved** does not say that the method is suitable: a record can conclude **Not suitable**. The statement can name people, suppliers and lots and quote results, and whoever runs the assistant then holds it, so check first that your laboratory may share it.

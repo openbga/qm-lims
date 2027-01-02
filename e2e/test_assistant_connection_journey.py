@@ -32,6 +32,7 @@ from analytical.models import AnalyticalTest, Investigation
 from assistants.lookups import CLASSES, GROUPS
 from assistants.services import change_access, current_access
 from assistants.tests.test_trend_lookups import approved, entered
+from catalog.evidence import withdraw_evidence
 from catalog.services import create_material, create_method, create_specification
 from catalog.tests import test_method_evidence as evidence_records
 from catalog.tests.factories import approve
@@ -531,6 +532,19 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
     evidence_records.characteristic(plan_author, evidence_record)
     evidence_records.approve_record(
         evidence_record, stability_people["quality"], pin=laboratory.PIN
+    )
+    # Another one that quality approved and then withdrew with a signed reason.
+    withdrawn_record = evidence_records.record(plan_author, approved_method)
+    evidence_records.characteristic(plan_author, withdrawn_record)
+    withdrawn_record = evidence_records.approve_record(
+        withdrawn_record, stability_people["quality"], pin=laboratory.PIN
+    )
+    withdraw_evidence(
+        actor=stability_people["quality"],
+        pin=laboratory.PIN,
+        evidence=withdrawn_record,
+        expected_revision=withdrawn_record.revision,
+        reason="Synthetic: the reference used in the study was mislabelled.",
     )
     tested_study, _config = stability.specified_study(stability_people, intervals=(30, 60, 300))
     (stability_test,) = stability.assign(
@@ -1366,6 +1380,7 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
                     "criterion": "Met",
                 }
             ],
+            "withdrawal_reason": None,
         }
         page.goto(evidenced["url"])
         expect(page.locator(".vr-page-meta")).to_contain_text(evidenced["identifier"])
@@ -1386,6 +1401,24 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
         for said in line.values():
             expect(evaluated.locator("tbody tr")).to_contain_text(said)
         page.screenshot(path=str(artifacts / "assistant-method-evidence-page.png"), full_page=True)
+        withdrawn_evidence = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {
+                "name": "find_method_evidence",
+                "arguments": {"identifier": withdrawn_record.identifier},
+            },
+        ).json()["result"]["structuredContent"]
+        assert withdrawn_evidence["state"] == "Withdrawn"
+        withdrawal_reason = "Synthetic: the reference used in the study was mislabelled."
+        assert withdrawn_evidence["withdrawal_reason"] == withdrawal_reason
+        page.goto(withdrawn_evidence["url"])
+        withdrawal = page.locator('[data-audit-action="signed.withdrawn"]')
+        expect(withdrawal).to_contain_text(withdrawal_reason)
+        page.screenshot(
+            path=str(artifacts / "assistant-method-evidence-withdrawn-page.png"), full_page=True
+        )
         certified = mcp(
             base,
             tokens["access_token"],
