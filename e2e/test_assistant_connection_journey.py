@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 import requests
 from django.contrib.auth.models import Group
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
@@ -49,7 +50,9 @@ from nonconformances.models import Nonconformance
 from quality import rejection
 from quality.models import Lot, Sample
 from quality.services import receive_lot
+from reporting import services as reporting
 from reporting.services import open_report
+from reporting.tests import conftest as certification
 from sampling import aliquots, receipts
 from sampling.models import ReceiptStatus, SampleAliquot, SamplePreparation, SampleReceipt
 from sampling.services import (
@@ -93,7 +96,9 @@ def mcp(base, token, method, params=None):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_model, artifacts):
+def test_a_person_connects_an_assistant_and_ends_it(
+    live_server, django_user_model, artifacts, approved_issuer
+):
     admin = django_user_model.objects.create_user("admin.test", password=PASSWORD)
     admin.groups.add(Group.objects.get_or_create(name="admin")[0])
     set_pin(actor=admin, pin=PIN, password=PASSWORD)
@@ -453,6 +458,23 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             created_by=admin,
         ),
         recipient="Synthetic Customer A",
+    )
+    # A certificate issued with remarks. The numeric entry its lot is made with is for development.
+    certifiers = {
+        name: certification.make_user(django_user_model, f"cert-{name}", name)
+        for name in ("analyst", "reviewer", "quality")
+    }
+    with override_settings(DEBUG=True):
+        certified_lot = certification.build_lot(certifiers, "LOT-TEST-003")
+    certificate_remarks = "Synthetic: made to order PO-SYN-0001."
+    remarked_certificate = reporting.issue_report(
+        actor=certifiers["quality"],
+        pin=certification.PIN,
+        lot=certified_lot,
+        recipient="Synthetic Customer A",
+        evidence_hash=reporting.preview(certified_lot)[1],
+        reason="Synthetic browser journey",
+        remarks=certificate_remarks,
     )
     # An active stability study of the first lot on an approved protocol.
     study = Study.objects.create(
@@ -1433,15 +1455,29 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             # The suppliers and recipients class is on: as Issued to on the staff page.
             "recipient": "Synthetic Customer A",
             # The class of text that people wrote is on. Only an amended or a withdrawn
-            # certificate has a reason.
+            # certificate has a reason, and only an issued one can have remarks.
             "amendment_reason": None,
             "withdrawal_reason": None,
+            "remarks": None,
         }
         page.goto(certified["url"])
         expect(page.get_by_role("heading", name="CoA-LOT-TEST-002-1")).to_be_visible()
         expect(page.get_by_text("Not issued").first).to_be_visible()
         expect(page.get_by_text("Synthetic Customer A").first).to_be_visible()
         page.screenshot(path=str(artifacts / "assistant-certificate-page.png"), full_page=True)
+        remarked = mcp(
+            base,
+            tokens["access_token"],
+            "tools/call",
+            {"name": "find_certificate", "arguments": {"number": remarked_certificate.number}},
+        ).json()["result"]["structuredContent"]
+        assert (remarked["status"], remarked["remarks"]) == ("Issued", certificate_remarks)
+        page.goto(remarked["url"])
+        heading = page.get_by_role("heading", name="Remarks", exact=True)
+        expect(heading.locator("xpath=following-sibling::p[1]")).to_have_text(certificate_remarks)
+        page.screenshot(
+            path=str(artifacts / "assistant-certificate-remarks-page.png"), full_page=True
+        )
         page.goto(base + reverse("reporting:list") + "?q=CoA-LOT-TEST-002-1")
         row = page.get_by_role("row").filter(has_text="CoA-LOT-TEST-002-1")
         expect(row.get_by_text("Not issued").first).to_be_visible()
