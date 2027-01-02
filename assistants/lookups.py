@@ -2963,8 +2963,8 @@ METHOD_EVIDENCE_TEXT_FIELDS = ClassFields(
         "use, the conclusion, the statement of suitability, the deviations, the characteristics "
         "evaluated and the withdrawal reason are not returned, so the answer does not say whether "
         "the method was found suitable, for what use, or whether the record states a deviation or "
-        "a criterion not met: they belong to the class of text that people wrote, which the "
-        "laboratory has not switched on."
+        "a criterion not met, or why it was withdrawn: they belong to the class of text that "
+        "people wrote, which the laboratory has not switched on."
     ),
 )
 

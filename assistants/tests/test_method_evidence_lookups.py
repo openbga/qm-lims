@@ -437,7 +437,9 @@ def test_record_facts_only_without_the_class_of_text(client, users, enabled, rec
     for column in texts:
         assert f'"{column}"' not in read[0], column
     assert not [sql for sql in statements if "methodevidencecharacteristic" in sql]
-    assert '"core_auditevent"' not in read[0]  # where the reason of a withdrawal is
+    # Nor the audit event that holds the reason of a withdrawal, by any query.
+    assert not [sql for sql in statements if "method_evidence.withdrawn" in sql]
+    assert not [sql for sql in statements if "signed.withdrawn" in sql]
     assert facts == record_facts(item, key)
     assert set(facts) == set(FACTS) == set(definition(client, token)["outputSchema"]["required"])
     # The link opens the staff page, which asks for the usual sign-in.
@@ -452,8 +454,13 @@ def test_the_class_of_text_adds_what_people_wrote_in_the_record_only(
     sign(users["admin"], lookups=[GROUP], classes=list(lookups.CLASSES))
     token = connect(client, users["quality"])["access_token"]
     item = records[key]
-    facts = answer(client, token, item)
+    with CaptureQueriesContext(db) as queries:
+        facts = answer(client, token, item)
     assert facts == record_facts(item, key) | text_facts(item, key)
+    # The state and the reason of a withdrawal come from one query, so they are of one moment.
+    statements = [q["sql"] for q in queries.captured_queries]
+    (read,) = [sql for sql in statements if 'FROM "catalog_methodevidence"' in sql]
+    assert [sql for sql in statements if "method_evidence.withdrawn" in sql] == [read]
     # The exact match above already pins every field; this names what stays on the staff page.
     text = json.dumps({name: facts[name] for name in facts if name not in ("identifier", "url")})
     version = item.method.revisions.get()
@@ -705,7 +712,7 @@ def test_the_reason_is_that_of_the_withdrawal_and_never_of_another_step_or_recor
             AuditEvent.objects.create(
                 actor=people["approver"],
                 action=action,
-                object_type="reporting.certificate",
+                object_type="reporting.report",
                 object_id=str(item.pk),
                 reason="Synthetic reason of another record",
             )

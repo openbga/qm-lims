@@ -732,7 +732,8 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
             if classes
             else (
                 "the answer does not say whether the method was found suitable, for what use, or "
-                "whether the record states a deviation or a criterion not met",
+                "whether the record states a deviation or a criterion not met, or why it was "
+                "withdrawn",
             )
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
