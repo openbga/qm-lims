@@ -1358,6 +1358,14 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             "conclusion": "Suitable for the intended use",
             "statement": "Synthetic: suitable for tablets, 80 to 120 %.",
             "deviations": "Synthetic: one series was run a day late, without effect on recovery.",
+            "characteristics": [
+                {
+                    "characteristic": "Accuracy: Recovery at 80, 100 and 120 %",
+                    "acceptance_criterion": "Mean recovery 98.0 to 102.0 %",
+                    "result_obtained": "99.6 %",
+                    "criterion": "Met",
+                }
+            ],
         }
         page.goto(evidenced["url"])
         expect(page.locator(".vr-page-meta")).to_contain_text(evidenced["identifier"])
@@ -1373,6 +1381,10 @@ def test_a_person_connects_an_assistant_and_ends_it(live_server, django_user_mod
             evidenced["deviations"],
         ):
             expect(page.get_by_role("definition").filter(has_text=said).first).to_be_visible()
+        evaluated = page.get_by_role("table", name="Characteristics evaluated")
+        (line,) = evidenced["characteristics"]
+        for said in line.values():
+            expect(evaluated.locator("tbody tr")).to_contain_text(said)
         page.screenshot(path=str(artifacts / "assistant-method-evidence-page.png"), full_page=True)
         certified = mcp(
             base,
