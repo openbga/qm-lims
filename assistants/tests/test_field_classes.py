@@ -536,13 +536,16 @@ def test_the_warnings_come_before_a_client_may_cut_the_description():
         "Never infer from the reason that the corrected reading was reviewed.",
     ):
         assert caveat in said, caveat
-    # Nor what the reasons for an amendment and a withdrawal do not say.
+    # Nor what the reasons for an amendment and a withdrawal and the remarks do not say.
     for classes in ({lookups.WRITTEN_TEXT}, set(lookups.CLASSES)):
         description = lookups.TOOLS["find_certificate"].offered_definition(classes)["description"]
         for caveat in (
             "amendment_reason is null if it was never amended; a withdrawn certificate keeps it.",
             "withdrawal_reason is null unless the status is Withdrawn.",
+            "remarks is null if the newest version has none or none is issued.",
             "Never infer from them whether the lot may be used or what else changed.",
+            "remarks of earlier versions, the withdrawal reference, who signed and when are not "
+            "returned.",
         ):
             assert caveat in description[: lookups.DESCRIPTION_KEPT], (caveat, classes)
     # Nor what the reasons a stability study was started and closed and its pulls were missed do

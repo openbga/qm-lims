@@ -85,8 +85,8 @@ GROUPS = {
     "certificates": (
         "Certificates: the number, status, lot number and staff page of a certificate of "
         "analysis named by its exact number, without its scope or contents, its recipient only "
-        "with the suppliers and recipients class and the reasons it was last amended and "
-        "withdrawn only with the class of text that people wrote"
+        "with the suppliers and recipients class and its remarks and the reasons it was last "
+        "amended and withdrawn only with the class of text that people wrote"
     ),
     "stability": (
         "Stability studies: the identifier, state, protocol, lot number and staff page of a "
@@ -241,7 +241,8 @@ CLASSES = {
         "or method and the scope of the qualification and the reason signed when it was revoked, "
         "with the Investigations look-up, the entries of the investigation, each with its kind, "
         "and its signed conclusion with the outcome and assignable cause, "
-        "with the Certificates look-up, the reasons a certificate was last amended and withdrawn, "
+        "with the Certificates look-up, the remarks printed on the newest version of a "
+        "certificate and the reasons it was last amended and withdrawn, "
         "with the Stability studies look-up, the reason written when the study was started, the "
         "reason signed when it was completed or terminated and the pulls recorded as missed or "
         "made with a deviation, each with the storage condition, the time point and the reason or "
@@ -1348,6 +1349,7 @@ FIND_CERTIFICATE = {
             # The class of text that people wrote (CERTIFICATE_TEXT_FIELDS): only while it is on.
             "amendment_reason": {"type": ["string", "null"]},
             "withdrawal_reason": {"type": ["string", "null"]},
+            "remarks": {"type": ["string", "null"]},
         },
         "required": ["number", "status", "lot_number", "url"],
         "additionalProperties": False,
@@ -3004,18 +3006,21 @@ CERTIFICATE_TEXT_FIELDS = ClassFields(
     on=(
         "The laboratory switched the class of text that people wrote on, so amendment_reason and "
         "withdrawal_reason (the reasons quality signed for the latest amendment and for the "
-        "withdrawal) are also returned, as its staff page shows them. "
+        "withdrawal) and remarks (printed under Remarks on the newest version) are also returned, "
+        "as its staff page shows them. "
         + TEXT_IS_DATA
         + " amendment_reason is null if it was never amended; a withdrawn certificate keeps it. "
-        "withdrawal_reason is null unless the status is Withdrawn. Never infer from them whether "
-        "the lot may be used or what else changed. They can name lots, recipients, suppliers and "
-        "people and quote results. Reasons for the first issue and earlier amendments, remarks, "
-        "the withdrawal reference, who signed and when are not returned."
+        "withdrawal_reason is null unless the status is Withdrawn. remarks is null if the newest "
+        "version has none or none is issued. Never infer from them whether the lot may be used or "
+        "what else changed. They can name lots, recipients, suppliers and people and quote "
+        "results. Reasons for the first issue and earlier amendments, remarks of earlier "
+        "versions, the withdrawal reference, who signed and when are not returned."
     ),
     off=(
-        "The reasons for an amendment and a withdrawal are not returned, so the answer does not "
-        "say why a certificate was amended or withdrawn: they belong to the class of text that "
-        "people wrote, which the laboratory has not switched on."
+        "The remarks and the reasons for an amendment and a withdrawal are not returned, so the "
+        "answer does not say why a certificate was amended or withdrawn or whether it has remarks: "
+        "they belong to the class of text that people wrote, which the laboratory has not "
+        "switched on."
     ),
 )
 
@@ -4235,11 +4240,12 @@ def find_certificate(call, arguments):
     written = WRITTEN_TEXT in call.classes
     found = Report.objects.filter(number=number)
     if written:
-        # In the query of the status, so that both are of one moment; the files and the frozen
+        # In the query of the status, so that all are of one moment; the files and the frozen
         # evidence of the version are never read.
-        amendments = ReportVersion.objects.filter(report=OuterRef("pk"), kind="amendment")
+        newest = ReportVersion.objects.filter(report=OuterRef("pk")).order_by("-number")
         found = found.annotate(
-            amendment_reason=Subquery(amendments.order_by("-number").values("reason")[:1])
+            amendment_reason=Subquery(newest.filter(kind="amendment").values("reason")[:1]),
+            remarks=Subquery(newest.values("remarks")[:1]),
         )
     report = (
         found.select_related("lot")
@@ -4270,9 +4276,11 @@ def find_certificate(call, arguments):
     if written:
         # As the staff certificate page shows them (CERTIFICATE_TEXT_FIELDS): Reason of the newest
         # row of its Versions table when that is an amendment, and Reason for withdrawal, which
-        # only a withdrawn certificate has (report_withdrawal_details).
+        # only a withdrawn certificate has (report_withdrawal_details). Remarks as the newest
+        # version prints them, whatever its kind: an amendment without remarks has none.
         facts["amendment_reason"] = report.amendment_reason
         facts["withdrawal_reason"] = report.withdrawal_reason or None
+        facts["remarks"] = report.remarks or None
     return facts
 
 
