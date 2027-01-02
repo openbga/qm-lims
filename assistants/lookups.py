@@ -1139,8 +1139,9 @@ FIND_METHOD_EVIDENCE = {
         "rest. Approved says that quality signed the record, not that the method is suitable: a "
         "record can conclude that it is not. Withdrawn is a record quality withdrew after "
         "approving it or a draft never approved: the staff page shows which. The kind, "
-        "report, characteristics, dates, people and the method versions relying on it are not "
-        "returned. Methods are found with find_method. Read only: nothing is changed or signed."
+        "source of the procedure, protocol, report, characteristics, dates, people and the method "
+        "versions relying on it are not returned. Methods are found with find_method. Read only: "
+        "nothing is changed or signed."
     ),
     "inputSchema": {
         "type": "object",
